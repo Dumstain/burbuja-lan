@@ -1,0 +1,141 @@
+# Al empujar una etiqueta vX.Y.Z: compila y empaqueta en Windows y Linux y deja un release en BORRADOR, que se revisa y se
+# publica a mano. Después se copia su release.json a pagina/src/datos/.
+# Sin cachés a propósito: lo que se publica se compila de cero.
+name: Publicar
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  # Ensayo a mano: empaqueta y prueba lo mismo, sin firmar ni crear el borrador.
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: publicar-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  CARGO_TERM_COLOR: always
+jobs:
+  empaquetar:
+    name: Empaquetar en ${{ matrix.nombre }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nombre: windows, sistema: windows-2025 }
+          # La más vieja que ofrece GitHub: así el programa abre también en distribuciones con glibc 2.35.
+          - { nombre: linux, sistema: ubuntu-22.04 }
+    runs-on: ${{ matrix.sistema }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      # Dar fe del origen (abajo) solo funciona con el repositorio público: mejor saberlo aquí que después de compilar.
+      - name: El repositorio ya es público
+        if: github.event_name == 'push' && github.event.repository.private
+        shell: bash
+        run: |
+          echo "::error::El repositorio todavía es privado y así GitHub no puede dar fe del origen. Hazlo público y vuelve a empujar la etiqueta."
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: La etiqueta dice la misma versión que Cargo.toml
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          ETIQUETA: ${{ github.ref_name }}
+        run: |
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml | tr -d '\r')
+          if [[ "$ETIQUETA" != "v$version" ]]; then
+            echo "::error::La etiqueta no coincide con la versión $version de Cargo.toml"
+            exit 1
+          fi
+      - name: Bibliotecas del sistema
+        if: runner.os == 'Linux'
+        run: sudo bash herramientas/linux-dependencias.sh
+      - name: Pruebas de las herramientas
+        shell: bash
+        run: '"$(command -v python || command -v python3)" herramientas/probar_herramientas.py'
+      # Los dos guiones revisan el ejecutable, comprueban que abre (--version) y arman las licencias.
+      - name: Empaquetar (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: ./herramientas/empaquetar.ps1
+      - name: Empaquetar (Linux)
+        if: runner.os == 'Linux'
+        run: bash herramientas/empaquetar.sh
+      - name: El .deb instala sus dependencias y el programa abre
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y ./salida/burbuja-lan.deb
+          burbuja --version
+          sudo apt-get remove -y burbuja-lan
+      - name: El .tar.gz instala, abre y se quita sin dejar nada
+        if: runner.os == 'Linux'
+        run: |
+          prueba=$(mktemp -d)
+          tar -C "$prueba" -xzf salida/burbuja-lan.tar.gz
+          sudo "$prueba/burbuja-lan/instalar.sh"
+          /usr/local/bin/burbuja --version
+          sudo sh /usr/local/share/doc/burbuja-lan/instalar.sh --quitar
+          test ! -e /usr/local/bin/burbuja
+          test ! -e /usr/share/polkit-1/actions/io.github.dumstain.burbuja.policy
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paquete-${{ matrix.nombre }}
+          path: |
+            salida/Burbuja-LAN.exe
+            salida/LICENCIAS.txt
+            salida/burbuja-lan.deb
+            salida/burbuja-lan.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+  borrador:
+    name: Release en borrador
+    needs: empaquetar
+    if: github.event_name == 'push'
+    # Este trabajo es el único que puede escribir y firmar, y no compila ni ejecuta nada de terceros.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: paquete-*
+          merge-multiple: true
+          path: salida
+      - name: SHA256SUMS y release.json
+        env:
+          ETIQUETA: ${{ github.ref_name }}
+        run: |
+          python3 herramientas/release.py --carpeta salida --etiqueta "$ETIQUETA" --repo "$GITHUB_REPOSITORY"
+      - name: Dar fe del origen
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            salida/Burbuja-LAN.exe
+            salida/burbuja-lan.deb
+            salida/burbuja-lan.tar.gz
+      - name: Crear el borrador
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ETIQUETA: ${{ github.ref_name }}
+        run: |
+          {
+            echo "Comprueba que tu archivo es el que se compiló aquí:"
+            echo
+            echo '```'
+            echo "gh attestation verify <archivo> --repo $GITHUB_REPOSITORY"
+            echo '```'
+            echo
+            echo '```'
+            cat salida/SHA256SUMS
+            echo '```'
+          } > notas.md
+          gh release create "$ETIQUETA" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "Burbuja LAN $ETIQUETA" --notes-file notas.md \
+            salida/Burbuja-LAN.exe salida/burbuja-lan.deb salida/burbuja-lan.tar.gz salida/LICENCIAS.txt salida/SHA256SUMS salida/release.json

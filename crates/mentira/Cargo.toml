@@ -1,0 +1,10 @@
+[package]
+name = "mentira"
+description = "Un motor de mentira con amigos de ejemplo, para dibujar la pantalla, probarla y grabar videos."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+comun.workspace = true

@@ -1,0 +1,48 @@
+---
+import tortuga from '../figuras/tortuga.webp';
+import margarita from '../figuras/margarita.webp';
+import pez from '../figuras/pez.webp';
+import mariposa from '../figuras/mariposa.webp';
+import directo from '../arte/faro-directo.webp';
+import directoChico from '../arte/faro-directo-720.webp';
+import oculto from '../arte/faro-oculto.webp';
+import ocultoChico from '../arte/faro-oculto-720.webp';
+const { textos: t } = Astro.props;
+
+// La maqueta (`herramientas/arte/faro.py`), con la lámpara baja y con la lámpara a todo. Es la misma foto: solo cambia la luz.
+const luces = [['directo', directoChico, directo], ['oculto', ocultoChico, oculto]];
+
+// Las caras van encima y no adentro del SVG, para que se pidan hasta que alguien se acerca. Su lugar está en estilo.css.
+const gente = [['anfitrion', tortuga], ['izquierda', margarita], ['arriba', mariposa], ['derecha', pez]];
+const directas = ['M292 308V191', 'M246 334Q196 320 172 299', 'M338 334Q388 320 412 299', 'M176 228Q206 184 252 162', 'M408 228Q378 184 332 162', 'M193 258Q292 222 391 258'];
+// Ninguna toca a otra persona en su camino: parecería que va hacia ella. La de la margarita baja entre la tortuga y el pez.
+const porFaro = ['M334 140Q474 78 612 168', 'M476 254Q556 240 614 184', 'M192 274C360 270 480 430 616 188', 'M346 366C470 392 604 352 620 190'];
+---
+<div class="dibujo" aria-hidden="true">
+<div class="maqueta">{luces.map(([luz, chica, grande]) => <img class={luz} src={grande.src} srcset={`${chica.src} 720w, ${grande.src} 1440w`} sizes="(max-width: 860px) calc(100vw - 48px), 640px" width="1440" height="1120" alt="" loading="lazy" decoding="async" />)}</div>
+<svg viewBox="0 0 720 560">
+  <defs>
+    <radialGradient id="d-luz"><stop offset="0" stop-color="#fffdf0" /><stop offset=".16" stop-color="#ffeeb0" stop-opacity=".88" /><stop offset=".45" stop-color="#ffc65a" stop-opacity=".34" /><stop offset="1" stop-color="#ffc65a" stop-opacity="0" /></radialGradient>
+  </defs>
+  <circle class="lampara" cx="622" cy="184" r="96" fill="url(#d-luz)" />
+  <path class="presenta" d="M604 186Q568 200 524 208" />
+  <g class="lineas directas">{directas.map(d => <Fragment><path d={d} pathLength="1" /><path class="pulso" d={d} pathLength="1" /></Fragment>)}</g>
+  <g class="lineas por-faro">{porFaro.map(d => <Fragment><path d={d} pathLength="1" /><path class="pulso" d={d} pathLength="1" /></Fragment>)}</g>
+</svg>
+{gente.map(([lugar, foto]) => <span class:list={['persona', lugar]}><img src={foto.src} width="320" height="320" alt="" loading="lazy" decoding="async" /></span>)}
+</div>
+<div class="conexion-texto">
+  <fieldset class="opciones">
+    <legend class="solo-lector">{t.control}</legend>
+    <label><input type="radio" name="camino" value="directo" checked /><span>{t.directo}</span></label>
+    <label><input type="radio" name="camino" value="oculto" /><span>{t.oculto}</span></label>
+  </fieldset>
+  <div class="caminos" aria-live="polite">
+    {[['es-directo', t.dibujoDirecto, t.puntosDirecto, ['anfitrion', 'juego', 'faro', 'gente']], ['es-oculto', t.dibujoOculto, t.puntosOculto, []]].map(([clase, dibujo, puntos, partes]) => (
+      <div class={clase}>
+        <p class="solo-lector">{dibujo}</p>
+        <ul>{puntos.map(([fuerte, resto], i) => <li data-parte={partes[i]}><strong>{fuerte}</strong> {resto}</li>)}</ul>
+      </div>
+    ))}
+  </div>
+</div>

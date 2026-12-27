@@ -1,0 +1,24 @@
+# Un servidor de ejemplo. Cópialo, cámbiale el id y haz el tuyo. Pruébalo sin abrir Burbuja:
+#   cargo run -p capsulas --bin probar-capsula -- crates/capsulas/ejemplos/saludo
+formato = 1
+id = "saludo"
+nombre = "Saludo"
+autor = "Burbuja"
+version = "1.0.0"
+licencia = "MIT"
+clase = "servidor"
+
+[resumen]
+es = "Ejemplo para aprender: contesta quién está en la sala y un chat de texto por TCP."
+en = "A learning example: tells who is in the room, plus a plain-text TCP chat."
+
+[servidor]
+archivo = "servidor.js"
+escucha = ["udp/47800", "tcp/47800"]    # solo estos puertos existen para tu servidor
+memoria_mb = 32
+
+[[pasos]]
+quien = "todos"
+es = "Conéctate con cualquier programa de texto a esta dirección, puerto 47800."
+en = "Connect with any text client to this address, port 47800."
+copiar = "{ip_anfitrion}"

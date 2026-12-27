@@ -1,0 +1,27 @@
+.tarjeta { position: fixed; inset: 0; font-family: Commissioner; color: #f2fbff; }
+.tarjeta h1 { margin: 0; font-weight: 300; }
+/* Todas van centradas: WhatsApp a veces solo enseña el cuadrado de en medio, de 285 a 915 px. El lienzo va al doble y se reduce, para que los filos salgan finos. */
+#lienzo { inset: 0 auto auto; width: 2400px; height: 1260px; transform: scale(.5); transform-origin: 0 0; }
+.tarjeta h1 { position: absolute; inset: 0; text-align: center; line-height: 1; white-space: nowrap; letter-spacing: -.02em; }
+.tarjeta p { position: absolute; left: 40px; bottom: 34px; display: flex; align-items: center; gap: 11px; margin: 0; font-size: 36px; }
+.tarjeta img { width: 46px; }
+.letrero i { font-style: normal; font-weight: 300; color: #a7e7fd; }
+
+[data-clase="portada"] .tarjeta { color: #12384f; }
+[data-clase="portada"] h1 { top: 246px; font-size: 84px; line-height: 1; }
+
+[data-clase="u"] h1 span { position: absolute; left: 50%; translate: -50% -50%; white-space: pre-line; }
+[data-clase="u"]:lang(es) h1 span { top: 258px; font-size: 116px; }
+[data-clase="u"]:lang(en) h1 span { top: 232px; font-size: 86px; line-height: .92; }
+/* El lugar vacío, con quien lo lee adentro. */
+[data-clase="u"] h1 b { position: absolute; left: 600px; top: 454px; width: 232px; height: 232px; translate: -50% -50%; display: grid; place-items: center; border-radius: 50%; font-weight: 300; font-size: 124px; box-shadow: 0 0 0 4px #dcf9ff, 0 0 26px 6px #4fd6ff, 0 0 96px 28px rgba(70, 200, 255, .55), inset 0 0 26px 5px rgba(120, 228, 255, .7); }
+[data-clase="u"] h1 i { font-style: normal; translate: 0 -.09em; }
+[data-clase="u"]:lang(en) h1 b { font-size: 108px; }
+
+[data-clase="a"] .tarjeta { color: #12384f; }
+[data-clase="a"] h1 { top: 34px; font-size: 136px; }
+[data-clase="a"]:lang(en) h1 { top: 46px; font-size: 111px; }
+:is([data-clase="a"], [data-clase="portada"]) .letrero { text-shadow: 0 0 14px rgba(255, 255, 255, .8); }
+:is([data-clase="a"], [data-clase="portada"]) .letrero i { color: #07456a; }
+/* La chispa donde se tocan; su rayo largo es el hilo que las une. */
+[data-clase="a"] .tarjeta::after { content: ""; position: absolute; left: 621px; top: 371px; width: 230px; height: 230px; translate: -50% -50%; rotate: -18.4deg; background: radial-gradient(closest-side, #fff 7%, transparent 24%), radial-gradient(50% 2.2% at 50% 50%, #fff 25%, transparent), radial-gradient(2.2% 50% at 50% 50%, #fff 25%, transparent), radial-gradient(closest-side, rgba(20, 176, 240, .85) 8%, rgba(60, 200, 250, .38) 32%, transparent 72%); }

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Burbuja LAN
+Comment=Play LAN games with your friends, wherever they are
+Comment[es]=Juega en LAN con tus amigos, estén donde estén
+Exec=burbuja --abrir %u
+Icon=burbuja-lan
+Terminal=false
+Categories=Game;
+MimeType=x-scheme-handler/burbuja;
+StartupWMClass=burbuja-lan

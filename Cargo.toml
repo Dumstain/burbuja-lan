@@ -1,0 +1,108 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT"
+
+[workspace.dependencies]
+comun = { path = "crates/comun" }
+red = { path = "crates/red" }
+escudo = { path = "crates/escudo" }
+adaptador = { path = "crates/adaptador" }
+capsulas = { path = "crates/capsulas" }
+juegos = { path = "crates/juegos" }
+motor = { path = "crates/motor" }
+textos = { path = "crates/textos" }
+mentira = { path = "crates/mentira" }
+sonido = { path = "crates/sonido" }
+escena = { path = "crates/escena" }
+lienzo = { path = "crates/lienzo" }
+# Red entre personas: conexiones cifradas por llave pública, atraviesa routers y trae rele de respaldo.
+iroh = { version = "=1.7.0", default-features = false, features = ["portmapper", "tls-ring-ml-kem"] }
+tokio = { version = "=1.55.0", features = ["rt-multi-thread", "net", "sync", "time", "macros", "process", "io-util", "io-std", "signal"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+postcard = { version = "1", default-features = false, features = ["use-std"] }
+toml = "0.9"
+bytes = "1"
+blake3 = "1"
+anyhow = "1"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp"] }
+windows-sys = "0.61"
+tracing = "0.1"
+
+[profile.dev]
+debug = "line-tables-only"
+[profile.dev.package."*"]
+opt-level = 1
+debug = false
+
+# El sonido se hace en el momento: sin optimizar no alcanza.
+[profile.dev.package.sonido]
+opt-level = 2
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+
+# Así el programa pesa una cuarta parte menos: lo de otros se arma para ocupar poco, y para ir rápido solo lo que trabaja en
+# cada cuadro, en cada paquete o en cada mensaje de una cápsula. Lo nuestro va siempre para ir rápido.
+[profile.release.package]
+"*" = { opt-level = "s" }
+# Dibujar cada cuadro.
+egui = { opt-level = 3 }
+epaint = { opt-level = 3 }
+emath = { opt-level = 3 }
+ecolor = { opt-level = 3 }
+eframe = { opt-level = 3 }
+egui-winit = { opt-level = 3 }
+egui_glow = { opt-level = 3 }
+glow = { opt-level = 3 }
+vello_common = { opt-level = 3 }
+vello_cpu = { opt-level = 3 }
+fearless_simd = { opt-level = 3 }
+skrifa = { opt-level = 3 }
+read-fonts = { opt-level = 3 }
+harfrust = { opt-level = 3 }
+# Pasar los paquetes.
+iroh = { opt-level = 3 }
+iroh-base = { opt-level = 3 }
+iroh-relay = { opt-level = 3 }
+noq = { opt-level = 3 }
+noq-proto = { opt-level = 3 }
+noq-udp = { opt-level = 3 }
+ring = { opt-level = 3 }
+rustls = { opt-level = 3 }
+tokio = { opt-level = 3 }
+tokio-util = { opt-level = 3 }
+bytes = { opt-level = 3 }
+blake3 = { opt-level = 3 }
+papaya = { opt-level = 3 }
+curve25519-dalek = { opt-level = 3 }
+# El servidor de una cápsula.
+boa_engine = { opt-level = 3 }
+boa_gc = { opt-level = 3 }
+boa_string = { opt-level = 3 }
+boa_interner = { opt-level = 3 }
+# Abrir fotos, y lo que todas usan.
+image = { opt-level = 3 }
+png = { opt-level = 3 }
+image-webp = { opt-level = 3 }
+zune-jpeg = { opt-level = 3 }
+zune-core = { opt-level = 3 }
+fdeflate = { opt-level = 3 }
+miniz_oxide = { opt-level = 3 }
+flate2 = { opt-level = 3 }
+zlib-rs = { opt-level = 3 }
+cpal = { opt-level = 3 }
+hashbrown = { opt-level = 3 }
+smallvec = { opt-level = 3 }
+memchr = { opt-level = 3 }
+parking_lot = { opt-level = 3 }
+parking_lot_core = { opt-level = 3 }

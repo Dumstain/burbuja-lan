@@ -1,0 +1,46 @@
+---
+import '../estilo.css';
+import letra from '../letra/commissioner.woff2?url';
+import { NOMBRE, SITIO } from '../datos/sitio.js';
+const { idioma, titulo, descripcion, indexar = true, alternas, compartir, imagenCompartir, datos } = Astro.props;
+const canonica = new URL(Astro.url.pathname.replace(/\.html$/, ''), SITIO).href;
+---
+<!doctype html>
+<html lang={idioma} data-hora="dia">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{titulo}</title>
+    {descripcion && <meta name="description" content={descripcion} />}
+    <meta name="theme-color" content="#8fd0f2" />
+    {indexar ? <link rel="canonical" href={canonica} /> : <meta name="robots" content="noindex" />}
+    {alternas && Object.entries(alternas).map(([lang, ruta]) => <link rel="alternate" hreflang={lang} href={new URL(ruta, SITIO).href} />)}
+    <link rel="preload" href={letra} as="font" type="font/woff2" crossorigin />
+    <link rel="icon" href="/icono-chico.svg" type="image/svg+xml" />
+    <link rel="icon" href="/icono-48.png" sizes="48x48" type="image/png" />
+    <link rel="apple-touch-icon" href="/icono-180.png" />
+    <link rel="manifest" href="/sitio.webmanifest" />
+    {imagenCompartir && (
+      <Fragment>
+        <meta property="og:site_name" content={NOMBRE} />
+        <meta property="og:type" content="website" />
+        <meta property="og:title" content={titulo} />
+        {descripcion && <meta property="og:description" content={descripcion} />}
+        {/* Las invitaciones no dicen su og:url: quien abra esa dirección en vez de la del mensaje perdería lo que va después del «#». */}
+        {indexar && <meta property="og:url" content={canonica} />}
+        <meta property="og:image" content={new URL(imagenCompartir, SITIO).href} />
+        <meta property="og:image:type" content={imagenCompartir.endsWith('.jpg') ? 'image/jpeg' : 'image/png'} />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta property="og:image:alt" content={compartir} />
+        <meta property="og:locale" content={idioma === 'es' ? 'es_MX' : 'en_US'} />
+        <meta property="og:locale:alternate" content={idioma === 'es' ? 'en_US' : 'es_MX'} />
+        <meta name="twitter:card" content="summary_large_image" />
+      </Fragment>
+    )}
+    {datos && <script is:inline type="application/ld+json" set:html={JSON.stringify(datos).replace(/</g, '\\u003c')} />}
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>

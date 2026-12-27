@@ -1,0 +1,60 @@
+---
+// Una burbuja sola con un mensaje adentro: las páginas de enlace y la de "no encontrada".
+// Van en los dos idiomas y la propia página enseña el del navegador: lo que cambia viaja en el fragmento y nunca llega al servidor.
+// `idioma` es el de quien manda: decide la tarjeta que se ve en el mensaje.
+import Marco from './Marco.astro';
+import Loma from './Loma.astro';
+import Marca from './Marca.astro';
+import Fija from './Fija.astro';
+import { TEXTOS } from '../textos/index.js';
+import { tarjeta } from '../datos/tarjetas.js';
+import mariposa from '../figuras/mariposa.webp';
+import { NOMBRE } from '../datos/sitio.js';
+const { clase, idioma = 'es' } = Astro.props;
+const suyo = TEXTOS[idioma], propio = t => clase === 'perdida' ? t.perdida : t.enlace[clase];
+---
+<Marco idioma={idioma} titulo={propio(suyo).pestana} descripcion={propio(suyo).descripcion} indexar={false} imagenCompartir={clase === 'perdida' ? undefined : tarjeta(clase, idioma)} compartir={propio(suyo).imagen}>
+  <div class="mundo" aria-hidden="true">
+    <Fija nombre="sola-dia" primera clase="de-dia" />
+    <Fija nombre="sola-noche" clase="de-noche" />
+    <span class="quien"><noscript><img src={mariposa.src} width="320" height="320" alt="" /></noscript></span>
+    <canvas id="escena"></canvas>
+  </div>
+  <main class="escenario suelta" data-clase={clase} id="suelta">
+    {Object.values(TEXTOS).map(t => (
+      <div class="hoja-idioma" lang={t.idioma} data-pestana={propio(t).pestana} hidden={t !== suyo}>
+        <header class="techo"><Marca nombre={t.inicio} ruta={t.ruta} /></header>
+        <section class="portada">
+          <Loma />
+          {clase === 'perdida'
+            ? <Fragment><h1>{t.perdida.titulo}</h1><p>{t.perdida.texto}</p><div class="acciones"><a class="gel" href={t.ruta}>{t.perdida.gel}</a></div></Fragment>
+            : (
+              <Fragment>
+                <div class="sano" hidden>
+                  <h1 data-frase={t.enlace[clase].titulo}></h1>
+                  <div class="acciones">
+                    <a class="gel para-pc" data-abrir>{t.enlace[clase].gel}</a>
+                    <button class="gel para-telefono" type="button" data-mandar data-titulo={NOMBRE}>{t.portada.mandar}</button>
+                    <span class="mandado para-telefono" role="status" data-copiado={t.portada.copiado} data-no-copiado={t.enlace.noCopiado}></span>
+                  </div>
+                  <p class="todavia para-pc">{t.enlace.que} {t.enlace.todavia} <a href={`${t.ruta}#descargar`}>{t.enlace.descarga}</a>{t.enlace.despues[clase]}</p>
+                  <p class="todavia para-telefono">{t.enlace.enLaPc}</p>
+                </div>
+                {t === suyo && (
+                  <noscript>
+                    <h1>{t.enlace.sinScript}</h1>
+                    {Object.values(TEXTOS).map(o => <p lang={o.idioma}>{o !== t && `${o.enlace.sinScript} `}<a href={`${o.ruta}#descargar`}>{o.enlace.sinScriptDescarga}</a></p>)}
+                  </noscript>
+                )}
+                <div class="roto" hidden><h1>{t.enlace.roto}</h1><p>{t.enlace.rotoTexto}</p><div class="acciones"><a class="gel" href={t.ruta}>{t.enlace.rotoGel}</a></div></div>
+              </Fragment>
+            )}
+        </section>
+      </div>
+    ))}
+  </main>
+</Marco>
+
+<script>
+  import '../cliente/suelta.js';
+</script>

@@ -1,0 +1,12 @@
+/* Imitación de la aplicación para probar el diseño mientras no existan los videos reales. */
+body { font-size: 17px; }
+.costa { position: fixed; inset: auto 0 0; height: 92px; isolation: isolate; background: var(--porcelana); }
+.costa .gel { position: absolute; left: 50%; bottom: 27px; translate: -50%; }
+.costa > span { position: absolute; bottom: 30px; font-size: 20px; } .costa > span:first-of-type { left: 60px; } .costa > span:last-of-type { right: 60px; }
+.papel { position: fixed; left: 50%; top: 50%; width: 500px; padding: 30px 34px; border-radius: 34px; background: var(--porcelana); box-shadow: var(--sombra); }
+.papel h2 { font-size: 26px; font-weight: 400; } .papel li { display: flex; align-items: center; gap: 16px; height: 68px; font-size: 20px; } .papel p { margin-top: 12px; font-size: 17px; color: var(--suave); }
+.papel li b { margin-left: auto; font-weight: 560; font-size: 17px; color: #3a7d22; } .papel li.no b { color: var(--suave); }
+.papel li i { width: 44px; height: 44px; border-radius: 50%; background: linear-gradient(#fff, #b9e2f2); box-shadow: 0 0 0 1px #8cc7de; }
+.archivo { position: fixed; left: 0; top: 0; width: 92px; height: 112px; border-radius: 14px; background: linear-gradient(#fff, #e3f3fa); box-shadow: var(--sombra); display: grid; place-items: center; }
+.archivo::before { content: ""; width: 48px; height: 26px; border-radius: 13px; background: linear-gradient(#d5f1fc, #35aee0); }
+.pastilla { transform: none; transition: none; }

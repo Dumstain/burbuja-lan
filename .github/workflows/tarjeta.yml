@@ -1,0 +1,57 @@
+# Enciende la tarjeta de red de verdad en una máquina desechable. Necesita administrador, así que no se hace en la PC de nadie.
+name: Tarjeta de red
+on:
+  workflow_dispatch:
+    inputs:
+      donde:
+        description: Dónde correrla
+        type: choice
+        options: [los dos, windows, linux]
+        default: los dos
+  push:
+    branches: [main]
+    paths: ["crates/adaptador/**", "crates/comun/src/paquete.rs", ".github/workflows/tarjeta.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: tarjeta-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: always
+jobs:
+  tarjeta:
+    name: ${{ matrix.nombre }}
+    strategy:
+      fail-fast: false
+      matrix:
+        nombre: ${{ fromJSON(inputs.donde == 'windows' && '["windows"]' || inputs.donde == 'linux' && '["linux"]' || '["windows", "linux"]') }}
+    runs-on: ${{ matrix.nombre == 'windows' && 'windows-2025' || 'ubuntu-22.04' }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Bibliotecas del sistema
+        if: runner.os == 'Linux'
+        run: sudo bash herramientas/linux-dependencias.sh
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            target
+          key: tarjeta-${{ matrix.nombre }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: tarjeta-${{ matrix.nombre }}-
+      - run: cargo build -p adaptador --example prueba_real --locked
+      # En Windows el proceso ya es administrador; en Linux hace falta sudo.
+      - name: Encender, probar y quitar
+        timeout-minutes: 8
+        run: ${{ runner.os == 'Linux' && 'sudo' || '' }} ./target/debug/examples/prueba_real informe-tarjeta-${{ matrix.nombre }}.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: informe-tarjeta-${{ matrix.nombre }}
+          path: informe-tarjeta-${{ matrix.nombre }}.json
+          if-no-files-found: warn

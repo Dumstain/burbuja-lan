@@ -1,0 +1,5 @@
+---
+import Letrero from './Letrero.astro';
+const { nombre, ruta } = Astro.props;
+---
+<a class="marca" href={ruta} aria-label={nombre}><img src="/icono-chico.svg" width="26" height="26" alt="" /><Letrero /></a>

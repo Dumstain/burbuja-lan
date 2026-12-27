@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Burbuja LAN</vendor>
+  <vendor_url>https://github.com/Dumstain/burbuja-lan</vendor_url>
+  <action id="io.github.dumstain.burbuja.adaptador">
+    <description>Create the Burbuja LAN virtual network adapter</description>
+    <description xml:lang="es">Crear la tarjeta de red virtual de Burbuja LAN</description>
+    <message>Burbuja LAN needs permission to create its virtual network adapter</message>
+    <message xml:lang="es">Burbuja LAN necesita permiso para crear su tarjeta de red virtual</message>
+    <icon_name>burbuja-lan</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <!-- Se recuerda unos minutos: abrir otra burbuja enseguida no vuelve a preguntar. -->
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <!-- Solo para `burbuja --adaptador`, el ayudante, que desconfía de todo lo que le llega. -->
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/burbuja</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">--adaptador</annotate>
+  </action>
+</policyconfig>

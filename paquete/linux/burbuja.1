@@ -1,0 +1,45 @@
+.TH BURBUJA 1 "" "Burbuja LAN" "Juegos"
+.SH NOMBRE
+burbuja \- juega en LAN con tus amigos por internet
+.SH SINOPSIS
+.B burbuja
+.RB [ \-\-datos
+.IR carpeta ]
+.RI [ enlace ]
+.br
+.B burbuja \-\-consola
+.RB [ \-\-datos
+.IR carpeta ]
+.br
+.B burbuja \-\-version
+.SH DESCRIPCIÓN
+Abre una burbuja: una red privada y cifrada entre las computadoras de tus amigos, para que los juegos con modo LAN se vean
+como si estuvieran en la misma red. No usa cuentas ni un servidor propio. Está pensada para jugar con personas de
+confianza: quienes comparten una burbuja pueden llegar a ver la IP de los demás.
+.SH OPCIONES
+.TP
+.BI \-\-datos " carpeta"
+Guarda ahí la llave, los amigos y los ajustes, en vez de en la carpeta de siempre.
+.TP
+.I enlace
+Un enlace
+.B burbuja://
+que te mandaron. Burbuja pregunta antes de hacer nada con él.
+.TP
+.B \-\-consola
+Sin ventana: órdenes en JSON por la entrada y lo que pasa en JSON por la salida. Para pruebas.
+.TP
+.B \-\-version
+Muestra la versión y sale.
+.SH ARCHIVOS
+.TP
+.I $XDG_DATA_HOME/burbuja-lan
+Datos de la persona. La llave se guarda con permisos 0600.
+.SH PERMISOS
+Burbuja corre sin permisos de administrador. Para crear la tarjeta de red y dejarla pasar por el firewall lanza con
+.BR pkexec (1),
+cada vez que se abre o se entra a una burbuja, un ayudante que dura lo que dura la burbuja y no toca internet.
+El sistema puede recordar la contraseña unos minutos.
+.SH VER TAMBIÉN
+.UR https://github.com/Dumstain/burbuja-lan
+.UE

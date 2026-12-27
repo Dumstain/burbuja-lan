@@ -1,0 +1,38 @@
+formato = 1
+id = "warcraft-iii"
+nombre = "Warcraft III"
+autor = "Burbuja"
+version = "1.0.0"
+licencia = "MIT"
+clase = "receta"
+
+[resumen]
+es = "El clásico, en su versión Legacy 1.29: Reforged ya no tiene LAN. Sin probar todavía entre dos PC. Todos necesitan la misma versión."
+en = "The classic, in its Legacy 1.29 version: Reforged no longer has LAN. Not yet tested between two PCs. Everyone needs the same version."
+
+[juego]
+# Reforged se llama igual: por eso el primer paso es elegir la versión.
+ejecutables = ["Warcraft III.exe"]
+
+[red]
+puertos = ["udp/6112", "tcp/6112"]
+
+[[pasos]]
+quien = "todos"
+es = "En Battle.net, en la pantalla de Warcraft III, abre Versión del juego y elige Warcraft III - Legacy TFT 1.29. Viene con tu copia de Warcraft III. La primera vez hay que descargarla: hazlo antes de juntarse."
+en = "In Battle.net, on the Warcraft III screen, open Game Version and choose Warcraft III - Legacy TFT 1.29. It comes with your copy of Warcraft III. The first time you have to download it: do it before you get together."
+
+[[pasos]]
+quien = "anfitrion"
+es = "Abre el juego, entra a la red de área local (en inglés, Local Area Network) y crea la partida."
+en = "Open the game, go to Local Area Network and press Create Game."
+
+[[pasos]]
+quien = "invitado"
+es = "Abre el juego, entra a la red de área local (en inglés, Local Area Network), elige la partida de {anfitrion} en la lista y entra (en inglés, Join Game)."
+en = "Open the game, go to Local Area Network, pick {anfitrion}'s match in the list and press Join Game."
+
+[[pasos]]
+quien = "todos"
+es = "Si la partida no aparece, cierra Warcraft III y ábrelo otra vez con la burbuja ya abierta."
+en = "If the match does not show up, close Warcraft III and open it again with the bubble already open."

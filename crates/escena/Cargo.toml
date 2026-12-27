@@ -1,0 +1,15 @@
+[package]
+name = "escena"
+description = "La escena viva: cielo, mar, anillo y burbujas en OpenGL. No sabe de redes, textos ni ventanas."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+glow = "0.17"
+anyhow.workspace = true
+
+[dev-dependencies]
+lienzo.workspace = true
+image.workspace = true

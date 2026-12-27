@@ -1,0 +1,66 @@
+# Compila y prueba en Windows y Linux cada vez que cambia el código. A mano se puede pedir solo una parte:
+#   gh workflow run comprobar.yml --ref <rama> -f donde=linux -f que="-p capsulas"
+name: Comprobar
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["pagina/**", "docs/**", "*.md"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      que:
+        description: "Qué probar"
+        default: "--workspace"
+      donde:
+        description: "En qué sistema"
+        type: choice
+        options: [los dos, windows, linux]
+        default: los dos
+permissions:
+  contents: read
+concurrency:
+  group: comprobar-${{ github.ref }}-${{ inputs.donde }}
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: always
+  QUE: ${{ inputs.que || '--workspace' }}
+jobs:
+  pruebas:
+    name: ${{ matrix.nombre }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Linux es el más viejo que ofrece GitHub: así el programa abre también en distribuciones con glibc 2.35.
+        include: ${{ fromJSON(inputs.donde == 'linux' && '[{"nombre":"Linux","sistema":"ubuntu-22.04"}]' || inputs.donde == 'windows' && '[{"nombre":"Windows","sistema":"windows-2025"}]' || '[{"nombre":"Windows","sistema":"windows-2025"},{"nombre":"Linux","sistema":"ubuntu-22.04"}]') }}
+    runs-on: ${{ matrix.sistema }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Bibliotecas del sistema
+        if: runner.os == 'Linux'
+        run: sudo bash herramientas/linux-dependencias.sh
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: guardado
+        with:
+          path: &carpetas |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            target
+          key: ${{ matrix.nombre }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: ${{ matrix.nombre }}-
+      - run: if [[ $QUE == --workspace ]]; then cargo fmt --all --check; else cargo fmt $QUE --check; fi
+      - run: cargo clippy $QUE --all-targets --all-features --locked -- -D warnings
+      - run: cargo test $QUE --all-features --locked --no-fail-fast
+        env:
+          # Las máquinas de Windows de GitHub no traen OpenGL 3: solo ahí se saltan, y lo dicen, las pruebas que dibujan.
+          BURBUJA_SIN_OPENGL: ${{ runner.os == 'Windows' && '1' || '' }}
+      # También cuando algo falla: la siguiente corrida es la que más lo necesita.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: always() && steps.guardado.outputs.cache-hit != 'true'
+        with:
+          path: *carpetas
+          key: ${{ matrix.nombre }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}

@@ -1,0 +1,32 @@
+formato = 1
+id = "blur"
+nombre = "Blur"
+autor = "Burbuja"
+version = "1.0.0"
+licencia = "MIT"
+clase = "receta"
+
+[resumen]
+es = "Carreras con poderes, por LAN. Sin probar todavía entre dos PC: los pasos salen de fuentes de la comunidad."
+en = "Racing with power-ups, over LAN. Not yet tested between two PCs: the steps come from community sources."
+
+[juego]
+ejecutables = ["Blur.exe"]
+
+[red]
+puertos = ["udp/50001", "tcp/3074", "udp/3074"]
+
+[[pasos]]
+quien = "anfitrion"
+es = "Abre Blur, entra a Multijugador, elige LAN y crea la partida."
+en = "Open Blur, go to Multiplayer, choose LAN and create the match."
+
+[[pasos]]
+quien = "invitado"
+es = "Abre Blur, entra a Multijugador, elige LAN y busca la partida de {anfitrion}."
+en = "Open Blur, go to Multiplayer, choose LAN and look for {anfitrion}'s match."
+
+[[pasos]]
+quien = "todos"
+es = "Si la partida no aparece, cierra Blur y ábrelo otra vez con la burbuja ya abierta: el juego elige la red al arrancar."
+en = "If the match does not show up, close Blur and open it again with the bubble already open: the game picks its network at startup."

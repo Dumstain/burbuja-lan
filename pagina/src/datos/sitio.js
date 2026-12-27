@@ -1,0 +1,10 @@
+// La dirección del sitio, la del código y el nombre viven solo aquí.
+export const SITIO = 'https://burbuja-lan.pages.dev';
+export const CODIGO = 'https://github.com/Dumstain/burbuja-lan';
+export const GUIA_CAPSULAS = `${CODIGO}/blob/main/docs/capsulas.md`;
+export const LICENCIA = `${CODIGO}/blob/main/LICENSE`;
+
+// El nombre completo: pestaña, marca, tarjetas, manifiesto y datos para buscadores. Las frases dicen «Burbuja» a secas.
+export const NOMBRE = 'Burbuja LAN';
+// Como se escribe en la marca: «burbuja» y, si lo hay, su apellido más ligero.
+export const [MARCA, APELLIDO] = NOMBRE.toLowerCase().split(' ');

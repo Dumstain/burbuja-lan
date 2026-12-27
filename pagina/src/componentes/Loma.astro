@@ -1,0 +1,10 @@
+---
+// La loma de la orilla. `retira`: lo que termina cuelga de arriba y deja ver lo que sigue por debajo de la misma curva.
+const { retira = false } = Astro.props;
+const curva = 'M0 44C190 50 300 54 420 32C500 17 550 10 600 10C650 10 700 17 780 32C900 54 1010 50 1200 44';
+---
+<svg class:list={['loma', { retira }]} viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true">
+  <path class="luz" d={curva} />
+  <path class="cuerpo" d={`${curva}V${retira ? -30 : 90}H0Z`} />
+  <path class="filo" d={curva} />
+</svg>

@@ -1,0 +1,177 @@
+---
+import Marco from './Marco.astro';
+import Loma from './Loma.astro';
+import Fija from './Fija.astro';
+import Video from './Video.astro';
+import Dibujo from './Dibujo.astro';
+import Barra from './Barra.astro';
+import Letrero from './Letrero.astro';
+import { tarjeta } from '../datos/tarjetas.js';
+import recadoEs from '../figuras/recado-es.webp';
+import recadoEn from '../figuras/recado-en.webp';
+import release from '../datos/release.json';
+import manifiesto from '../../../crates/capsulas/incluidas/minecraft-java/capsula.toml?raw';
+import juegos from '../datos/juegos.json';
+import { CODIGO, GUIA_CAPSULAS, LICENCIA, NOMBRE, SITIO } from '../datos/sitio.js';
+import { TEXTOS, llenar, megas, fechaLarga } from '../textos/index.js';
+
+const { idioma } = Astro.props;
+const t = TEXTOS[idioma];
+const [windows, deb, tar] = ['windows', 'linux-deb', 'linux-tar'].map(s => release.archivos.find(a => a.sistema === s));
+const { casa, escudo, capsula } = t;
+// Un objeto por respuesta: Sí, Con una cápsula y No. Se hacen en `herramientas/arte`; mientras falte alguno, su renglón va sin él.
+const arte = import.meta.glob('../arte/*.webp', { eager: true, import: 'default' });
+const objetos = ['control', 'capsula', 'candado'].map(n => arte[`../arte/${n}.webp`]);
+const recado = { es: recadoEs, en: recadoEn }[idioma];
+const compartir = tarjeta('portada', idioma);
+const trailer = `/video/${idioma}/trailer`;
+const datos = {
+  '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: NOMBRE, alternateName: 'Burbuja', description: t.descripcion,
+  url: new URL(t.ruta, SITIO).href, image: new URL(compartir, SITIO).href, inLanguage: ['es', 'en'],
+  applicationCategory: 'GameApplication', operatingSystem: 'Windows, Linux', softwareVersion: release.version, datePublished: release.fecha,
+  downloadUrl: windows.url, license: LICENCIA, isAccessibleForFree: true, offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' },
+};
+// De la cápsula se enseña lo que se entiende sin saber de esto: nombre, juego, puertos y los primeros dos pasos (uno en teléfono), en el idioma de la página.
+// Las listas largas se cortan en su primer renglón; el archivo completo está detrás de «Cómo hacer una cápsula».
+const [cabeza, ...pasos] = manifiesto.split('[[pasos]]'), renglones = parte => parte.split(/\r?\n/).filter(l => l && !l.startsWith('#'));
+const tabla = nombre => renglones(cabeza.split(`\n[${nombre}]`)[1].split('\n[')[0]);
+const lineas = [renglones(cabeza).find(l => l.startsWith('nombre =')), '[juego]', tabla('juego')[0], '[red]', tabla('red')[0], ...pasos.slice(0, 2).flatMap(p => ['[[pasos]]', ...renglones(p).filter(l => /^quien/.test(l) || l.startsWith(`${idioma} =`))])]
+  .map(l => /^\[.*\]$/.test(l) ? { seccion: l } : { llave: l.split(' = ')[0], valor: l.split(' = ').slice(1).join(' = ').replace(/^(\["[^"]+"),.*\]$/, '$1, …]') });
+---
+<Marco {idioma} titulo={t.titulo} descripcion={t.descripcion} alternas={{ es: '/', en: '/en/', 'x-default': '/' }} imagenCompartir={compartir} compartir={`${t.portada.titulo.join(' ')} ${t.portada.imagen}`} {datos}>
+  <a class="saltar" href="#dentro">{t.saltar}</a>
+  <div class="mundo" aria-hidden="true">
+    <Fija nombre="portada" quieta="gente" primera clase="momento-portada" />
+    <Fija nombre="gente" clase="momento-gente" />
+    {['paso1', 'paso2', 'paso3'].map(p => <Fija nombre={p} clase={`momento-${p}`} />)}
+    <canvas id="escena"></canvas>
+    <div class="pastilla" id="pastilla"><span><svg viewBox="0 0 32 32"><path d="M10.500 9.500h11a7 7 0 0 1 6.700 5l1.500 5.200a3.700 3.700 0 0 1-6.400 3.400L20.800 20h-9.600l-2.500 3.100a3.700 3.700 0 0 1-6.400-3.400l1.500-5.200a7 7 0 0 1 6.700-5ZM10.500 12.700v4.600M8.200 15h4.600M20.300 16.400h.1M23.300 13.600h.1" /></svg></span>{t.pasos.capsula}</div>
+    <div class="recado" id="recado"><img src={recado.src} width="58" height="58" alt="" /><p><strong>{t.pasos.recado}</strong><span><img src="/icono-chico.svg" width="17" height="17" alt="" /><Letrero /></span></p></div>
+  </div>
+  <Barra textos={t} windows={windows.url} linux={deb.url} />
+
+  <main>
+    <div class="recorrido" id="recorrido">
+      <div class="escenario">
+        <section class="portada" id="portada" aria-labelledby="titulo">
+          <Loma />
+          <h1 id="titulo">{t.portada.titulo.map(l => <span>{l} </span>)}</h1>
+          <p>{t.portada.texto}</p>
+          <div class="acciones">
+            <a class="gel para-windows" href={windows.url}>{t.portada.windows}</a>
+            <a class="gel para-linux" href={deb.url}>{t.portada.linux}</a>
+            <button class="gel para-telefono" type="button" data-mandar data-titulo={NOMBRE} data-texto={t.portada.mandarTexto}>{t.portada.mandar}</button>
+            <span class="mandado para-telefono" role="status" id="mandado" data-copiado={t.portada.copiado} data-no-copiado={t.portada.noCopiado}></span>
+            <div class="ademas">
+              <a class="ver" id="ver-video" href={`${trailer}.mp4`} aria-haspopup="dialog"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6.6v10.8l8.6-5.4z" /></svg></i>{t.portada.verVideo}</a>
+              <a class="otra para-windows" href={deb.url}>{t.portada.tambienLinux}</a>
+              <a class="otra para-linux" href={windows.url}>{t.portada.tambienWindows}</a>
+            </div>
+          </div>
+        </section>
+
+        <section class="orilla" id="pasos" aria-labelledby="titulo-pasos">
+          <Loma />
+          <h2 class="solo-lector" id="titulo-pasos">{t.pasos.titulo}</h2>
+          <div class="avance" aria-hidden="true"><i></i><i></i><i></i></div>
+          <ol>{t.pasos.lista.map((p, i) => <li class={`paso paso${i + 1}`}><h3>{p.titulo}</h3><p>{p.texto}</p></li>)}</ol>
+        </section>
+      </div>
+    </div>
+
+    <div class="mar" id="dentro" tabindex="-1">
+      <canvas id="fondo" aria-hidden="true"></canvas>
+      <Loma retira />
+
+      <section class="parte casa" data-agua="clara" aria-labelledby="t-casa">
+        <div class="dicho"><h2 id="t-casa">{casa.titulo}</h2><p>{casa.texto}</p></div>
+        <Video {idioma} nombre="casa" telefono descripcion={casa.imagen} textos={t.video} />
+      </section>
+
+      <section class="parte escudo" data-agua="clara" aria-labelledby="t-escudo">
+        <div class="dicho"><h2 id="t-escudo">{escudo.titulo}</h2><p>{escudo.texto}</p></div>
+        <Video {idioma} nombre="escudo" descripcion={escudo.imagen} textos={t.video} />
+      </section>
+
+      <section class="parte sirve" data-agua="clara" aria-labelledby="t-sirve">
+        <h2 id="t-sirve">{t.sirve.titulo}</h2>
+        <div class="dicho">
+          <dl>{t.sirve.lista.map(([respuesta, porque], i) => <div><dt>{objetos[i] && <img src={objetos[i].src} width="480" height="480" alt="" loading="lazy" decoding="async" />}{respuesta}</dt><dd>{llenar(porque, { juego: juegos[0].nombre })}</dd></div>)}</dl>
+          <p>{t.sirve.nota}</p>
+        </div>
+      </section>
+
+      <div class="caida" data-agua="honda" aria-hidden="true"></div>
+
+      <section class="parte capsula" data-agua="honda" aria-labelledby="t-capsula">
+        <div class="dicho">
+          <h2 id="t-capsula">{capsula.titulo}</h2>
+          <div><p>{capsula.texto}</p><a class="enlace" href={GUIA_CAPSULAS}>{t.guia}</a></div>
+        </div>
+        <figure class="manifiesto">
+          <pre><code>{lineas.map((l, i) => l.seccion ? <b class:list={{ 'otro-paso': i > 7 }}>{l.seccion}</b> : <span class:list={{ 'otro-paso': i > 7 }}>{l.llave} = <i>{l.valor}</i></span>)}<span>…</span></code></pre>
+          <figcaption><span class="solo-lector">{t.manifiesto}</span>{t.manifiestoNota}</figcaption>
+        </figure>
+        <Video {idioma} nombre="capsula" descripcion={capsula.imagen} textos={t.video} />
+      </section>
+
+      <section class="parte conexion" data-agua="honda" aria-labelledby="t-conexion">
+        <h2 id="t-conexion">{t.conexion.titulo}</h2>
+        <Dibujo textos={t.conexion} />
+      </section>
+
+      <section class="parte preguntas" data-agua="honda" aria-labelledby="t-preguntas">
+        <h2 id="t-preguntas">{t.preguntas.titulo}</h2>
+        <div>{t.preguntas.lista.map(([p, r], i) => <details name="preguntas" open={i === 0}><summary>{p}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.500l6 6 6-6" /></svg></summary><p>{r}</p></details>)}</div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="cierre" id="descargar" data-hora="noche">
+    <Fija nombre="cierre" clase="fondo-cierre" />
+    <Loma retira />
+    <div class="cierre-texto">
+      <h2>{t.cierre.titulo}</h2>
+      <p>{t.cierre.frase}</p>
+      {/* En un teléfono o una Mac estos archivos no sirven: ahí el botón manda la página a la PC y las descargas quedan como enlaces. */}
+      <div class="descargas para-telefono">
+        <button class="gel" type="button" data-mandar data-titulo={NOMBRE} data-texto={t.portada.mandarTexto}>{t.portada.mandar}</button>
+        <span class="mandado" role="status" data-copiado={t.portada.copiado} data-no-copiado={t.portada.noCopiado}></span>
+        <small><a href={windows.url}>{t.cierre.windows}</a> · <a href={deb.url}>{t.cierre.linux}</a> · <a href={tar.url}>.tar.gz</a></small>
+      </div>
+      <div class="descargas para-pc">
+        <p><a class="gel" href={windows.url}>{t.cierre.windows}</a><small>{windows.nombre}, {megas(windows.bytes, idioma)}</small></p>
+        <p><a class="gel" href={deb.url}>{t.cierre.linux}</a><small>.deb, {megas(deb.bytes, idioma)} · <a href={tar.url}>.tar.gz</a></small></p>
+      </div>
+      <p class="version">{llenar(t.cierre.version, { version: release.version, fecha: fechaLarga(release.fecha, idioma) })} <button type="button" class="como-enlace" popovertarget="huellas">{t.cierre.verHuellas}</button></p>
+      <ul class="pie">
+        <li><a href={CODIGO}>{t.pie.codigo}</a></li><li><a href={GUIA_CAPSULAS}>{t.pie.capsula}</a></li><li><a href={LICENCIA}>{t.pie.licencia}</a></li><li>{t.pie.aviso}</li>
+      </ul>
+    </div>
+  </footer>
+
+  <div class="hoja" id="huellas" popover role="dialog" aria-labelledby="t-huellas">
+    <h2 id="t-huellas">{t.cierre.huellas}</h2>
+    <button class="fuera" type="button" popovertarget="huellas" popovertargetaction="hide" aria-label={t.cierre.cerrar} autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg></button>
+    <p>{t.cierre.huellasTexto}</p>
+    <ul>{release.archivos.map(a => (
+      <li><strong>{a.nombre}</strong><code>{a.sha256}</code><button class="blanco" type="button" hidden data-copiar={a.sha256} data-copiado={t.cierre.copiado} aria-label={llenar(t.cierre.copiarDe, { archivo: a.nombre })}>{t.cierre.copiar}</button></li>
+    ))}</ul>
+    <p class="solo-lector" role="status" id="huella-copiada"></p>
+  </div>
+
+  <dialog class="cine" id="cine" aria-label={t.portada.verVideo}>
+    <div>
+      {/* Las direcciones van en data-: nada del video se pide hasta que alguien toca el botón. */}
+      <video controls playsinline autofocus preload="none" width="1920" height="1080" data-poster={`${trailer}.webp`}>
+        <source data-src={`${trailer}.av1.mp4`} type='video/mp4; codecs="av01.0.09M.08, opus"' />
+        <source data-src={`${trailer}.mp4`} type="video/mp4" />
+      </video>
+      <button type="button" aria-label={t.cierre.cerrar}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg></button>
+    </div>
+  </dialog>
+</Marco>
+
+<script>
+  import '../cliente/inicio.js';
+</script>

@@ -1,0 +1,406 @@
+//! Lo que espera respuesta sobre el agua: en qué orden, cuándo se guarda y qué hace. Y la gente sin nombre, en toda la
+//! pantalla.
+use super::*;
+use comun::api::{Fase, Motivo};
+
+const NUBES: &str = "La sala no ve Fábrica de Nubes, que ya tenías abierto.";
+const HANGAR: &str = "La sala no ve Hangar 9, que ya tenías abierto.";
+const CAPSULA: &str = "Te falta la cápsula Isla de Cubos: el juego se abre sin conectarte.";
+
+fn pasan(m: &Mesa, programa: &str) -> bool {
+    let e = m.motor.estado();
+    let puertas = &e.sala.as_ref().unwrap().escudo.puertas;
+    let mut suyas = puertas.iter().filter(|p| p.programa == programa);
+    suyas.all(|p| p.abierta && p.motivo == Motivo::Mano)
+}
+
+#[test]
+fn un_programa_callado_se_deja_pasar_desde_el_aviso() {
+    let mut m = Mesa::nueva("escudo-pregunta");
+    m.pasar(1.);
+    // De uno en uno, y con dos puertos del mismo programa se pregunta una vez.
+    assert!(m.dice(NUBES) && !m.dice(HANGAR), "{:?}", m.nombres());
+    m.tocar("Dejarlo pasar");
+    m.pasar(0.5);
+    assert!(pasan(&m, "Fábrica de Nubes") && !m.dice(NUBES));
+    assert!(m.dice(HANGAR));
+    // Cerrarlo es contestar: en esta sala no se repite.
+    m.tocar("Cerrar");
+    m.pasar(3.);
+    assert!(!m.dice(HANGAR) && !pasan(&m, "Hangar 9"));
+    // En otra sala, sí.
+    for escena in ["casa", "escudo-pregunta"] {
+        m.motor.poner_escena(escena);
+        // Cada escena nace en el idioma del sistema.
+        hablar(&m.motor, Idioma::Es);
+        m.pasar(1.);
+    }
+    assert!(m.dice(NUBES), "{:?}", m.nombres());
+}
+
+#[test]
+fn con_el_juego_de_la_sala_abierto_no_se_pregunta_por_programas() {
+    let mut m = Mesa::nueva("escudo-pregunta");
+    m.pasar(1.);
+    assert!(m.dice(NUBES));
+    // Lo que nadie ha tocado tampoco se pregunta.
+    let mut e = (*m.motor.estado()).clone();
+    let puertas = &mut e.sala.as_mut().unwrap().escudo.puertas;
+    puertas.iter_mut().for_each(|p| p.tocada = false);
+    let sin_tocar = que_pregunta(&mut m, e.clone());
+    assert_eq!(sin_tocar, None);
+    let puertas = &mut e.sala.as_mut().unwrap().escudo.puertas;
+    puertas.iter_mut().for_each(|p| p.tocada = true);
+    let puesto = Some(noticias::Pregunta::Programa("Fábrica de Nubes".into()));
+    assert_eq!(que_pregunta(&mut m, e.clone()), puesto);
+    let de_cometa = Mentira::escena("juego").unwrap().estado();
+    let mut juego = de_cometa.sala.as_ref().unwrap().juego.clone().unwrap();
+    juego.abierto = true;
+    e.sala.as_mut().unwrap().juego = Some(juego);
+    assert_eq!(que_pregunta(&mut m, e), None);
+}
+
+/// Lo que dice el rótulo de esa persona, y su detalle.
+fn rotulo(m: &Mesa, de: Persona) -> (String, Option<String>) {
+    let mut puestos = m.i.mundo.ahora.puestos.iter();
+    let suyo = puestos.find(|p| p.quien == escenario::Quien::Persona(de));
+    let suyo = suyo.expect("no está en la pantalla");
+    (suyo.nombre.clone(), suyo.detalle.clone())
+}
+
+/// Qué se preguntaría con ese estado.
+fn que_pregunta(m: &mut Mesa, e: Estado) -> Option<noticias::Pregunta> {
+    let antes = std::mem::replace(&mut m.i.visto, Arc::new(e));
+    m.i.preguntar_lo_que_toque(&m.ctx.clone());
+    m.i.visto = antes;
+    m.i.pregunta.clone()
+}
+
+#[test]
+fn el_orden_es_escudo_capsula_restos_y_copia() {
+    let mut m = Mesa::con("falta-capsula", Idioma::Es, Copia::Vieja);
+    let mut e = (*m.motor.estado()).clone();
+    e.restos = true;
+    let escudo = Mentira::escena("escudo-pregunta").unwrap().estado();
+    e.sala.as_mut().unwrap().escudo = escudo.sala.as_ref().unwrap().escudo.clone();
+    let mut vistas = vec![];
+    for _ in 0..4 {
+        vistas.extend(que_pregunta(&mut m, e.clone()));
+        m.i.contesto_aviso(&m.ctx.clone(), false);
+    }
+    // Lo de la casa espera a que esté en casa.
+    e.sala = None;
+    for _ in 0..4 {
+        vistas.extend(que_pregunta(&mut m, e.clone()));
+        m.i.contesto_aviso(&m.ctx.clone(), false);
+    }
+    use noticias::Pregunta::{Capsula, Copia as Vieja, Programa, Restos};
+    let orden = [
+        Programa("Fábrica de Nubes".into()),
+        Programa("Hangar 9".into()),
+        Capsula("isla-de-cubos".into()),
+        Restos,
+        Vieja,
+    ];
+    assert_eq!(vistas, orden);
+}
+
+#[test]
+fn se_guarda_con_una_hoja_o_si_alguien_llama_y_vuelve() {
+    let dice = "Burbuja se cerró de golpe y dejó su regla en el firewall.";
+    let mut m = Mesa::nueva("restos");
+    m.pasar(1.);
+    assert!(m.dice(dice));
+    let de = Persona([77; 32]);
+    let mut e = (*m.motor.estado()).clone();
+    let otra = Mentira::escena("solicitud").unwrap().estado();
+    e.solicitudes = otra.solicitudes.clone();
+    e.solicitudes[0].de = de;
+    // La tarjeta de quien llama sale del reparto: se arma con ese estado.
+    let t = textos::para(Idioma::Es);
+    let mut reparto = escenario::Reparto::default();
+    m.i.mundo.ahora = reparto.acomodar(&e, t, 1180. / 760.);
+    assert!(m.i.mundo.ahora.puestos.iter().any(|p| p.llama.is_some()));
+    assert_eq!(que_pregunta(&mut m, e), None);
+    m.pasar(1.);
+    assert!(m.dice(dice), "se fue quien llamaba");
+    m.i.abrir(&m.ctx.clone(), Hoja::Juegos);
+    m.pasar(0.6);
+    assert!(!m.dice(dice));
+    m.tecla(Key::Escape);
+    m.pasar(0.6);
+    assert!(m.dice(dice));
+}
+
+#[test]
+fn si_falta_la_capsula_se_dice_una_vez_y_lleva_a_los_pasos() {
+    let mut m = Mesa::nueva("falta-capsula");
+    m.pasar(1.);
+    assert!(m.dice(CAPSULA), "{:?}", m.nombres());
+    m.tocar("Ver los pasos");
+    m.pasar(0.6);
+    assert_eq!(m.hoja(), Some(Hoja::ComoJugar));
+    let pidesela = "Con la cápsula Isla de Cubos entrarías directo. Pídesela a Valentina.";
+    assert!(m.dice(pidesela), "{:?}", m.nombres());
+    // Los dos pasos copian la misma dirección, y son dos botones.
+    let choca = |p: &(String, bool)| p.0.contains("use of widget ID");
+    assert!(!m.pintado.iter().any(choca), "{:?}", m.pintado);
+    m.tecla(Key::Escape);
+    m.pasar(2.);
+    assert!(!m.dice(CAPSULA));
+
+    // Con la cápsula puesta no hay nada que decir.
+    let mut m = Mesa::nueva("entrar-directo");
+    m.pasar(1.);
+    assert!(!m.dice("Te falta la cápsula"));
+    m.i.abrir(&m.ctx.clone(), Hoja::ComoJugar);
+    m.pasar(0.6);
+    assert!(!m.dice("entrarías directo"));
+}
+
+#[test]
+fn entrar_a_la_partida_abre_el_juego() {
+    let mut m = Mesa::nueva("entrar-directo");
+    m.pasar(1.);
+    assert!(m.dice("Cuando Valentina ya la haya creado"));
+    m.tocar("Entrar a la partida");
+    m.pasar(1.);
+    let e = m.motor.estado();
+    assert!(e.sala.as_ref().unwrap().juego.as_ref().unwrap().abierto);
+}
+
+#[test]
+fn la_pastilla_del_juego_le_deja_su_lugar_al_aviso() {
+    let pastilla = |m: &Mesa| {
+        let suyo = m.leido.iter().find(|n| n.1.starts_with("Isla de Cubos"));
+        suyo.map(|n| n.2)
+    };
+    let mut m = Mesa::nueva("falta-capsula");
+    m.pasar(2.);
+    let aviso = m.i.avisos.ocupa().expect("falta la cápsula");
+    let arriba = pastilla(&m).expect("a este tamaño caben los dos");
+    assert!(aviso.top() - arriba.bottom() > 7.5, "{arriba:?} {aviso:?}");
+    m.tocar("Cerrar");
+    m.pasar(1.);
+    assert!(pastilla(&m).unwrap().bottom() > arriba.bottom() + 5.);
+
+    // En la ventana más chica se va, y vuelve cuando la persona contesta.
+    let mut m = Mesa::nueva("falta-capsula");
+    m.medida = vec2(900., 600.);
+    m.pasar(2.);
+    assert!(m.i.avisos.ocupa().is_some() && pastilla(&m).is_none());
+    m.tocar("Cerrar");
+    m.pasar(1.);
+    assert!(pastilla(&m).is_some());
+}
+
+#[test]
+fn nadie_se_queda_sin_como_llamarlo() {
+    let raro = |s: &str| {
+        s.trim().is_empty()
+            || s.contains("  ")
+            || s.contains("De ,")
+            || [" quiere", " te invita", " te abrió", ", "]
+                .iter()
+                .any(|x| s.starts_with(x))
+            || s.ends_with(" a.")
+    };
+    for (escena, idioma) in [
+        ("sin-nombre", Idioma::Es),
+        ("sin-nombre", Idioma::En),
+        ("sala-sin-nombre", Idioma::Es),
+        ("sala-sin-nombre", Idioma::En),
+    ] {
+        let mut hojas = vec![None, Some(Hoja::Invitar), Some(Hoja::Lista)];
+        let e = Mentira::escena(escena).unwrap().estado();
+        hojas.extend(e.amigos.iter().map(|a| Some(Hoja::Persona(a.id))));
+        for hoja in hojas {
+            let mut m = Mesa::con(escena, idioma, Copia::AlDia);
+            if let Some(h) = hoja {
+                m.i.abrir(&m.ctx.clone(), h);
+            }
+            m.pasar(1.);
+            let tocables = m.leido.iter().filter(|n| {
+                [
+                    accesskit::Role::Button,
+                    accesskit::Role::Heading,
+                    accesskit::Role::Label,
+                ]
+                .contains(&n.0)
+            });
+            let malos: Vec<_> = tocables.filter(|n| raro(&n.1)).collect();
+            assert!(malos.is_empty(), "{escena} {hoja:?}: {malos:?}");
+        }
+    }
+    // Dos personas sin nombre se distinguen, y de la que no se sabe nada se dice «Alguien».
+    let mut m = Mesa::nueva("sin-nombre");
+    m.pasar(1.5);
+    let e = m.motor.estado();
+    for a in e.amigos.iter().filter(|a| a.nombre.is_empty()) {
+        let suyo = palabras::numero(&a.numero);
+        let (dice, _) = rotulo(&m, a.id);
+        let dice = dice.replace('\u{a0}', " ");
+        assert_eq!(dice, suyo.unwrap_or("Alguien".into()));
+    }
+    // En la tarjeta de quien llama el número ya es el nombre: no se repite debajo.
+    let de = e.solicitudes[0].de;
+    let llama = palabras::numero(&e.solicitudes[0].numero).unwrap();
+    assert_eq!(rotulo(&m, de).0.replace('\u{a0}', " "), llama);
+    let puestos = &m.i.mundo.ahora.puestos;
+    let suyo = puestos.iter().find(|p| p.llama.is_some()).unwrap();
+    assert!(suyo.quien == escenario::Quien::Persona(de) && suyo.numero.is_none());
+}
+
+#[test]
+fn quien_me_oyo_se_cuenta_aunque_no_tenga_nombre() {
+    let mut m = Mesa::nueva("sala-sin-nombre");
+    m.i.abrir(&m.ctx.clone(), Hoja::Escudo);
+    m.i.memoria.escudo.oyeron = Some(vec![Persona([250; 32])]);
+    m.pasar(0.6);
+    assert!(m.dice("Alguien"), "{:?}", m.nombres());
+    assert!(!m.dice(textos::para(Idioma::Es).nadie_oyo));
+}
+
+#[test]
+fn quien_ya_corria_se_explica_en_la_hoja_del_escudo() {
+    let explica = textos::para(Idioma::Es).cerrado_al_entrar;
+    let mut m = Mesa::nueva("escudo-pregunta");
+    m.i.abrir(&m.ctx.clone(), Hoja::Escudo);
+    m.pasar(0.8);
+    assert!(!m.dice(explica));
+    m.i.memoria.escudo.cerradas = true;
+    m.pasar(0.8);
+    let arriba = |que: &str| {
+        let suyos = m.leido.iter().filter(|n| n.1.starts_with(que));
+        // La explicación es texto; los programas, sus interruptores.
+        let suyos = suyos.filter(|n| que == explica || n.0 == accesskit::Role::Switch);
+        suyos.map(|n| n.2.top()).collect::<Vec<_>>()
+    };
+    let (antes, dice, otras) = (
+        arriba("Hangar 9, "),
+        arriba(explica),
+        arriba("Impresora de la casa, "),
+    );
+    assert_eq!((antes.len(), dice.len(), otras.len()), (1, 1, 1));
+    assert!(antes[0] < dice[0] && dice[0] < otras[0]);
+}
+
+#[test]
+fn ocultar_la_ip_a_media_sala_dice_que_vale_para_la_que_sigue() {
+    let dice = textos::para(Idioma::Es).ocultar_ip_despues;
+    for (escena, ocultar, sale) in [
+        ("sala", true, true),
+        ("sala", false, false),
+        ("casa", true, false),
+    ] {
+        let mut m = Mesa::nueva(escena);
+        let ajustes = Ajustes {
+            ocultar_ip: ocultar,
+            ..m.motor.estado().ajustes.clone()
+        };
+        m.motor.mandar(Orden::Ajustar(ajustes));
+        m.i.abrir(&m.ctx.clone(), Hoja::Tu);
+        m.pasar(0.8);
+        assert_eq!(m.dice(dice), sale, "{escena} {ocultar}");
+    }
+}
+
+#[test]
+fn cuando_el_anfitrion_se_cae_se_entiende_y_nada_cubre_la_sala() {
+    let mut m = Mesa::nueva("reconectando");
+    m.pasar(1.5);
+    let s = m.motor.estado().sala.clone().unwrap();
+    assert_eq!(s.fase, Fase::Reconectando);
+    for g in &s.gente {
+        let sin_conexion = rotulo(&m, g.id).1.as_deref() == Some("Sin conexión");
+        assert_eq!(sin_conexion, g.anfitrion, "{g:?}");
+    }
+    assert!(m.hoja().is_none() && m.i.avisos.ocupa().is_none() && m.dice("Salir"));
+    // El botón del centro no apura mientras no hay a quién alcanzar.
+    assert!(!m.dice("Entrar a la partida"));
+}
+
+/// Llegó con la ventana guardada: cuenta desde que se ve, no desde que nació.
+#[test]
+fn un_aviso_que_nacio_guardado_se_alcanza_a_leer_al_volver() {
+    let dice = "No hay internet.";
+    let mut m = Mesa::nueva("casa");
+    m.pasar(1.);
+    m.i.avisos.decir(&m.ctx.clone(), dice, piezas::Clase::Mal);
+    m.reloj += 600.;
+    m.pasar(3.);
+    assert!(m.dice(dice), "{:?}", m.nombres());
+    m.pasar(5.);
+    assert!(!m.dice(dice));
+}
+
+/// Al abrirse o cerrarse una hoja cambian de lado: se van de uno y entran en el otro, sin pasar por en medio.
+#[test]
+fn un_aviso_no_cruza_la_ventana_al_cambiar_de_lado() {
+    let dichos = ["Ese archivo no es una imagen.", "Ese enlace no sirve."];
+    for medida in [vec2(900., 600.), vec2(1180., 760.), vec2(1920., 1080.)] {
+        let mut m = Mesa::nueva("casa");
+        m.medida = medida;
+        m.pasar(0.5);
+        let ctx = m.ctx.clone();
+        for d in dichos {
+            m.i.avisos.decir(&ctx, d, piezas::Clase::Mal);
+        }
+        m.pasar(1.);
+        for abre in [true, false] {
+            if abre {
+                m.i.abrir(&ctx, Hoja::Tu);
+            } else {
+                m.i.hojas.cerrar(&ctx);
+            }
+            let mut pasos = vec![];
+            for _ in 0..30 {
+                m.cuadro(vec![]);
+                pasos.push(dichos.map(|d| m.caja(d)));
+            }
+            for (n, d) in dichos.iter().enumerate() {
+                let abajo = |c: &Rect| {
+                    let (arriba, abajo) = (c.bottom() < 200., c.top() >= medida.y - 146.);
+                    assert!(arriba != abajo, "{medida:?}: «{d}» a media ventana, {c:?}");
+                    abajo
+                };
+                let suyos: Vec<Rect> = pasos.iter().map(|p| p[n]).collect();
+                let llega = suyos.iter().position(|c| abajo(c) == abre).unwrap();
+                assert!(llega > 3 && suyos[llega..].iter().all(|c| abajo(c) == abre));
+                // Y ahí entra como cualquiera: desde la orilla de la ventana.
+                let falta = suyos[llega].top() - suyos[29].top();
+                let falta = if abre { falta } else { -falta };
+                assert!(falta > 5., "{medida:?} «{d}»: {falta}");
+            }
+        }
+    }
+}
+
+/// Con una hoja abierta van en la franja de abajo: ni tapan su título ni se salen de la ventana.
+#[test]
+fn los_avisos_no_tapan_la_hoja_abierta() {
+    let dichos = ["Ese archivo no es una imagen.", "Ese enlace no sirve."];
+    for medida in [vec2(900., 600.), vec2(1180., 760.), vec2(1920., 1080.)] {
+        let mut m = Mesa::nueva("casa");
+        m.medida = medida;
+        let cajas = |m: &mut Mesa| {
+            for d in dichos {
+                m.i.avisos.decir(&m.ctx.clone(), d, piezas::Clase::Mal);
+            }
+            m.pasar(1.);
+            dichos.map(|d| m.caja(d))
+        };
+        assert!(cajas(&mut m).iter().all(|c| c.bottom() < medida.y / 3.));
+        m.i.abrir(&m.ctx.clone(), Hoja::Tu);
+        m.pasar(1.);
+        let (a, b) = cajas(&mut m).into();
+        let orilla = medida.y - 146.;
+        for c in [a, b] {
+            assert!(
+                c.top() >= orilla && c.bottom() <= medida.y,
+                "{medida:?}: {c:?}"
+            );
+        }
+        assert!(!a.intersects(b));
+    }
+}

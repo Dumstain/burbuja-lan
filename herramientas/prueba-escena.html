@@ -1,0 +1,33 @@
+<!doctype html><meta charset="utf-8"><title>Prueba de escena</title><link rel="icon" href="data:,">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#def}canvas{width:100vw;height:100vh;display:block}</style>
+<canvas id="c"></canvas>
+<script type="module">
+import { Escena } from '../web/escena.js';
+const q = new URLSearchParams(location.search);
+const e = window.e = new Escena(document.getElementById('c'), { calidad: q.get('cal') || 'alta', quieta: true });
+const noche = +(q.get('noche') || 0), modo = q.get('modo') || 'casa';
+e.hora(noche);
+// Los avatares de verdad, los de la aplicación.
+const pon = async (id, fig, d) => { e.poner(id, d); const foto = new Image(); foto.src = `../crates/app/recursos/figuras/${fig}.jpg`; await foto.decode(); e.foto(id, foto); };
+if (modo === 'casa') {
+  await pon('yo', 'margarita', { metaX: 0, metaY: .03, radio: .120, prof: 8, brillo: 1 });
+  await pon('a', 'planeta', { metaX: -.235, metaY: .085, radio: .062, prof: 10, aroFuerza: 1, aro: [.35,.88,1] });
+  await pon('b', 'pez', { metaX: .240, metaY: .055, radio: .062, prof: 10 });
+  await pon('c', 'mariposa', { metaX: .325, metaY: .185, radio: .048, prof: 12 });
+  await pon('d', 'hoja', { metaX: -.205, metaY: -.128, radio: .033, prof: 13, brillo: 0 });
+  await pon('f', 'globo', { metaX: .195, metaY: -.124, radio: .030, prof: 14, brillo: 0 });
+} else {
+  e.abrir(); e.puente(1);
+  await pon('yo', 'margarita', { metaX: 0, metaY: -.025, radio: .078, prof: 7.6 });
+  await pon('a', 'planeta', { metaX: -.150, metaY: .075, radio: .058, prof: 8 });
+  await pon('b', 'pez', { metaX: .155, metaY: .060, radio: .058, prof: 8 });
+  await pon('c', 'mariposa', { metaX: .010, metaY: .180, radio: .052, prof: 8.4 });
+  await pon('d', 'hoja', { metaX: -.400, metaY: -.140, radio: .033, prof: 12, brillo: 0 });
+  await pon('f', 'globo', { metaX: .395, metaY: -.136, radio: .030, prof: 12.5, brillo: 0 });
+  for (const k of ['a','b','c']) e.hilo(k, 'yo', k, { trafico: .8 });
+}
+for (let i = 0; i < 40; i++) e.paso(.05);
+if (modo !== 'casa' && q.get('golpe')) { e.golpear(-.8, .5); for (let i = 0; i < 8; i++) e.paso(.05); }
+e.pintar(); e.pintar();
+window.listo = true;
+</script>

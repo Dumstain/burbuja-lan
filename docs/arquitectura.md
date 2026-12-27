@@ -1,0 +1,195 @@
+# Burbuja LAN: cómo está hecha
+
+Centro de juego para un grupo de amigos: abren una sala («burbuja») y sus computadoras quedan juntas, como si
+estuvieran en la misma red. Los juegos con modo LAN se ven solos. Todo es de computadora a computadora (P2P), cifrado,
+sin cuentas y sin servidor propio. **Está pensado para jugar con personas de confianza.**
+
+## Decisiones
+
+| Tema | Decisión | Por qué |
+|---|---|---|
+| Lenguaje | Rust 1.101, un solo ejecutable para Windows y Linux | Rápido, sin recolector de basura y seguro con la memoria al leer datos de otros |
+| Red | [iroh](https://iroh.computer) 1.7: QUIC cifrado, se llama por llave pública y atraviesa routers | Cifrado y paso de routers ya probados; no se inventa criptografía |
+| Interfaz | `eframe`/`egui` sobre OpenGL (`glow`) con sombreadores propios | Sin navegador dentro: arranca rápido y gasta poco mientras se juega |
+| Tarjeta de red | Wintun en Windows, TUN en Linux | Capa 3, sin emular Ethernet |
+| Quién hace de servidor | Quien abre la burbuja. Reparte direcciones y decide quién entra; el tráfico va directo entre todos | Alguien tiene que decidir; el juego suele crear la partida en esa misma PC |
+
+## Piezas
+
+```
+app ──► motor ──► red (iroh)          comun: tipos compartidos (api.rs es el contrato motor–pantalla)
+  │        ├────► adaptador ──tubería──► ayudante con permisos (misma app, `--adaptador`)
+  │        ├────► escudo
+  │        ├────► capsulas ──tubería──► proceso encerrado (misma app, `--capsula`)
+  │        └────► juegos
+  └── solo conoce comun::api::Motor: también funciona con un motor de mentira
+```
+
+Procesos: la ventana y el motor corren **siempre sin permisos de administrador**. Solo el ayudante los tiene, dura lo que
+dura la sala y no toca internet.
+
+## Dos puertas para no enseñar la IP
+
+1. **La puerta** (`red::Puerta`). Usa la llave de identidad y es **solo por puente**: `clear_ip_transports()` y sin mapeo
+   de puertos. Por aquí llegan solicitudes de amistad, presencia, invitaciones y «déjame entrar». Quien la toca, aunque
+   sea un desconocido con mi número, **no puede conocer mi IP**: la puerta no la tiene.
+2. **El cable** (`red::Cable`). Se crea al entrar a una sala con una **llave nueva cada vez** y con conexiones directas.
+   Sus señas (llave y direcciones) solo se entregan por la puerta a quien ya fue admitido. Con «Ocultar mi IP» el cable
+   también es solo por puente.
+
+Lo que hay que decir siempre con claridad: quienes comparten sala pueden llegar a ver la IP de los demás; el puente
+público que presenta a las computadoras ve sus IP, pero no lo que se mandan; el directorio también ve la IP desde la que
+se publica y se busca, con o sin «Ocultar mi IP»; ocultar la IP no es anonimato.
+
+Con un puente propio, su nombre va en el directorio y en las señas: quien tenga la llave o el número lo puede leer, y si
+el puente está en casa de alguien, ese nombre lleva a su IP.
+
+## Identidad y número
+
+- Una llave Ed25519 por computadora, creada al primer arranque. En Windows se guarda cifrada con DPAPI; en Linux, con
+  permisos `0600`. Carpeta: `%APPDATA%\Burbuja LAN` o `$XDG_DATA_HOME/burbuja-lan`; `--datos <carpeta>` la cambia (pruebas).
+- **Número**: 16 cifras. 15 salen de `Argon2id(llave pública)` (sal fija del programa, 64 MiB, 3 vueltas, 1 hilo) reducido
+  a 10^15, y la última es verificadora (Luhn). Sirve para dictarlo; el enlace lleva la llave completa.
+- **Del número a la llave**: cada PC publica, en el servicio pkarr de n0, un registro bajo una llave derivada del número y de la
+  semana (`blake3::derive_key` sobre Argon2id del número, más la semana UTC) cuyo dato de usuario es la llave pública real. Se publica
+  en esta semana y la siguiente, al arrancar y cada 6 h; se busca en la anterior, esta y la siguiente. Quien busca lee el registro y
+  **comprueba que esa llave pública produce ese número**. Alguien que sepa el número puede pisar los registros (estorbar), aun los de
+  semanas por venir, pero no hacerse pasar por la persona; el enlace, que lleva la llave completa, no pasa por ahí.
+- **Enlace**: `/a#<llave>.<nombre>.<figura>` para agregarme y `/u#<llave>.<pase>.<nombre>.<figura>` para entrar a mi burbuja. `<figura>` es el nombre de uno
+  de los doce avatares («margarita») y no va si uso una foto propia: ni la foto ni su huella viajan ahí. El nombre y la figura solo son para que la página
+  salude; el programa no los cree, y pasa por alto lo que sobre al final. Lo que va después de `#` nunca le llega a un servidor.
+- **Dos personas con el mismo nombre** se distinguen por su número. `Id::corta()` es solo para los registros: es tan corta que se puede imitar.
+- **Tarjeta**: nombre (1 a 24 caracteres visibles, sin controles ni marcas de dirección), foto y edición. Las imágenes
+  viajan aparte, se piden por huella, máximo 200 KB, y se decodifican con límites. Una figura que esta versión no conoce se lee como
+  la de fábrica: una versión nueva con más figuras no rompe a la vieja. Ninguna firma cubre la tarjeta, así que leerla no la invalida.
+
+## Protocolo de la puerta (`burbuja/puerta/1`)
+
+Un flujo bidireccional por conexión, mensajes `postcard` con largo de 4 bytes. Máximo 4 KB por mensaje mientras no sea
+amigo; 256 KB después. Todo enumerado termina en una variante desconocida tolerada: una versión nueva no rompe a la vieja.
+
+1. Los dos mandan `Hola { protocolo, tarjeta }`, también a quien no es amigo. **Límite conocido:** quien toque la puerta con
+   mi número o mi enlace recibe mi nombre y mi figura (o la huella de mi foto, no la imagen) y sabe que tengo Burbuja
+   abierta, sin que aparezca nada en mi pantalla. No recibe mi IP.
+2. **Amistad**: `QuieroAgregarte` → el otro contesta `Recibida` y lo enseña → `Acepto`. Si los dos se agregaron, se acepta
+   solo. Rechazar no se le avisa al otro. Las solicitudes quedan guardadas y se reintentan mientras la app está abierta.
+3. **Presencia**: entre amigos la conexión se queda abierta; `Estoy { presencia }` en cada cambio. Si los dos se llaman a
+   la vez, se queda la conexión que inició la llave menor. Reintentos: 5 s, 15 s, 30 s, 60 s, 2 min y 5 min con azar; se
+   reinician si cambia la red o si el otro llama.
+4. **Sala**: `TeInvito { juego, gente }` / `YaNoTeInvito`; `QuieroEntrar { ficha? }` → `Espera` | `Pasa { sala }` |
+   `NoPasa { motivo }`; tras `Pasa`, el invitado manda `Aqui { señas }` y recién entonces el anfitrión permite ese cable.
+
+Desconocidos: máximo 16 conexiones a la vez, una solicitud pendiente por llave; se cierran a los 60 s sin decir nada o a los 2 minutos en
+total, y con la puerta llena sale el más antiguo. Máximo 50 solicitudes guardadas.
+
+## Protocolo de la sala (`burbuja/cable/1/<secreto>`)
+
+Cada pareja de la sala tiene un enlace QUIC. **Un cable solo acepta llaves que el anfitrión haya presentado.** El nombre del protocolo lleva 16 bytes al
+azar que viajan en las señas: sin ellos el saludo no termina, y así nadie de fuera recibe las direcciones de esta PC. Los saludos a medio
+terminar tienen tope por persona y por IP, para que nadie tape la entrada.
+
+- **Control** (un flujo confiable por enlace): lista de gente (la manda el anfitrión, completa, con número de versión),
+  listo, juego, a jugar, dichos, saludo de prueba, «¿de verdad estás?» y su respuesta, sacar, adiós.
+- **Paquetes** (datagramas QUIC, nunca flujos). Cabecera de 2 bytes: `[tipo:4 bits | versión:4 bits][para]`, donde `para` es
+  el último octeto del destinatario final (0 = tú). Tipos: entero, trozo (`+[id:u16][parte:u8][total:u8]`) y difusión.
+- **Quién es quién**: al sentarse, cada persona firma con su llave de identidad la sala, a quien la abrió y la llave de su cable. La firma va en su
+  ficha y todos la comprueban. Esa firma no caduca, así que sola no basta: el anfitrión podría guardar una ficha y enseñarla otro día. De quien
+  solo se sabe por la lista no se cree nada hasta tener con su cable un enlace propio, o hasta que devuelva firmado un número al azar recién
+  hecho (`Reto` → `SigoAqui`; si no se alcanzan, los lleva el anfitrión, que no puede contestar por nadie). Mientras tanto no se enseña, no se
+  oye, no entra a las rutas y no se le manda nada más. Así el anfitrión decide quién entra, pero no puede sentar a alguien que no vino. Lo que se
+  dice en la sala y los paquetes que él reenvía sí pasan por sus manos.
+- **Cifrado**: cada enlace va cifrado entre sus dos puntas y un puente nunca puede leerlo. Cuando dos invitados no se alcanzan y van por el anfitrión,
+  él sí podría leer esos paquetes.
+- **Camino**: directo si existe; un camino que calla 3 s se da por muerto y se sigue por el puente. Si no hay directo, a través del anfitrión, que
+  reenvía según `para`. El anfitrión comprueba el origen
+  antes de reenviar. Nadie más reenvía. Un paquete recibido de la red **nunca** se vuelve a repartir desde el invitado.
+- **Difusión**: 255.255.255.255, el final de la red (.255) y multidifusión se copian a cada miembro. Tope por persona: 300
+  paquetes por segundo con ráfaga de 600.
+- **Tamaño**: la tarjeta usa MTU 1400. Se consulta `max_datagram_size()` en cada envío; lo que no cabe se parte en 2 o 3
+  trozos (tope 4), que caducan a los 500 ms, con un máximo de 64 paquetes incompletos por enlace.
+- **Colas cortas**: 64 KiB de envío. En un juego un paquete viejo ya no sirve: se tira, no se espera.
+
+La red es `192.168.X.0/24` con X poco común, distinta de las redes de esta PC; el anfitrión es `.1`. La dirección de cada
+persona se conserva si se cae y vuelve. Hasta 16 personas.
+
+### Nada de túneles dentro del túnel
+
+iroh ofrece como camino cualquier IP de la PC, incluida la de la tarjeta virtual. Por eso el motor descarta, al leer de la
+tarjeta, los UDP cuyo puerto de origen sea del propio cable y todo lo que no lleve como origen la IP virtual propia.
+
+### Puentes ajenos
+
+Conectarse a un puente le enseña nuestra IP a su dueño. El registro o las señas de otra persona podrían nombrar un «puente» suyo que solo
+sirva para eso, así que la puerta, y el cable con la IP oculta, solo se conectan a los puentes públicos o al propio configurado.
+
+## Tarjeta y ayudante
+
+El ayudante es el mismo ejecutable con `--adaptador`. Se lanza con UAC (Windows) o `pkexec` (Linux), y se trata como la
+pieza más delicada: no abre red, no lee configuración, no acepta rutas ni comandos.
+
+- Órdenes permitidas: configurar `{ ip, mtu }` (solo `192.168.0.0/16`, /24, MTU de 576 a 1500), grupos de multidifusión,
+  paquetes y cerrar. Todo largo se comprueba antes de reservar memoria.
+- **Windows**: tubería con nombre al azar creada por la app, con permisos solo para el usuario y Administradores, una sola
+  instancia y sin clientes remotos. Los dos lados comprueban el PID y la ruta del otro. El ejecutable queda bloqueado contra cambios mientras
+  Windows pregunta, y busca sus DLL solo en `System32` (`/DEPENDENTLOADFLAG:0x800`; sin eso el adaptador se niega a pedir permiso). `wintun.dll` se escribe en una
+  carpeta nueva que solo Administradores pueden tocar, se comprueba su SHA-256 y se carga por ruta absoluta. Adaptador con
+  GUID fijo, métrica 1, sin DNS ni IPv6.
+- **Sus dos reglas del Firewall de Windows**, mientras dura la sala, puestas por COM (`INetFwRules`) y sin abrir `netsh`. La de la sala
+  deja entrar lo que venga de la /24 de la burbuja **por la tarjeta de Burbuja**: atada a mi dirección, Windows tiraba lo enviado a
+  255.255.255.255, al .255 y a los grupos, y ningún juego veía las partidas; y atada a la tarjeta, alguien de la red física que falsifique un origen
+  `192.168.X.x` no puede usarla. La del cable deja entrar UDP al propio Burbuja, para que Windows no pregunte por su cuenta. Se quitan al
+  salir, al apagar la PC o cerrar sesión y, si hubo un corte, en la siguiente sala (mientras tanto, la de la sala no abre nada: su tarjeta ya no
+  está); al abrir, la app nota esos restos y ofrece limpiarlos. Una regla de Windows que bloquee a un juego por su nombre le gana a la nuestra.
+- **El controlador de Wintun** se queda puesto entre salas (volver a ponerlo tarda) y es el mismo para otros programas, como varias VPN. Si no
+  estaba, Burbuja lo apunta en `HKLM\SOFTWARE\Burbuja LAN-controlador` antes de ponerlo: solo entonces «Quitar de esta PC» lo ofrece y se lo lleva.
+- **Avisos que salen por otra tarjeta** (Windows): sockets crudos por cada IP física, solo mientras hay sala; se toman los
+  UDP a 255.255.255.255 o al final de la red física que nacen en esta PC, se les pone la IP virtual y se descartan
+  repetidos. Nunca mDNS, SSDP, LLMNR, NetBIOS ni DHCP.
+- **Linux**: `/dev/net/tun`, direcciones y rutas (`255.255.255.255/32` y los grupos pedidos) solo mientras dura la sala;
+  permiso temporal en firewalld, iptables o nftables para esa interfaz, que se retira al cerrar. La app le habla al ayudante por un socket sin
+  nombre que hereda. Los avisos de un juego atado a otra tarjeta no se capturan aquí, solo en Windows.
+- Si la app muere, el ayudante lo nota porque se corta la tubería, limpia y sale.
+
+## Escudo
+
+Filtro dentro del túnel, en los dos sentidos, que vale aunque el firewall del sistema esté apagado.
+
+1. **Siempre cerrado** hacia esta PC: TCP y UDP 22, 23, 67, 68, 135, 137–139, 445, 593, 1900, 2869, 3389, 3702, 5353, 5355,
+   5357, 5358, 5900–5909, 5985, 5986, 7680 (`comun::paquete::siempre_cerrado`), y lo que no sea TCP, UDP o ICMP de eco.
+2. Una conexión nueva hacia un puerto mira **quién escucha ahí**:
+   - un servicio del sistema o de otro usuario, o una herramienta de trabajo conocida (docker, bases de datos, servidores de desarrollo,
+     depuradores, control remoto): cerrado. Java, Python, Node, .NET o Mono dentro de la carpeta de un juego de mi lista cuentan como un programa mío;
+   - el juego o el servidor de la sala, un juego de mi lista o **un programa que abrí estando en la burbuja**: abierto;
+   - los puertos que pide una cápsula se abren para el programa que escuche ahí, aunque ya estuviera abierto y aunque no se sepa qué es: uno que no
+     está en la lista de herramientas conocidas también se abre. Siguen cerrados los servicios del sistema y las herramientas de esa lista, como las
+     bases de datos más comunes. De ellas solo se abren Java, Python, Node, .NET y Mono (no los que vienen dentro de otra herramienta), porque con
+     ellos corren juegos como Minecraft; el Escudo no distingue si lo que corre con ellos es un juego;
+   - cualquier otro programa mío, que ya corría cuando entré: cerrado. Ninguna lista de programas delicados puede estar completa, así que lo que no se
+     reconoce no se enseña. Si la sala toca ahí, o ese programa intenta avisarle a la sala, la pantalla pregunta una vez si es el juego;
+   - cuenta el programa y no el proceso: volver a abrir uno que ya corría no lo deja a la vista. Límite aceptado: si un ayudante con
+     otro ejecutable abre un programa de fondo, ese sí cuenta como abierto después, porque Steam abre los juegos justo así;
+   - Burbuja misma, en el puerto con el que se saluda dentro de la sala (UDP 28790): abierto, y no se enseña porque no es nada de la persona. Si ahí
+     escucha otro proceso, aunque sea el servidor de una cápsula, se juzga y se enseña como cualquiera;
+   - nadie: se descarta.
+3. Las respuestas a lo que empezó esta PC pasan (tabla de flujos con caducidad y tope). Contestarle a quien habló primero no cuenta como empezar.
+4. La persona puede abrir o cerrar un puerto a mano; vale para esa sala. La regla 1 no se puede abrir. El juego elegido se marca por proceso, y la
+   marca muere con él.
+5. De salida se calla el ruido del sistema (NetBIOS, SSDP, mDNS, LLMNR, WSD, DHCP) y los avisos a todos de los programas
+   cerrados, para no contarle a la sala el nombre de la PC, sus aparatos ni qué tiene abierto.
+6. **Origen**: solo se acepta de cada enlace lo que lleve la IP de esa persona; por el anfitrión, la de un miembro.
+
+## Servidores de cápsulas
+
+El JavaScript de una cápsula corre en otro proceso (la misma app con `--capsula`), sin red, sin disco, con prioridad baja y con memoria, tiempo, procesador y tráfico
+limitados; los puertos los abre Burbuja y solo le pasa los datos. En Windows el encierro es una **caja de aplicación estrecha (LPAC) sin capacidades** dentro de un Job: un
+token restringido, aun al mínimo, quitaba los archivos pero dejaba abrir conexiones TCP. La caja puede leer, nunca escribir, los archivos de Windows y de Archivos
+de programa, porque de ahí salen sus bibliotecas: un guion que rompiera el motor de JavaScript sabría qué programas tiene el anfitrión, pero no vería nada suyo. En Linux,
+`seccomp`, `no_new_privs` y límites. Si el encierro no se puede armar, el servidor no enciende.
+
+## Reglas para todo el código
+
+- Lo que llega de otra persona es basura hasta comprobarlo: largos acotados antes de reservar, sin `unwrap` sobre datos
+  ajenos, nombres limpios antes de mostrarlos, y nada remoto abre programas ni archivos sin que la persona lo pida.
+- Nunca se escribe una IP en pantalla ni en los registros (los registros usan `Id::corta()`).
+- Nada de telemetría. Las únicas direcciones de internet a las que se llama son las de los puentes y el directorio.
+- Todo lo que se instala o cambia en el sistema se quita al cerrar o desde «Quitar de esta PC».

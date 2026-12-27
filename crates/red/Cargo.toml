@@ -1,0 +1,28 @@
+[package]
+name = "red"
+description = "Conexiones cifradas entre personas sobre iroh: la puerta (solo por puente) y el cable (directo)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+# Puente y directorio locales (`red::Escenario`), para que otros crates prueben sin internet. Nunca en la aplicación.
+pruebas = ["iroh/test-utils"]
+
+[dependencies]
+comun.workspace = true
+iroh.workspace = true
+n0-future = "0.3"
+# La misma que usa iroh; iroh no reexporta los controles de congestión.
+noq-proto = { version = "=1.7.0", default-features = false }
+tokio.workspace = true
+serde.workspace = true
+postcard.workspace = true
+bytes.workspace = true
+blake3.workspace = true
+argon2 = { version = "0.5", default-features = false, features = ["alloc"] }
+tracing.workspace = true
+
+[dev-dependencies]
+iroh = { workspace = true, features = ["test-utils"] }

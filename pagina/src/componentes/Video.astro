@@ -1,0 +1,26 @@
+---
+// Una ventana de la aplicación, en su marco de vidrio. `telefono`: hay otra grabación, en una ventana angosta, para pantallas chicas.
+const { idioma, nombre, descripcion, textos, telefono = false } = Astro.props;
+const base = `/video/${idioma}/${nombre}`;
+// El mismo corte que estilo.css: el lugar del video cambia de forma ahí.
+const CHICA = '(max-width: 860px)';
+---
+<figure class="video" data-video>
+  <div class="marco" data-obstaculo={nombre === 'escudo' ? '' : undefined}>
+    <div class="pantalla">
+      <picture>
+        {telefono && <source media={CHICA} srcset={`${base}-telefono.webp`} />}
+        <img src={`${base}.webp`} width="1180" height="760" alt={descripcion} loading="lazy" decoding="async" />
+      </picture>
+      <video muted loop playsinline preload="none" width="1180" height="760" aria-hidden="true" tabindex="-1">
+        {telefono && <source media={CHICA} src={`${base}-telefono.av1.mp4`} type='video/mp4; codecs="av01.0.08M.08"' />}
+        {telefono && <source media={CHICA} src={`${base}-telefono.mp4`} type="video/mp4" />}
+        <source src={`${base}.av1.mp4`} type='video/mp4; codecs="av01.0.08M.08"' />
+        <source src={`${base}.mp4`} type="video/mp4" />
+      </video>
+    </div>
+  </div>
+  <button type="button" hidden data-pausar={textos.pausar} data-reproducir={textos.reproducir} aria-label={textos.reproducir}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path class="sigue" d="M9 6.8v10.4M15 6.8v10.4" /><path class="para" d="M9 6.6v10.8l8.6-5.4z" /></svg>
+  </button>
+</figure>

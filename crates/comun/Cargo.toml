@@ -1,0 +1,10 @@
+[package]
+name = "comun"
+description = "Lo que comparten todas las piezas de Burbuja: identidad, contrato con la pantalla y lectura de paquetes."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true

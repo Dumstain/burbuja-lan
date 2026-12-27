@@ -1,0 +1,2 @@
+# Estos los lee un shell o dpkg en Linux: siempre con finales de línea de Linux, aunque se bajen en Windows.
+* text eol=lf

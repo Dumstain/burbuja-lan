@@ -1,0 +1,14 @@
+---
+// Una imagen fija de la escena, en ancha, media (tableta parada) y alta. La primera de la página se pide de inmediato; las demás, si hacen falta.
+// `quieta`: la que va en su lugar si la escena no se va a encender, por menos movimiento o por falta de JavaScript.
+const { nombre, quieta, alt = '', primera = false, clase } = Astro.props;
+const fijas = import.meta.glob('../fijas/*.avif', { eager: true, import: 'default' });
+const de = (n, forma) => fijas[`../fijas/${n}-${forma}.avif`];
+const ancha = de(nombre, 'ancha');
+const FORMAS = [['alta', '(max-aspect-ratio: 3/5)'], ['media', '(max-aspect-ratio: 17/20)'], ['ancha', 'all']];
+---
+<picture class:list={['fija', clase]}>
+  {quieta && FORMAS.map(([forma, cuando]) => <source media={`${cuando} and (prefers-reduced-motion: reduce), ${cuando} and (scripting: none)`} srcset={de(quieta, forma).src} />)}
+  {FORMAS.slice(0, 2).map(([forma, cuando]) => <source media={cuando} srcset={de(nombre, forma).src} />)}
+  <img src={ancha.src} width={ancha.width} height={ancha.height} alt={alt} decoding="async" loading={primera ? 'eager' : 'lazy'} fetchpriority={primera ? 'high' : 'auto'} />
+</picture>

@@ -1,0 +1,376 @@
+//! La tabla de frases: cada una con su español y su inglés juntos, para que no pueda faltar ninguno.
+use crate::Lengua;
+
+macro_rules! frases {
+    (
+        fijas { $($campo:ident: $es:literal, $en:literal;)* }
+        con_huecos { $($metodo:ident($($hueco:ident: $tipo:ty),+): $con_es:literal, $con_en:literal;)* }
+    ) => {
+        /// Las frases de un idioma. Se consigue con [`crate::para`].
+        pub struct Frases {
+            pub lengua: Lengua,
+            $(pub $campo: &'static str,)*
+        }
+
+        pub(crate) static ES: Frases = Frases { lengua: Lengua::Es, $($campo: $es,)* };
+        pub(crate) static EN: Frases = Frases { lengua: Lengua::En, $($campo: $en,)* };
+
+        impl Frases {
+            $(
+                pub fn $metodo(&self, $($hueco: $tipo),+) -> String {
+                    match self.lengua {
+                        Lengua::Es => format!($con_es),
+                        Lengua::En => format!($con_en),
+                    }
+                }
+            )*
+
+            /// Todas las frases con su nombre; los huecos se llenan con los valores de muestra.
+            #[cfg(test)]
+            pub(crate) fn todas(&self) -> Vec<(&'static str, String)> {
+                use crate::pruebas::Muestra;
+                vec![
+                    $((stringify!($campo), self.$campo.to_string()),)*
+                    $((stringify!($metodo), self.$metodo($(<$tipo>::muestra(stringify!($hueco))),+)),)*
+                ]
+            }
+        }
+    };
+}
+
+frases! {
+    fijas {
+        // Nacer
+        nacer_pregunta: "¿Cómo te llaman tus amigos?", "What do your friends call you?";
+        nacer_nombre: "Tu nombre", "Your name";
+        nacer_foto: "Usar una foto", "Use a photo";
+        empezar: "Empezar", "Start";
+        menu_inicio: "Dejar Burbuja en el menú Inicio", "Keep Burbuja in the Start menu";
+        menu_inicio_explicado:
+            "Se copia a tus programas y los enlaces de tus amigos la abren. Puedes borrar el archivo que descargaste.",
+            "It’s copied to your programs, and your friends’ links will open it. You can delete the file you downloaded.";
+        // Lo enseña Windows si se apaga con Burbuja abierta
+        guardando_lo_ultimo: "Guardando lo último", "Saving your latest changes";
+        // Orilla de la casa
+        casa_tu: "Tú", "You";
+        abrir_burbuja: "Abrir mi burbuja", "Open my bubble";
+        juegos: "Juegos", "Games";
+        // Frase del techo
+        conectando: "Conectando…", "Connecting…";
+        sin_internet: "No hay internet. Revisa tu conexión.", "No internet. Check your connection.";
+        sin_amigos: "Agrega a un amigo o abre tu burbuja.", "Add a friend or open your bubble.";
+        nadie_abierto: "Nadie más tiene Burbuja abierta.", "Nobody else has Burbuja open.";
+        // Detalle bajo cada persona
+        en_su_burbuja: "En su burbuja", "In their bubble";
+        durmiendo: "Durmiendo", "Asleep";
+        le_falta_red: "Le falta activar la red", "Network not on yet";
+        // Quien no ha dicho su nombre, mientras no se sepa su número
+        alguien: "Alguien", "Someone";
+        // Tarjetas de visita
+        aceptar: "Aceptar", "Accept";
+        ahora_no: "Ahora no", "Not now";
+        entrar: "Entrar", "Join";
+        dejar_pasar: "Dejar pasar", "Let in";
+        // Agregar a un amigo
+        agregar_titulo: "Agregar a un amigo", "Add a friend";
+        tu_numero: "Tu número", "Your number";
+        copiar_numero: "Copiar número", "Copy number";
+        copiar_enlace: "Copiar enlace", "Copy link";
+        su_numero_o_enlace: "Su número o su enlace", "Their number or link";
+        agregar: "Agregar", "Add";
+        buscando: "Buscando de quién es…", "Looking it up…";
+        se_lo_diremos: "Se lo diremos cuando abra Burbuja.", "We’ll tell them when they open Burbuja.";
+        ya_lo_tiene: "Ya lo tiene en su pantalla.", "It’s on their screen.";
+        nadie_con_numero: "Nadie ha usado ese número hace poco. Pídele que abra Burbuja.", "Nobody has used that number lately. Ask them to open Burbuja.";
+        numero_estorbado: "Alguien está estorbando ese número. Pídele su enlace.", "Someone is interfering with that number. Ask for their link.";
+        nombre_repetido: "Ya tienes a otra persona con ese nombre.", "You already have someone with that name.";
+        // Primera vez
+        antes_de_empezar: "Antes de tu primera burbuja", "Before your first bubble";
+        confianza_titulo: "Solo con gente de confianza.", "Only with people you trust.";
+        confianza_texto:
+            "Las computadoras se conectan directo: por eso es rápido, y por eso quienes entran contigo podrían averiguar tu dirección de internet (IP). Burbuja no la enseña y cierra lo delicado de tu PC.",
+            "Computers connect directly: that’s why it’s fast, and why the people in your bubble could find out your internet address (IP). Burbuja never shows it and keeps the sensitive parts of your PC closed.";
+        permiso_windows_titulo: "Windows te va a pedir permiso.", "Windows will ask for permission.";
+        permiso_windows_texto:
+            "Es para crear la tarjeta de red de la sala y dejarla pasar por el firewall. Las dos cosas se van al salir. Di que Sí.",
+            "It’s to create the room’s network adapter and let it through the firewall. Both go away when you leave. Choose Yes.";
+        permiso_linux_titulo: "Te va a pedir tu contraseña.", "You’ll be asked for your password.";
+        permiso_linux_texto:
+            "Es para crear la tarjeta de red de la sala y dejarla pasar por el firewall. Las dos cosas se van al salir.",
+            "It’s to create the room’s network adapter and let it through the firewall. Both go away when you leave.";
+        entendido: "Entendido", "Got it";
+        // Un enlace que llegó desde fuera: se pregunta antes de hacer nada
+        enlace_burbuja_titulo: "¿Entrar a esta burbuja?", "Join this bubble?";
+        enlace_burbuja_texto:
+            "Quienes están adentro podrían averiguar tu dirección de internet. Entra solo si conoces a quien te mandó el enlace.",
+            "The people inside could find out your internet address. Join only if you know who sent you the link.";
+        saldras_de_la_burbuja: "Vas a salir de la burbuja en la que estás.", "You’ll leave the bubble you’re in.";
+        se_cerrara_tu_burbuja: "Se va a cerrar tu burbuja.", "Your bubble will close.";
+        no_es_de_tus_amigos: "No es de tus amigos.", "Not one of your friends.";
+        enlace_amistad_titulo: "¿Agregar a esta persona?", "Add this person?";
+        enlace_amistad_texto:
+            "Le va a llegar tu nombre y podrá invitarte a su burbuja.",
+            "They’ll get your name and can invite you to their bubble.";
+        // Salir de la mía con gente adentro
+        cerrar_mi_burbuja: "Cerrar mi burbuja", "Close my bubble";
+        cerrar_burbuja_titulo: "¿Cerrar tu burbuja?", "Close your bubble?";
+        quedarme: "Quedarme", "Stay";
+        // Acerca de
+        codigo_github: "Código en GitHub", "Code on GitHub";
+        licencias: "Licencias", "Licenses";
+        // Fases de la sala
+        inflando: "Inflando tu burbuja…", "Inflating your bubble…";
+        pidiendo_permiso_windows: "Windows te está pidiendo permiso. Di que Sí.", "Windows is asking for permission. Choose Yes.";
+        pidiendo_permiso_linux: "Escribe tu contraseña para crear la red.", "Type your password to create the network.";
+        sala_lista: "Tu burbuja está lista. Invita a alguien.", "Your bubble is ready. Invite someone.";
+        misma_red: "Están en la misma red.", "You’re all on the same network.";
+        // Solo cuando nadie se ve con nadie: si alguien sí, se dice quién falta
+        no_se_ven: "Los juegos todavía no se ven entre sí.", "Games can’t see each other yet.";
+        reconectando: "Se cortó la conexión. Volviendo…", "Connection lost. Getting back…";
+        // Orilla de la sala
+        salir: "Salir", "Leave";
+        escudo: "Escudo", "Shield";
+        elegir_juego: "Elegir juego", "Choose a game";
+        esperando_juego: "Esperando el juego", "Waiting for the game";
+        estoy_listo: "Estoy listo", "I’m ready";
+        listo: "Listo", "Ready";
+        // Lo mismo sin el nombre del juego, si no cabe
+        jugar_corto: "Jugar", "Play";
+        abrir_corto: "Abrir", "Open";
+        donde_esta_corto: "¿Dónde está?", "Where is it?";
+        activar_red: "Activar la red", "Turn on the network";
+        abriendo: "Abriendo…", "Opening…";
+        entrar_a_la_partida: "Entrar a la partida", "Join the match";
+        // La cápsula que me haría entrar directo no está en esta PC
+        ver_pasos: "Ver los pasos", "See the steps";
+        // Invitar
+        invitar: "Invitar", "Invite";
+        copiar_invitacion: "Copiar invitación", "Copy invite";
+        enlace_explicado:
+            "Quien tenga este enlace entra sin tocar, mientras tu burbuja siga abierta.",
+            "Anyone with this link gets in without knocking while your bubble is open.";
+        cambiar_enlace: "Cambiar enlace", "Change link";
+        invitado: "Invitado", "Invited";
+        // Hoja de una persona
+        sin_conexion: "Sin conexión", "Not connected";
+        pidele_red: "Pídele que toque Activar la red.", "Ask them to choose Turn on the network.";
+        su_direccion: "Su dirección aquí", "Their address here";
+        su_numero: "Su número", "Their number";
+        copiar: "Copiar", "Copy";
+        agregar_como_amigo: "Agregar como amigo", "Add as friend";
+        sacar: "Sacar de la burbuja", "Remove from bubble";
+        invitar_a_mi_burbuja: "Invitar a mi burbuja", "Invite to my bubble";
+        pedir_entrar: "Pedir entrar", "Ask to join";
+        quitar_amigo: "Quitar amigo", "Remove friend";
+        // Va bajo la pregunta de `quitar_amigo_titulo`
+        quitar_amigo_texto:
+            "No se le avisa. Para volver a ser amigos tendrás que agregar su número otra vez.",
+            "They won’t be told. To be friends again, you’ll have to add their number again.";
+        // Juegos
+        tus_juegos: "Tus juegos", "Your games";
+        capsulas: "Cápsulas", "Capsules";
+        agregar_juego: "Agregar un juego", "Add a game";
+        buscar: "Buscar", "Search";
+        sin_juegos:
+            "No encontré juegos instalados. Agrega uno y elige su programa.",
+            "No installed games found. Add one by choosing its program.";
+        atajo_titulo: "Este acceso directo trae instrucciones", "This shortcut brings its own options";
+        atajo_texto:
+            "Abre el juego con esto de más. Agrégalo solo si sabes quién lo hizo.",
+            "It opens the game with these extras. Add it only if you know who made it.";
+        archivo_ajeno:
+            "Ese archivo no es un juego, una cápsula ni una foto.",
+            "That file isn’t a game, a capsule or a picture.";
+        // Cápsulas
+        capsulas_explicado:
+            "Las hace la comunidad y le enseñan a Burbuja a jugar un juego. Casi ningún juego con LAN las necesita.",
+            "Made by the community, they teach Burbuja how to play a game. Most LAN games don’t need one.";
+        instalar_capsula: "Instalar una cápsula", "Install a capsule";
+        soltar_capsula: "Suelta aquí un archivo .burbuja", "Drop a .burbuja file here";
+        // Va bajo la pregunta de `quitar_capsula_titulo`
+        quitar_capsula_texto:
+            "Para volver a usarla necesitarás su archivo.",
+            "You’ll need its file to use it again.";
+        usar_capsula: "Usar en mi burbuja", "Use in my bubble";
+        quitar: "Quitar", "Remove";
+        // Instalar una cápsula
+        solo_instrucciones: "Solo trae instrucciones. No corre nada.", "It only brings instructions. Nothing runs.";
+        servidor_encerrado:
+            "Enciende un servidor encerrado en tu PC: no puede leer tus archivos ni salir a internet.",
+            "It starts a sealed server on your PC: it can’t read your files or reach the internet.";
+        abre_asi: "Abre el juego así:", "Opens the game like this:";
+        lo_abre_asi: "Lo abre así:", "It opens it like this:";
+        instalar: "Instalar", "Install";
+        ya_la_tienes: "Ya la tienes.", "You already have it.";
+        // Encender el programa de una cápsula
+        se_va_a_correr: "Se va a correr exactamente esto:", "This is exactly what will run:";
+        programa_permisos:
+            "Va a tener los mismos permisos que tú. Se cierra al salir de la burbuja.",
+            "It will have the same permissions as you. It closes when you leave the bubble.";
+        encender: "Encender", "Start";
+        otro_archivo: "Elegir otro archivo", "Choose another file";
+        // Cómo jugar
+        servidor_encendiendo: "Servidor encendiendo…", "Server starting…";
+        servidor_listo: "Servidor listo", "Server ready";
+        servidor_cayo: "El servidor se cayó", "The server crashed";
+        volver_a_encender: "Volver a encender", "Start again";
+        dice_el_servidor: "Lo que dice el servidor", "What the server says";
+        soltar_de_burbuja: "Quitar de la burbuja", "Take out of the bubble";
+        cambiar_juego: "Cambiar de juego", "Change the game";
+        no_es_programa: "No es este programa", "That’s not the right program";
+        // Escudo
+        solo_se_llega: "Desde esta burbuja solo se puede llegar a:", "From this bubble, people can only reach:";
+        nada_a_la_vista: "Nada de tu PC está a la vista.", "Nothing on your PC is in sight.";
+        siempre_cerrado:
+            "Siempre cerrado: archivos compartidos, escritorio remoto y servicios del sistema.",
+            "Always closed: shared files, remote desktop and system services.";
+        cerrado_al_entrar:
+            "Lo de arriba ya estaba abierto cuando entraste: sigue cerrado hasta que tú lo abras.",
+            "What’s above was already open when you came in: it stays closed until you open it.";
+        dejar_pasar_programa: "Dejarlo pasar", "Let it through";
+        un_intento: "1 intento detenido", "1 attempt stopped";
+        probar_red: "Probar la red", "Test the network";
+        nadie_oyo:
+            "Nadie te oyó. Revisa que los demás tengan la red activada.",
+            "Nobody heard you. Check that the others turned on the network.";
+        // Tú
+        tu_nombre: "Tu nombre", "Your name";
+        sonidos: "Sonidos", "Sounds";
+        ambiente: "Mar de fondo", "Sea in the background";
+        luz: "Luz", "Light";
+        auto: "Auto", "Auto";
+        dia: "Día", "Day";
+        noche: "Noche", "Night";
+        idioma: "Idioma", "Language";
+        ocultar_ip: "Ocultar mi IP", "Hide my IP";
+        ocultar_ip_explicado:
+            "Todo pasa por un puente: nadie de la sala ve tu conexión, pero los juegos rápidos se van a sentir lentos.",
+            "Everything goes through a relay: nobody in the room sees your connection, but fast games will feel slow.";
+        ocultar_ip_despues:
+            "Vale desde tu próxima burbuja: quienes están aquí ya pueden ver tu conexión.",
+            "It applies from your next bubble: the people here can already see your connection.";
+        mas_ajustes: "Más ajustes", "More settings";
+        calidad: "Calidad de imagen", "Image quality";
+        alta: "Alta", "High";
+        media: "Media", "Medium";
+        baja: "Baja", "Low";
+        puente_propio: "Puente propio", "Your own relay";
+        puerto_fijo: "Puerto fijo", "Fixed port";
+        copia_vieja: "Esta Burbuja es más nueva que la de tu menú Inicio.", "This Burbuja is newer than the one in your Start menu.";
+        actualizar_copia: "Actualizarla", "Update it";
+        // Con esta abierta, alguien abrió una más nueva
+        version_nueva: "Abriste una versión más nueva.", "You opened a newer version.";
+        pasar_a_ella: "¿Cerrar esta y pasar a ella?", "Close this one and switch to it?";
+        cerrar_y_pasar: "Cerrar y pasar", "Close and switch";
+        quitar_burbuja: "Quitar Burbuja de esta PC", "Remove Burbuja from this PC";
+        quitar_explicado:
+            "Se va de tus programas y del menú Inicio. Tu perfil y tus amigos se quedan guardados por si vuelves.",
+            "It leaves your programs and the Start menu. Your profile and friends stay saved in case you come back.";
+        quitar_con_perfil:
+            "Se va de tus programas y del menú Inicio, junto con tu perfil y tus amigos.",
+            "It leaves your programs and the Start menu, along with your profile and friends.";
+        // Sin copia instalada, pero con algo que quedó
+        quitar_lo_que_quedo:
+            "Se quita lo que Burbuja dejó en esta PC. Tu perfil y tus amigos se quedan guardados por si vuelves.",
+            "What Burbuja left on this PC goes away. Your profile and friends stay saved in case you come back.";
+        quitar_todo:
+            "Se quita lo que Burbuja dejó en esta PC, junto con tu perfil y tus amigos.",
+            "What Burbuja left on this PC goes away, along with your profile and friends.";
+        quitar_pide_permiso:
+            "Windows te pedirá permiso para quitar también su tarjeta de red. Si dices que no, se queda sin usarse.",
+            "Windows will ask for permission to remove its network adapter too. If you say no, it stays there, unused.";
+        borrar_tambien: "Borrar también mi perfil y mis amigos", "Also delete my profile and friends";
+        borrar_perfil_aviso:
+            "No se puede deshacer: si vuelves, tendrás otro número.",
+            "This can’t be undone: if you come back, you’ll have a different number.";
+        // Borrar el perfil sin haber instalado
+        borrar_perfil: "Borrar mi perfil y mis amigos", "Delete my profile and my friends";
+        borrar_perfil_pregunta: "¿Borrar tu perfil y tus amigos?", "Delete your profile and your friends?";
+        borrar_perfil_texto:
+            "Se borran de esta PC y Burbuja se cierra.",
+            "They’re deleted from this PC and Burbuja closes.";
+        borrar: "Borrar", "Delete";
+        // Lo que dejó un corte
+        restos: "Burbuja se cerró de golpe y dejó su regla en el firewall.", "Burbuja closed unexpectedly and left its firewall rule behind.";
+        quitar_restos: "Quitarla", "Remove it";
+        // Decir y fin
+        di_algo: "Di algo…", "Say something…";
+        reventada: "La burbuja se reventó.", "The bubble popped.";
+        // Campo de texto
+        cortar: "Cortar", "Cut";
+        pegar: "Pegar", "Paste";
+        // Botones de la ventana, para lectores de pantalla, y nombres de cada idioma
+        minimizar: "Minimizar", "Minimize";
+        agrandar: "Agrandar", "Maximize";
+        restaurar: "Restaurar", "Restore";
+        cerrar: "Cerrar", "Close";
+        nombre_es: "Español", "Español";
+        nombre_en: "English", "English";
+    }
+    con_huecos {
+        version(v: &str): "Versión {v}", "Version {v}";
+        aqui_uno(nombre: &str): "{nombre} está aquí.", "{nombre} is here.";
+        aqui_varios(n: u32): "{n} amigos están aquí.", "{n} friends are here.";
+        burbuja_abierta(nombre: &str): "{nombre} tiene su burbuja abierta.", "{nombre}’s bubble is open.";
+        jugando_a(juego: &str): "Jugando {juego}", "Playing {juego}";
+        quiere_agregarte(nombre: &str): "{nombre} quiere agregarte", "{nombre} wants to add you";
+        te_invita(nombre: &str): "{nombre} te invita a su burbuja", "{nombre} invites you to their bubble";
+        quiere_entrar(nombre: &str): "{nombre} quiere entrar", "{nombre} wants to come in";
+        tocaste(nombre: &str): "Tocaste la burbuja de {nombre}. Esperando…", "You knocked on {nombre}’s bubble. Waiting…";
+        entrando(nombre: &str): "Entrando a la burbuja de {nombre}…", "Entering {nombre}’s bubble…";
+        jugar(juego: &str): "Jugar {juego}", "Play {juego}";
+        // Alguien se cayó y los demás siguen jugando
+        se_perdio(nombre: &str): "Se perdió {nombre}. Volviendo…", "Lost {nombre}. Reconnecting…";
+        se_perdieron(n: u32): "Se perdieron {n}. Volviendo…", "Lost {n} people. Reconnecting…";
+        a_uno_le_falta_red(nombre: &str): "A {nombre} le falta activar la red.", "Waiting for {nombre} to turn on the network.";
+        esperando_a(nombre: &str): "Esperando a {nombre}…", "Waiting for {nombre}…";
+        donde_esta(juego: &str): "¿Dónde está {juego}?", "Where is {juego}?";
+        abrir_juego(juego: &str): "Abrir {juego}", "Open {juego}";
+        cuando_la_cree(anfitrion: &str): "Cuando {anfitrion} ya la haya creado", "Once {anfitrion} has created it";
+        te_falta_capsula(nombre: &str):
+            "Te falta la cápsula {nombre}: el juego se abre sin conectarte.",
+            "You don’t have the {nombre} capsule: the game opens without connecting you.";
+        con_la_capsula(nombre: &str, anfitrion: &str):
+            "Con la cápsula {nombre} entrarías directo. Pídesela a {anfitrion}.",
+            "With the {nombre} capsule you’d go straight in. Ask {anfitrion} for it.";
+        listos(a: u32, b: u32): "{a} de {b} listos", "{a} of {b} ready";
+        directo(ms: u32): "Directo, {ms} ms", "Direct, {ms} ms";
+        por_puente(ms: u32): "Por un puente, {ms} ms", "Through a relay, {ms} ms";
+        a_traves(nombre: &str, ms: u32): "A través de {nombre}, {ms} ms", "Through {nombre}, {ms} ms";
+        // Lo que se manda por mensaje
+        ven_a_mi_burbuja(enlace: &str): "Entra a mi burbuja para jugar: {enlace}", "Join my bubble to play: {enlace}";
+        agregame(enlace: &str): "Agrégame en Burbuja: {enlace}", "Add me on Burbuja: {enlace}";
+        se_queda_sin_burbuja(nombre: &str): "{nombre} se va a quedar sin burbuja.", "{nombre} will be left without a bubble.";
+        se_quedan_sin_burbuja(nombres: &str):
+            "Se van a quedar sin burbuja: {nombres}.",
+            "They will be left without a bubble: {nombres}.";
+        instalar_titulo(nombre: &str): "¿Instalar {nombre}?", "Install {nombre}?";
+        hecha_por(autor: &str, v: &str): "Hecha por {autor}, versión {v}", "Made by {autor}, version {v}";
+        reemplaza_a(nombre: &str, v: &str, autor: &str):
+            "Reemplaza a la que ya tienes: {nombre} {v}, de {autor}.",
+            "Replaces the one you have: {nombre} {v}, by {autor}.";
+        abrira(programa: &str):
+            "Va a abrir {programa}, que tú eliges, con los mismos permisos que tú.",
+            "It will open {programa}, which you choose, with the same permissions as you.";
+        puertos_a_la_vista(puertos: &str):
+            "La sala podrá llegar a estos puertos de tu PC: {puertos}.",
+            "The room will be able to reach these ports on your PC: {puertos}.";
+        quitar_amigo_titulo(nombre: &str): "¿Quitar a {nombre} de tus amigos?", "Remove {nombre} from your friends?";
+        quitar_capsula_titulo(nombre: &str): "¿Quitar {nombre}?", "Remove {nombre}?";
+        encender_titulo(programa: &str): "¿Encender {programa}?", "Start {programa}?";
+        como_jugar(juego: &str): "Cómo jugar {juego}", "How to play {juego}";
+        siguen_cerrados(programas: &str): "Siguen cerrados: {programas}", "Still closed: {programas}";
+        la_sala_no_ve(programa: &str):
+            "La sala no ve {programa}, que ya tenías abierto. ¿Es el juego?",
+            "The room can’t see {programa}, which you already had open. Is it the game?";
+        de_tu_amigo(nombre: &str): "De {nombre}, de tus amigos.", "From {nombre}, one of your friends.";
+        de_un_desconocido(numero: &str): "No es de tus amigos. Su número: {numero}", "Not one of your friends. Their number: {numero}";
+        intentos_detenidos(n: u64): "{n} intentos detenidos", "{n} attempts stopped";
+        te_oyeron(nombres: &str): "Te oyeron: {nombres}", "They heard you: {nombres}";
+        firewall_bloquea(programa: &str):
+            "El Firewall de Windows bloquea {programa}: los demás no van a ver tu partida.",
+            "Windows Firewall is blocking {programa}: the others won’t see your match.";
+        // El rótulo de «+» cuando hay más gente que sitios
+        y_mas(n: u32): "y {n} más", "and {n} more";
+    }
+}

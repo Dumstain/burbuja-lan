@@ -1,0 +1,573 @@
+/* La página de Burbuja: del día a la noche, pasando por debajo del agua. */
+@font-face { font-family: Commissioner; src: url("./letra/commissioner.woff2") format("woff2"); font-weight: 300 700; font-display: swap; }
+@font-face { font-family: Repuesto; src: local("Segoe UI"), local("Helvetica Neue"), local("Arial"); size-adjust: 101%; ascent-override: 100%; descent-override: 24%; line-gap-override: 0%; }
+
+*, *::before, *::after { box-sizing: border-box; }
+:root, [data-hora="dia"] {
+  --tinta: #12384f; --suave: #3f6277; --porcelana: #fbfeff; --bruma: #edf7fb; --linea: #cbe0ea;
+  --agua: #1784b4; --honda: #0c5f86; --clara: #d5f1fc; --apellido: #07456a; --filo: #fff; --filo-luz: rgba(74, 196, 242, .55);
+}
+[data-hora="noche"] {
+  --tinta: #eaf7fd; --suave: #a9cbdb; --porcelana: #0d2a3e; --bruma: #133850; --linea: #285069;
+  --agua: #67d3f7; --honda: #a7e7fd; --clara: #174a66; --apellido: #a7e7fd; --filo: rgba(150, 230, 255, .85); --filo-luz: rgba(80, 220, 255, .45);
+}
+/* Bajo el agua: clara cerca de la superficie, honda después de la caída. */
+[data-agua="clara"] { --tinta: #0a2c40; --suave: #1b4b64; --honda: #083f5c; --linea: rgba(10, 44, 64, .22); --vidrio: rgba(255, 255, 255, .62), rgba(255, 255, 255, .22) 42%, rgba(255, 255, 255, .36); }
+[data-agua="honda"] { --tinta: #eaf7fd; --suave: #c5e6f3; --agua: #67d3f7; --honda: #a7e7fd; --linea: rgba(150, 230, 255, .22); --vidrio: rgba(196, 242, 255, .66), rgba(96, 200, 240, .30) 42%, rgba(140, 224, 252, .46); }
+:root {
+  --resorte: linear(0, .05 4%, .19 9%, .55 20%, .82 31%, .96 42%, 1.018 52%, 1.028 60%, 1.012 74%, 1);
+  --sombra: 0 24px 60px rgba(12, 72, 108, .18), 0 3px 10px rgba(12, 72, 108, .10);
+  /* Radio de la burbuja de la portada: el mismo cálculo que hace la escena. */
+  --r: calc(min(50vw - 10px, 50svh) * .955);
+  --orilla: clamp(190px, 26.3svh, 236px);
+  --margen: max(24px, calc((100vw - 1080px) / 2));
+  --barra: 64px;
+}
+html { background: #a9dcf4; overflow-x: clip; scroll-padding-top: calc(var(--barra) + 12px); -webkit-text-size-adjust: 100%; }
+html[data-hora="noche"] { background: #06182a; }
+body { margin: 0; color: var(--tinta); font: 400 20px/1.45 Commissioner, Repuesto, sans-serif; font-variant-numeric: lining-nums; -webkit-font-smoothing: antialiased; }
+h1, h2, h3 { margin: 0; font-weight: 300; line-height: 1.06; letter-spacing: -.012em; text-wrap: balance; }
+h2 { font-size: clamp(34px, 4.1vw, 54px); }
+p { margin: 0; }
+p, li, dd, summary, figcaption { text-wrap: pretty; }
+ul, ol { margin: 0; padding: 0; list-style: none; }
+a { color: var(--honda); text-underline-offset: .2em; text-decoration-thickness: 1.5px; }
+a:hover { text-decoration-thickness: 2.5px; }
+button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
+strong { font-weight: 560; }
+:focus-visible { outline: 3px solid var(--honda); outline-offset: 3px; border-radius: 6px; }
+[tabindex="-1"]:focus { outline: none; }
+[hidden] { display: none !important; }
+.solo-lector { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.saltar { position: fixed; z-index: 9; left: 24px; top: -80px; padding: 12px 22px; border-radius: 24px; background: #fbfeff; color: #0c5f86; }
+.saltar:focus { top: 16px; }
+
+/* ---------- Piezas ---------- */
+.gel {
+  display: inline-flex; align-items: center; justify-content: center; height: 66px; min-width: 312px; padding: 0 38px; border-radius: 33px;
+  font-size: 26px; line-height: 1; color: #062f45; text-decoration: none; white-space: nowrap;
+  background: linear-gradient(#f0fcff 0, #bdecfd 47%, #79d3f6 51%, #a9ebfd 100%);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .95), inset 0 -10px 20px rgba(255, 255, 255, .55), 0 0 0 1px rgba(20, 120, 170, .32), 0 8px 20px rgba(15, 100, 150, .30);
+  transition: filter .18s, box-shadow .18s, scale .3s var(--resorte);
+}
+.gel:hover { filter: brightness(1.05); box-shadow: inset 0 0 0 1.5px #fff, inset 0 -10px 22px rgba(255, 255, 255, .75), 0 0 0 1px rgba(20, 120, 170, .4), 0 0 26px rgba(70, 200, 250, .75); }
+.gel:active { scale: .975; transition-duration: .08s; }
+.gel:focus-visible { border-radius: 33px; }
+.gel.chico { height: 44px; min-width: 0; padding: 0; border-radius: 22px; font-size: 17px; font-weight: 560; }
+.gel.chico:focus-visible { border-radius: 22px; }
+.blanco { height: 44px; padding: 0 20px; border-radius: 22px; background: var(--bruma); color: var(--honda); font-size: 17px; font-weight: 560; box-shadow: inset 0 0 0 1px var(--linea); }
+.blanco:hover { background: var(--clara); }
+.blanco:focus-visible { border-radius: 22px; }
+.marca { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; color: var(--tinta); text-decoration: none; }
+.letrero { white-space: nowrap; }
+.letrero i { font-style: normal; font-weight: 300; color: var(--apellido); }
+.loma { position: absolute; z-index: -1; left: 0; bottom: calc(100% - 1px); width: 100%; height: 60px; overflow: visible; pointer-events: none; }
+.loma .cuerpo { fill: var(--porcelana); }
+.loma :is(.filo, .luz) { fill: none; stroke: var(--filo); stroke-width: 2.4; vector-effect: non-scaling-stroke; }
+.loma .luz { stroke: var(--filo-luz); stroke-width: 18; filter: blur(7px); }
+/* La que se retira cuelga de arriba: la porcelana sobre el mar y el agua honda sobre la noche. */
+.loma.retira { z-index: 1; bottom: auto; top: -1px; }
+.cierre > .loma .cuerpo { fill: #062a45; }
+
+/* ---------- El mundo: la escena detrás de todo ---------- */
+.mundo { position: fixed; inset: 0; height: 100lvh; overflow: hidden; }
+.fija, .fija img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.fija img { object-fit: cover; }
+#escena { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+[data-escena="viva"] #escena { opacity: 1; transition: opacity .7s; }
+.momento-paso1, .momento-paso2, .momento-paso3, .momento-gente { display: none; }
+/* Si la escena no se enciende o se apaga, la portada también enseña a su gente. */
+[data-escena="fija"][data-momento="portada"] .momento-gente,
+[data-escena="fija"][data-momento="paso1"] .momento-paso1,
+[data-escena="fija"][data-momento="paso2"] .momento-paso2,
+[data-escena="fija"]:is([data-momento="paso3"], [data-momento="cierre"]) .momento-paso3 { display: block; }
+.fondo-cierre { z-index: -2; inset: auto 0 0; height: 100svh; mask-image: linear-gradient(transparent, #000 110px); }
+[data-escena="viva"] .fondo-cierre { display: none; }
+[data-escena="viva"] .cierre { background: none; }
+
+.pastilla {
+  position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 24px 0 7px; margin: -28px 0 0; border-radius: 28px;
+  color: #fff; text-shadow: 0 1px 3px rgba(0, 30, 50, .55); white-space: nowrap; transform: translateX(-50%) scale(.4); opacity: 0;
+  background: linear-gradient(rgba(255, 255, 255, .62), rgba(255, 255, 255, .10) 48%, rgba(0, 0, 0, .10) 52%, rgba(255, 255, 255, .28)), #1f7fae;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .65), 0 6px 16px rgba(10, 60, 95, .35);
+  transition: transform .7s var(--resorte), opacity .25s;
+}
+.pastilla span { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: rgba(255, 255, 255, .94); }
+.pastilla svg { width: 28px; height: 28px; fill: none; stroke: #0f5f88; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* Aparece cuando ya están todos adentro. */
+[data-momento="paso3"]:is([data-juntos], [data-escena="fija"]) .pastilla { transform: translateX(-50%); opacity: 1; transition-delay: .2s; }
+
+/* El enlace, como se ve cuando llega. Quien lo mueve es cliente/recorrido.js. */
+.recado {
+  position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 14px; width: max-content; min-width: 250px; height: 74px; translate: -50% -50%; padding: 8px 20px 8px 8px; border-radius: 18px; white-space: nowrap;
+  background: #fff; color: #12384f; box-shadow: 0 14px 34px rgba(8, 60, 95, .28), 0 2px 6px rgba(8, 60, 95, .16); opacity: 0;
+}
+.recado > img { border-radius: 12px; }
+.recado strong { display: block; font-size: 20px; line-height: 1.2; }
+.recado p > span { display: flex; align-items: center; gap: 6px; margin-top: 3px; font-size: 15px; line-height: 1.2; color: #3f6277; }
+
+/* ---------- Recorrido ---------- */
+main, .cierre { position: relative; }
+.recorrido { height: calc(100svh + 320vh); }
+.escenario { position: sticky; top: 0; height: 100svh; overflow: clip; }
+.techo { position: absolute; z-index: 1; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: center; padding: 10px 28px; }
+.techo nav { display: flex; gap: 6px; }
+.techo nav a:not(.gel) { display: grid; place-items: center; min-height: 44px; padding: 0 14px; font-size: 17px; color: var(--tinta); text-decoration: none; }
+.techo nav a:not(.gel):hover { text-decoration: underline; }
+/* La barra ocupa siempre lo mismo; la descarga espera fuera, a la derecha, y al llegar al mar todo se recorre para darle lugar. */
+.barra { --gel: 132px; --hueco: 14px; --sombra-izq: 168px 62px; --sombra-der: 230px 62px; position: fixed; z-index: 3; height: var(--barra); }
+[data-equipo="telefono"] .barra { --gel: 152px; }
+[data-barra="vidrio"] .barra { --tinta: #0a2c40; }
+[data-barra="noche"] .barra { --tinta: #eaf7fd; --honda: #a7e7fd; --apellido: #a7e7fd; }
+.barra::before { content: ""; position: absolute; z-index: -1; inset: 0; background: linear-gradient(rgba(206, 242, 255, .90), rgba(140, 218, 246, .80)); backdrop-filter: blur(14px) saturate(1.6); box-shadow: inset 0 -1px 0 rgba(255, 255, 255, .8), 0 1px 0 rgba(8, 63, 92, .16), 0 6px 20px rgba(4, 50, 84, .10); opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; }
+[data-barra="vidrio"] .barra::before { opacity: 1; visibility: visible; }
+/* De noche, una penumbra detrás de las letras de cada lado: la aurora no compite con ellas y la gente de en medio sigue brillando. */
+.barra::after { content: ""; position: absolute; z-index: -1; inset: 0 0 -36px; background: radial-gradient(var(--sombra-izq) at 86px 32px, rgba(4, 20, 36, .66) 42%, transparent), radial-gradient(var(--sombra-der) at calc(100% - 110px) 32px, rgba(4, 20, 36, .66) 38%, transparent); opacity: 0; pointer-events: none; transition: opacity .3s; }
+[data-barra="noche"] .barra::after { opacity: 1; }
+.barra nav > * { translate: calc(var(--gel) + var(--hueco)); transition: translate .6s var(--resorte), opacity .3s, visibility .3s, filter .18s, box-shadow .18s, scale .3s var(--resorte); }
+/* Con `> *` el navegador vuelve a calcular la página entera cada vez que la barra cambia. */
+[data-barra="vidrio"] .barra nav > :is(a, button) { translate: 0; }
+.barra .gel { width: var(--gel); margin-left: 8px; opacity: 0; visibility: hidden; }
+[data-barra="vidrio"] .barra .gel { opacity: 1; visibility: visible; }
+/* Un instante, casi invisibles, mientras se lee la portada: ver `calentar` en cliente/recorrido.js. */
+.barra.tibia::before, .barra.tibia .gel, .recado.tibia { visibility: visible; opacity: .01; transition: none; }
+.sonido { width: 44px; height: 44px; border-radius: 50%; color: var(--tinta); }
+.sonido:hover { box-shadow: inset 0 0 0 1.5px currentColor; }
+.sonido:focus-visible { border-radius: 50%; }
+.sonido svg { display: block; width: 24px; height: 24px; margin: auto; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.sonido[aria-pressed="true"] { color: #0f5f88; background: linear-gradient(#fff, #d9eff8 55%, #b9e2f2); box-shadow: inset 0 0 0 1.5px #fff, 0 0 0 1px rgba(30, 110, 150, .34), 0 4px 10px rgba(15, 90, 130, .24); }
+.sonido:not([aria-pressed="true"]) .suena, .sonido[aria-pressed="true"] .calla { display: none; }
+
+.portada { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding-top: calc(var(--r) * .27); text-align: center; transition: opacity .22s, translate .5s var(--resorte); }
+.portada > .loma { display: none; }
+.portada h1 { font-size: clamp(38px, calc(var(--r) * .186), 84px); line-height: 1; }
+.portada h1 span { display: block; }
+.portada > p { width: calc(var(--r) * 1.3); margin-top: calc(var(--r) * .05); font-size: clamp(16px, calc(var(--r) * .047), 20px); line-height: 1.4; }
+.acciones { display: flex; flex-direction: column; align-items: center; margin-top: calc(var(--r) * .062); }
+.otra { display: grid; place-items: center; min-height: 44px; padding: 0 14px; font-size: 17px; color: var(--tinta); }
+/* `para-pc` es Windows o Linux; `para-telefono`, también una Mac: donde Burbuja no corre. */
+:root:not([data-equipo="linux"]) .para-linux, [data-equipo]:not([data-equipo="telefono"]) .para-telefono, :is([data-equipo="linux"], [data-equipo="telefono"]) .para-windows, [data-equipo="telefono"] .para-pc { display: none; }
+/* Mientras el guion no dice qué equipo es, una pantalla que se toca con el dedo se toma por teléfono: así no brinca nada al saberlo. */
+@media not ((pointer: coarse) and (scripting: enabled)) { :root:not([data-equipo]) .para-telefono { display: none; } }
+@media (pointer: coarse) and (scripting: enabled) { :root:not([data-equipo]) :is(.para-windows, .para-pc) { display: none; } }
+/* Cómo quedó lo que se mandó a la PC. */
+.mandado { max-width: 420px; font-size: 17px; line-height: 1.35; text-wrap: balance; overflow-wrap: anywhere; }
+.mandado:not(:empty) { margin-top: 16px; }
+/* «Ver el video» y la otra descarga: con el relleno de cada uno quedan a 28. */
+.ademas { display: flex; justify-content: center; align-items: center; gap: 14px; margin-top: 8px; }
+.ver { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; border-radius: 22px; font-size: 17px; color: var(--tinta); text-decoration: none; }
+.ver:focus-visible { border-radius: 22px; }
+.ver:hover { text-decoration: underline; }
+/* Gema de vidrio: luz que sube desde abajo y reflejo arriba. */
+.ver i {
+  display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; transition: box-shadow .18s, scale .3s var(--resorte);
+  background: radial-gradient(56% 32% at 50% 16%, #fff 45%, rgba(255, 255, 255, 0)), radial-gradient(90% 60% at 50% 100%, #c9f6ff, rgba(201, 246, 255, 0)), linear-gradient(#fff, #d9eff8 55%, #b9e2f2);
+  box-shadow: inset 0 0 0 1.5px #fff, 0 0 0 1px rgba(30, 110, 150, .34), 0 4px 10px rgba(15, 90, 130, .24);
+}
+.ver:hover i { box-shadow: inset 0 0 0 1.5px #fff, 0 0 0 1px rgba(30, 110, 150, .42), 0 0 20px rgba(70, 200, 250, .8); }
+.ver:active i { scale: .94; }
+.ver svg { width: 22px; height: 22px; fill: #0f5f88; stroke: #0f5f88; stroke-width: 1.6; stroke-linejoin: round; }
+[data-momento]:not([data-momento="portada"]) .portada { opacity: 0; pointer-events: none; }
+
+.orilla { position: absolute; isolation: isolate; inset: auto 0 0; height: var(--orilla); background: var(--porcelana); box-shadow: 0 60px 0 var(--porcelana); text-align: center; translate: 0 calc(100% + 70px); transition: translate .5s cubic-bezier(.5, 0, .8, .4); }
+[data-momento]:not([data-momento="portada"]) .orilla { translate: 0; transition: translate .9s .2s var(--resorte); }
+.avance { display: flex; justify-content: center; align-items: center; gap: 10px; height: 18px; margin-top: 4px; }
+.avance i { width: 18px; height: 18px; border-radius: 50%; scale: .56; background: radial-gradient(circle at 34% 28%, #fff 0 14%, transparent 32%), linear-gradient(160deg, #e4f4fa, #b9dcea); box-shadow: inset 0 0 0 1px #fff, 0 0 0 1px #8fbfd3; transition: scale .5s var(--resorte), filter .3s; }
+[data-momento="paso1"] .avance i:nth-child(1), [data-momento="paso2"] .avance i:nth-child(2), :is([data-momento="paso3"], [data-momento="cierre"]) .avance i:nth-child(3) {
+  scale: 1; background: radial-gradient(circle at 34% 28%, #fff 0 14%, transparent 32%), radial-gradient(circle at 60% 80%, rgba(255, 255, 255, .85), transparent 42%), linear-gradient(160deg, #bfeeff, #35aee0 60%, #8fe6f2); box-shadow: inset 0 0 0 1px #fff, 0 0 0 1px #2a8db8;
+}
+.paso { position: absolute; inset: 40px 24px auto; opacity: 0; transition: opacity .2s; }
+.paso h3 { font-size: 40px; }
+.paso p { max-width: 660px; text-wrap: balance; margin: 14px auto 0; color: var(--suave); }
+[data-momento="paso1"] .paso1, [data-momento="paso2"] .paso2, :is([data-momento="paso3"], [data-momento="cierre"]) .paso3 { opacity: 1; transition: opacity .4s .2s; }
+
+/* ---------- El mar ---------- */
+/* El agua se asoma sobre la porcelana hasta donde terminan los textos de los pasos. */
+.mar { position: relative; isolation: isolate; margin-top: min(0px, 186px - var(--orilla)); color: var(--tinta); }
+/* La luz va sobre el color de cada parte y debajo de todo lo demás. */
+#fondo { position: sticky; z-index: 0; top: 0; display: block; width: 100%; height: 100lvh; margin-bottom: -100lvh; pointer-events: none; }
+.parte { padding: 104px var(--margen); color: var(--tinta); background: linear-gradient(var(--de), var(--a)); }
+.parte > * { position: relative; z-index: 1; }
+/* El renglón de más tapa la costura entre dos tramos. */
+.parte + .parte, .caida, .caida + .parte { margin-top: -1px; }
+.casa { --de: #d9f6fd; --a: #a5e6f8; }
+.escudo { --de: #a5e6f8; --a: #7fd6f0; }
+.sirve { --de: #7fd6f0; --a: #5cc4e6; --suave: #143f56; }
+.caida { height: 70svh; background: linear-gradient(#5cc4e6, #2b93c1 45%, #125f8b 82%, #0b5680); }
+.parte.capsula { --de: #0b5680; --a: #0a4a70; }
+.conexion { --de: #0a4a70; --a: #083a5c; }
+.preguntas { --de: #083a5c; --a: #062a45; }
+.parte :is(.dicho p, dd, .caminos li, details p, figcaption) { color: var(--suave); }
+.enlace { display: inline-grid; align-items: center; min-height: 44px; margin-top: 6px; }
+
+.casa { display: grid; justify-items: center; gap: 60px; padding: 172px 24px 116px; text-align: center; }
+.casa .dicho p { max-width: 560px; margin: 20px auto 0; }
+/* Que la ventana quepa entera debajo de la barra. */
+.casa .video { width: min(100%, 1200px, max(620px, (100svh - 88px) * 1.55 + 20px)); }
+.escudo { display: grid; grid-template-columns: 1fr 1fr; gap: 88px; align-items: center; }
+.escudo .dicho p { margin-top: 24px; }
+.escudo .video { width: min(100%, (100svh - 88px) * .85); justify-self: end; }
+
+.sirve { padding-block: 88px 22px; }
+.sirve dl { margin: 30px 0 0; }
+/* El objeto va a la izquierda, del alto del renglón; la respuesta y su porqué, centrados con él. */
+.sirve dl > div { --objeto: 144px; position: relative; display: grid; grid-template-columns: 5fr 7fr; gap: 4px 40px; align-items: center; min-height: calc(var(--objeto) + 12px); padding: 6px 0; border-top: 1px solid var(--linea); }
+.sirve dl > div:has(img) { padding-left: calc(var(--objeto) + 36px); }
+.sirve dt img { position: absolute; left: 0; top: calc(50% - var(--objeto) / 2); width: var(--objeto); height: var(--objeto); transition: scale .6s var(--resorte), rotate .6s var(--resorte); }
+.sirve dt { font-size: clamp(34px, 3.4vw, 44px); font-weight: 300; line-height: 1.1; letter-spacing: -.012em; }
+.sirve dd { margin: 0; }
+.sirve .dicho p { padding-top: 18px; border-top: 1px solid var(--linea); font-size: 17px; }
+.preguntas { display: grid; grid-template-columns: 1fr 2fr; gap: 24px 56px; }
+
+/* La ventana en su marco de vidrio: la figura entra, el marco flota y se inclina. */
+.video { position: relative; margin: 0; }
+.marco {
+  display: grid; padding: 10px; border-radius: 40px; transform: perspective(1400px) rotateX(var(--gira-x, 0deg)) rotateY(var(--gira-y, 0deg)); transition: transform .9s var(--resorte);
+  background: linear-gradient(118deg, rgba(255, 255, 255, 0) 18%, rgba(255, 255, 255, .26) 34%, rgba(255, 255, 255, 0) 50%), linear-gradient(var(--vidrio));
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .85), 0 0 0 1px rgba(4, 60, 96, .16), 0 40px 80px rgba(4, 50, 84, .34), 0 6px 18px rgba(4, 50, 84, .20);
+}
+.video:hover .marco { transition: transform .16s ease-out; }
+.pantalla { position: relative; aspect-ratio: 1180 / 760; border-radius: 30px; overflow: hidden; background: #a9dcf4; box-shadow: 0 0 0 1px rgba(4, 60, 96, .28); }
+/* Solo el centro de la ventana, con aire a los lados de su hoja. */
+.escudo .pantalla, .parte.capsula .pantalla { aspect-ratio: 17 / 20; }
+.pantalla :is(picture, img, video) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pantalla video { opacity: 0; transition: opacity .3s; }
+.lista video { opacity: 1; }
+/* Va por fuera: adentro taparía la esquina de la aplicación. */
+.video button { position: absolute; right: 14px; top: calc(100% + 14px); width: 44px; height: 44px; border-radius: 50%; background: linear-gradient(#fff, #d9eff8); box-shadow: 0 0 0 1px rgba(30, 110, 150, .28), 0 4px 10px rgba(15, 90, 130, .18); }
+.video button:hover { background: #fff; box-shadow: 0 0 0 1px rgba(30, 110, 150, .4), 0 0 20px rgba(70, 200, 250, .8); }
+.video button:focus-visible { border-radius: 50%; }
+.video button svg { display: block; width: 26px; height: 26px; margin: auto; fill: none; stroke: #0f5f88; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.video .para { fill: #0f5f88; stroke-width: 1.6; }
+.video .sigue, .video .corre .para { display: none; }
+.video .corre .sigue { display: block; }
+@media (prefers-reduced-motion: no-preference) {
+  .marco, .sirve dt img { animation: flota 7s ease-in-out infinite alternate; }
+  /* Cada uno responde a su manera: el control se inclina como quien juega, la cápsula gira un poco y el candado se sacude dos veces, como una cerradura que no abre. */
+  .sirve dl > div:hover img { scale: 1.06; }
+  .sirve dl > div:nth-child(1):hover img { rotate: -11deg; }
+  .sirve dl > div:nth-child(2):hover img { rotate: 16deg; }
+  .sirve dl > div:nth-child(3):hover img { animation: flota 8.4s -5s ease-in-out infinite alternate, cerrado .42s ease-in-out; }
+  @keyframes cerrado { 20%, 60% { rotate: -5deg; } 40%, 80% { rotate: 5deg; } }
+  .sirve dl > div:nth-child(2) img { animation-duration: 5.6s; animation-delay: -3s; }
+  .sirve dl > div:nth-child(3) img { animation-duration: 8.4s; animation-delay: -5s; }
+  @keyframes flota { from { translate: 0 2.5px; } to { translate: 0 -2.5px; } }
+  @supports (animation-timeline: view()) {
+    .video { animation: asoma linear both; animation-timeline: view(); animation-range: entry 0% entry 85%; }
+    @keyframes asoma { from { transform: perspective(1400px) translateY(48px) rotateX(9deg) scale(.97); } }
+  }
+}
+
+.parte.capsula { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 52px 40px; }
+.parte.capsula .dicho { grid-column: 1 / -1; display: grid; grid-template-columns: 1.15fr 1fr; column-gap: 72px; }
+.manifiesto { align-self: center; margin: 0; min-width: 0; }
+.manifiesto pre { margin: 0; padding: 34px; border-radius: 40px; background: rgba(4, 32, 54, .55); box-shadow: inset 0 0 0 1px rgba(150, 230, 255, .28); }
+.manifiesto figcaption { margin-top: 18px; padding: 0 34px; font-size: 17px; }
+.manifiesto code { display: block; font: 400 17px/1.62 ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.manifiesto code > * { display: block; padding-left: 2ch; text-indent: -2ch; }
+.manifiesto b { margin-top: .7em; font-weight: 600; color: #ffd08a; }
+.manifiesto i { font-style: normal; color: #a7e7fd; }
+
+/* ---------- Por dónde pasa todo ---------- */
+.conexion { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 36px 56px; align-items: center; }
+.conexion h2 { grid-column: 1 / -1; }
+/* La foto trae aire a los lados: se recorre para que el plato empiece donde empieza el título. */
+.dibujo { --sale: min(42px, var(--margen)); position: relative; width: calc(100% + var(--sale)); margin-left: calc(-1 * var(--sale)); }
+.dibujo svg { position: relative; display: block; width: 100%; height: auto; overflow: visible; }
+/* Las dos fotos del faro se suman: donde una se va, la otra llega. La luz sale de la lámpara y barre la burbuja, y al apagarse regresa a ella. */
+@property --luz { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
+.maqueta { --luz: 0%; --lampara: circle at 86.4% 32.9%; position: absolute; inset: 0; isolation: isolate; transition: --luz .8s cubic-bezier(.4, 0, .5, 1); }
+.conexion:has([value="oculto"]:checked) .maqueta { --luz: 145%; transition: --luz 1.3s cubic-bezier(.3, .1, .3, 1); }
+.maqueta img { position: absolute; inset: 0; width: 100%; height: 100%; mix-blend-mode: plus-lighter; }
+.maqueta .directo { mask-image: radial-gradient(var(--lampara), transparent calc(var(--luz) - 45%), #000 var(--luz)); }
+.maqueta .oculto { mask-image: radial-gradient(var(--lampara), #000 calc(var(--luz) - 45%), transparent var(--luz)); }
+/* Lugar y diámetro de cada cara, en partes del dibujo de 720 × 560. */
+.persona { --d: 86; position: absolute; left: calc(var(--x) / 720 * 100%); top: calc(var(--y) / 560 * 100%); width: calc(var(--d) / 720 * 100%); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; transition: scale .5s var(--resorte); }
+.persona.anfitrion { --x: 292; --y: 362; --d: 108; }
+.persona.izquierda { --x: 150; --y: 262; }
+.persona.arriba { --x: 292; --y: 148; }
+.persona.derecha { --x: 434; --y: 262; }
+.persona img, .quien img { display: block; width: 100%; height: 100%; border-radius: 50%; }
+/* Su vidrio: filo claro, luz de agua abajo y el reflejo de arriba. */
+.persona::after, .quien::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(62% 40% at 50% 7%, rgba(255, 255, 255, .62), rgba(255, 255, 255, .10) 88%, transparent); box-shadow: inset 0 0 0 2.5px rgba(255, 255, 255, .92), inset 0 -7px 12px rgba(178, 242, 255, .55), 0 0 0 1px rgba(140, 214, 244, .55), 0 6px 14px rgba(2, 24, 42, .30); }
+.persona::before { content: ""; position: absolute; inset: -8%; border: 3px solid var(--agua); border-radius: 50%; opacity: 0; transition: opacity .3s; }
+.dibujo .lineas path { fill: none; stroke: #67d3f7; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; transition: stroke-dashoffset .5s ease-in, opacity .1s .45s; }
+.dibujo .por-faro path { stroke: #ffc65a; }
+.dibujo .presenta { fill: none; stroke: #ffc65a; stroke-width: 3; stroke-linecap: round; stroke-dasharray: .1 9; transition: opacity .3s; }
+.dibujo .lampara { opacity: 0; transform-origin: 622px 184px; scale: .3; transition: opacity .6s, scale .9s var(--resorte); }
+.conexion:has([value="directo"]:checked) .directas path, .conexion:has([value="oculto"]:checked) .por-faro path { stroke-dashoffset: 0; opacity: 1; transition: stroke-dashoffset .9s .35s cubic-bezier(.3, .1, .2, 1), opacity .1s .35s; }
+/* Los pulsos salen cuando su hilo ya llegó. */
+.conexion:has([value="directo"]:checked) .directas .pulso, .conexion:has([value="oculto"]:checked) .por-faro .pulso { transition: opacity .4s 1.1s; }
+.conexion:has([value="oculto"]:checked) .presenta { opacity: 0; }
+.conexion:has([value="oculto"]:checked) .lampara { opacity: .5; scale: 1; }
+.dibujo .lineas .pulso { stroke: #e6fbff; stroke-width: 9; stroke-dasharray: .001 .499; transition: opacity .15s; }
+.dibujo .por-faro .pulso { stroke: #fff0c2; }
+@media (prefers-reduced-motion: no-preference) {
+  .conexion:has([value="directo"]:checked) .directas .pulso, .conexion:has([value="oculto"]:checked) .por-faro .pulso { animation: corre 3.2s linear infinite; }
+  @keyframes corre { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -1; } }
+}
+.conexion:has([data-parte="anfitrion"]:hover) .anfitrion, .conexion:has([data-parte="gente"]:hover) .persona:not(.anfitrion) { scale: 1.08; }
+.conexion:has([data-parte="anfitrion"]:hover) .anfitrion::before, .conexion:has([data-parte="gente"]:hover) .persona:not(.anfitrion)::before { opacity: 1; }
+.conexion:has([data-parte="faro"]:hover) .lampara { opacity: 1; scale: .6; }
+.conexion:has([data-parte="juego"]:hover) .directas path:not(.pulso) { stroke-width: 6; }
+
+.opciones { position: relative; display: grid; grid-template-columns: 1fr 1fr; margin: 0 0 30px; padding: 4px; border: 0; border-radius: 26px; background: rgba(4, 32, 54, .55); box-shadow: inset 0 0 0 1px rgba(150, 230, 255, .28); }
+.opciones::before { content: ""; position: absolute; inset: 4px 50% 4px 4px; border-radius: 22px; background: linear-gradient(#f0fcff 0, #bdecfd 47%, #8ad9f8 51%, #b5eefd 100%); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .95), 0 0 0 1px rgba(20, 120, 170, .32), 0 3px 8px rgba(15, 100, 150, .22); transition: translate .5s var(--resorte); }
+.opciones:has([value="oculto"]:checked)::before { translate: 100%; }
+.opciones input { position: absolute; opacity: 0; }
+.opciones label { position: relative; display: grid; place-items: center; min-height: 44px; cursor: pointer; font-size: 17px; font-weight: 560; color: var(--suave); }
+.opciones label:has(:checked) { color: #062f45; }
+.opciones label:has(:focus-visible) { outline: 3px solid var(--honda); outline-offset: 5px; border-radius: 20px; }
+.caminos { display: grid; }
+.caminos > div { grid-area: 1 / 1; }
+.caminos li + li { margin-top: 16px; }
+.caminos li { font-size: 18px; line-height: 1.42; }
+.caminos strong { color: var(--tinta); }
+.conexion:has([value="directo"]:checked) .es-oculto, .conexion:has([value="oculto"]:checked) .es-directo { visibility: hidden; }
+
+.preguntas details { border-bottom: 1px solid var(--linea); }
+.preguntas details:first-child { border-top: 1px solid var(--linea); }
+.preguntas summary { display: flex; justify-content: space-between; align-items: center; gap: 20px; min-height: 72px; padding: 14px 0; cursor: pointer; list-style: none; line-height: 1.3; }
+.preguntas summary::-webkit-details-marker { display: none; }
+.preguntas summary:hover { color: var(--honda); }
+.preguntas summary svg { flex: none; width: 26px; height: 26px; fill: none; stroke: var(--agua); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: rotate .4s var(--resorte); }
+.preguntas [open] summary svg { rotate: 180deg; }
+.preguntas details p { padding: 0 56px 26px 0; font-size: 18px; line-height: 1.5; }
+
+/* ---------- Cierre: el agua se retira y es de noche ---------- */
+.cierre { isolation: isolate; display: flex; flex-direction: column; justify-content: flex-end; min-height: calc(100svh + 80px); scroll-margin-top: calc(-92px - var(--barra)); padding-top: 76px; color: var(--tinta); background: #06182a; overflow: clip; overflow-clip-margin: 40px; }
+.cierre-texto { position: relative; padding: 0 24px 22px; text-align: center; }
+/* Penumbra sobre el agua: los destellos no compiten con las letras. */
+.cierre-texto::before { content: ""; position: absolute; z-index: -1; inset: -90px 0 0; background: linear-gradient(rgba(4, 20, 36, 0), rgba(4, 20, 36, .66) 96px, rgba(4, 20, 36, .86)); }
+.cierre h2 + p { margin-top: 12px; color: #c5dfeb; }
+.descargas { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px 28px; margin: 28px 0 14px; }
+.descargas.para-telefono { flex-direction: column; align-items: center; gap: 0; }
+.descargas p { display: flex; flex-direction: column; align-items: center; }
+.descargas small { display: flex; align-items: center; min-height: 44px; font-size: 17px; white-space: pre; }
+.descargas small a { display: inline-grid; place-items: center; min-height: 44px; }
+.descargas.para-telefono small a { padding-inline: 6px; }
+.version { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0 8px; font-size: 17px; color: var(--suave); }
+.como-enlace { min-height: 44px; padding: 0 6px; color: var(--honda); text-decoration: underline; text-underline-offset: .2em; }
+.pie { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 28px; margin-top: 20px; font-size: 15px; color: var(--suave); }
+.pie li { display: flex; align-items: center; min-height: 44px; }
+.pie a { display: grid; place-items: center; min-height: 44px; color: var(--suave); }
+
+/* ---------- Hoja ---------- */
+.hoja { width: min(660px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); margin: auto; padding: 30px 34px 26px; border: 0; border-radius: 34px; background: var(--porcelana); color: var(--tinta); box-shadow: var(--sombra); overflow: auto; }
+.hoja:popover-open { animation: hoja-entra .5s var(--resorte); }
+@keyframes hoja-entra { from { opacity: 0; transform: translateY(46px) scale(.86); } }
+.hoja::backdrop { background: rgba(4, 20, 36, .45); }
+.hoja h2 { margin-right: 56px; font-size: 26px; font-weight: 400; }
+.hoja p { margin-top: 10px; font-size: 17px; color: var(--suave); }
+.hoja .fuera { position: absolute; right: 20px; top: 20px; width: 44px; height: 44px; border-radius: 50%; background: var(--bruma); }
+.hoja .fuera:hover { background: var(--clara); }
+.hoja .fuera:focus-visible { border-radius: 50%; }
+.hoja .fuera svg, .cine button svg { display: block; width: 24px; height: 24px; margin: auto; fill: none; stroke: var(--tinta); stroke-width: 1.8; stroke-linecap: round; }
+.hoja li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 20px; align-items: center; margin-top: 20px; }
+.hoja code { grid-row: 2; max-width: 32.5ch; font: 400 15px/1.5 ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; color: var(--suave); }
+.hoja li .blanco { grid-area: 1 / 2 / span 2; min-width: 104px; }
+
+/* ---------- El video grande ---------- */
+html:has(.cine[open]) { overflow: hidden; }
+.cine { width: 100%; height: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: rgba(4, 20, 36, .82); }
+.cine::backdrop { background: transparent; }
+.cine[open] { display: grid; place-items: center; animation: aparece .25s; }
+@keyframes aparece { from { opacity: 0; } }
+/* 136: arriba y abajo del video cabe el círculo de cerrar. */
+.cine > div { position: relative; width: min(1280px, 100vw - 32px, (100dvh - 136px) * 16 / 9); animation: hoja-entra .5s var(--resorte); }
+.cine video, .cine video:focus-visible { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 28px; background: #041424; }
+.cine video:fullscreen { border-radius: 0; }
+.cine button { position: absolute; right: 0; bottom: calc(100% + 12px); width: 44px; height: 44px; border-radius: 50%; background: #fbfeff; }
+.cine button:hover { background: var(--clara); }
+.cine button:focus-visible { border-radius: 50%; }
+.cine :focus-visible { outline-color: #fff; }
+/* Ventana baja y acostada: el círculo se va a un lado y el video gana el alto. */
+@media (max-height: 500px) and (min-aspect-ratio: 1/1) {
+  .cine > div { width: min(100vw - 128px, (100dvh - 24px) * 16 / 9); }
+  .cine button { top: 0; bottom: auto; right: -56px; }
+}
+
+/* ---------- Páginas de enlace y "no encontrada" ---------- */
+.suelta { position: relative; }
+.suelta .portada { padding-top: calc(var(--r) * .16); }
+/* Como la barra de noche, una penumbra detrás de la marca: aquí nace en la esquina. */
+[data-hora="noche"] .suelta .techo::before { content: ""; position: absolute; z-index: -1; inset: 0 auto auto 0; width: 380px; height: 150px; background: radial-gradient(farthest-side at 0 0, rgba(4, 20, 36, .60) 38%, transparent); pointer-events: none; }
+.suelta .portada p { width: calc(var(--r) * 1.4); margin: calc(var(--r) * .06) auto 0; font-size: clamp(16px, calc(var(--r) * .047), 20px); }
+.suelta .portada .todavia { font-size: 17px; }
+.suelta h1 { max-width: calc(var(--r) * 1.55); margin-inline: auto; font-size: clamp(36px, calc(var(--r) * .17), 76px); line-height: 1.05; overflow-wrap: anywhere; }
+.suelta bdi { font-weight: 400; }
+/* Quien invita, sobre la imagen fija, que trae la burbuja sin nadie. --y (desde el centro) y --d son sus medidas en la imagen; --k, lo que la imagen creció para
+   llenar la pantalla. Salen de la pose `sola` de escena/estados.js y de los tamaños de herramientas/imagenes.mjs. */
+.quien { --y: -301; --d: 146; --k: max(100vw / 2100, 100lvh / 900); display: none; position: absolute; left: 50%; top: calc(50lvh + var(--y) * var(--k)); width: calc(var(--d) * var(--k)); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; }
+@media (max-aspect-ratio: 17/20) { .quien { --y: -162; --d: 276; --k: max(100vw / 768, 100lvh / 1024); } }
+@media (max-aspect-ratio: 3/5) { .quien { --y: -154; --d: 146; --k: max(100vw / 390, 100lvh / 844); } }
+[data-escena="fija"] .quien { display: block; }
+@media (scripting: none) { .quien { display: block; } }
+.de-noche, [data-hora="noche"] .de-dia { display: none; }
+[data-hora="noche"] .de-noche { display: block; }
+
+/* ---------- Pantallas verticales: la burbuja arriba, el texto en la orilla ---------- */
+@media (max-aspect-ratio: 17/20) {
+  :root { --r: 330px; --orilla: 238px; }
+  .mar { margin-top: -40px; }
+  .loma { height: 44px; }
+  .techo { padding-inline: 18px 12px; }
+  .portada { inset: auto 0 0; isolation: isolate; display: block; padding: 10px 24px 14px; background: var(--porcelana); }
+  .portada > .loma { display: block; }
+  .portada h1, .suelta h1 { max-width: none; font-size: clamp(38px, 11.3vw, 60px); line-height: 1.02; }
+  .portada h1 span { display: inline; }
+  .portada > p, .suelta .portada p { width: auto; max-width: 560px; margin: 14px auto 0; font-size: 17px; }
+  .acciones { margin-top: 18px; }
+  .portada .gel { width: min(100%, 420px); min-width: 0; height: 60px; padding: 0 16px; font-size: clamp(20px, 6.2vw, 24px); }
+  [data-momento]:not([data-momento="portada"]) .portada { translate: 0 60%; }
+  .suelta .portada { padding: 14px 24px 34px; }
+  .suelta .portada .todavia { margin-top: 18px; }
+}
+@media (max-width: 860px) {
+  body { font-size: 18px; }
+  .paso { inset-inline: 22px; }
+  .paso h3 { font-size: 34px; }
+  .paso p { margin-top: 10px; }
+  .parte { padding-block: 72px; }
+  .casa { gap: 40px; padding: 120px 24px 84px; }
+  .escudo, .preguntas, .conexion, .parte.capsula, .parte.capsula .dicho { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .escudo { gap: 40px; padding-bottom: 92px; }
+  .parte.capsula { gap: 28px; padding-bottom: 92px; }
+  .escudo .video, .casa .video, .parte.capsula .video { width: 100%; max-width: 560px; justify-self: center; }
+  /* Aquí va la grabación en ventana angosta (Video.astro): se ve entera, con los amigos que esperan afuera. */
+  .casa .pantalla { aspect-ratio: 1; }
+  .sirve { padding-bottom: 14px; }
+  .sirve dl { margin-top: 22px; }
+  .sirve dl > div { --objeto: clamp(88px, 27vw, 132px); grid-template-columns: 1fr; align-content: center; padding: 16px 0; }
+  .sirve dl > div:has(img) { padding-left: calc(var(--objeto) + 18px); }
+  .sirve dt { font-size: 30px; }
+  .escudo .dicho p { margin-top: 18px; }
+  .persona::after { box-shadow: inset 0 0 0 1.75px rgba(255, 255, 255, .92), inset 0 -4px 7px rgba(178, 242, 255, .5), 0 0 0 1px rgba(140, 214, 244, .5), 0 4px 10px rgba(2, 24, 42, .30); }
+  .marco { border-radius: 34px; }
+  .pantalla { border-radius: 24px; }
+  .manifiesto pre { padding: 24px 22px; border-radius: 28px; }
+  .manifiesto code { font-size: 15px; }
+  .manifiesto figcaption { margin-top: 14px; padding: 0 22px; }
+  .manifiesto .otro-paso { display: none; }
+  .conexion { gap: 26px; }
+  .dibujo { width: calc(100% + 32px); margin-left: -24px; }
+  .preguntas details p { padding-right: 12px; }
+  .descargas { gap: 6px 24px; margin: 20px 0 4px; }
+  .descargas .gel { min-width: min(312px, 100vw - 48px); height: 60px; font-size: 24px; }
+  .hoja { padding: 24px 22px 22px; border-radius: 28px; }
+  /* Aquí el primer renglón llega hasta la orilla: que no pase por debajo del aro del botón. */
+  .hoja .fuera + p { margin-top: 18px; }
+  .pie { gap: 0 22px; margin-top: 8px; }
+}
+@media (max-width: 600px) {
+  /* La huella, de 16 en 16: cuatro renglones iguales, y ninguna letra se queda sola. */
+  .hoja code { max-width: 16.5ch; }
+  .hoja li { column-gap: 12px; }
+  .hoja li .blanco { min-width: 88px; padding: 0 12px; }
+  .ademas { flex-direction: column; gap: 0; }
+  .recado { min-width: 210px; padding-right: 16px; gap: 10px; }
+  .recado strong { font-size: 18px; }
+  .barra { padding-right: 14px; }
+  .barra nav { gap: 0; }
+  .barra nav a:not(.gel) { padding: 0 8px; }
+  .barra nav a.codigo { display: none; }
+  .barra, [data-equipo] .barra { --gel: 124px; --hueco: 8px; --sombra-izq: 140px 54px; --sombra-der: 150px 54px; }
+  .barra .gel { font-size: 15px; }
+  /* La palabra no ocupa lugar: en el mar se va para que quepa la descarga. */
+  .barra .marca { position: relative; min-width: 44px; }
+  .barra .marca span { position: absolute; left: 36px; transition: opacity .3s; }
+  [data-barra="vidrio"] .barra .marca span { opacity: 0; }
+}
+@media (min-width: 861px) and (max-width: 1100px) {
+  .escudo { gap: 56px; }
+  .conexion { gap: 36px; }
+}
+
+@media (max-width: 340px) {
+  .barra { padding-inline: 12px 8px; }
+}
+
+/* Teléfonos chicos o acostados: menos aire para que quepa la burbuja. */
+@media (max-aspect-ratio: 17/20) and (max-height: 640px) {
+  .portada h1, .suelta h1 { font-size: 34px; }
+  .portada > p, .suelta .portada p { margin-top: 10px; font-size: 16px; line-height: 1.3; }
+  .acciones { margin-top: 12px; }
+  .portada .gel { height: 52px; }
+  .otra { min-height: 36px; }
+}
+@media (min-aspect-ratio: 17/20) and (max-height: 540px) {
+  :root { --orilla: 152px; }
+  :root { --barra: 52px; }
+  .techo { padding-block: 4px; }
+  .portada { padding-top: calc(var(--r) * .34); }
+  .portada h1, .suelta h1 { max-width: calc(var(--r) * 1.6); font-size: 28px; }
+  .portada h1 span { display: inline; }
+  .portada > p { width: calc(var(--r) * 1.62); margin-top: 6px; font-size: 15px; line-height: 1.3; }
+  .acciones { margin-top: 10px; }
+  .portada .gel { height: 46px; min-width: 0; font-size: 20px; }
+  .otra { min-height: 34px; }
+  .pastilla { display: none; }
+  .paso h3 { font-size: 30px; }
+  .paso p { margin-top: 6px; }
+  .cierre h2 { font-size: 30px; }
+}
+
+/* Sin JavaScript, o con tan poca altura que no cabe el recorrido (zoom al 400 %), los tres pasos se leen seguidos. */
+@media (scripting: none), (max-height: 320px) {
+  .recorrido, .escenario { height: auto; position: static; }
+  .mar { margin-top: 0; }
+  .portada { position: relative; min-height: 100svh; }
+  .barra { position: absolute; }
+  .barra nav > * { translate: none; }
+  .barra .gel { display: none; }
+  .orilla { position: relative; height: auto; padding: 20px 24px 40px; translate: 0; }
+  .avance { display: none; }
+  .paso { position: static; margin-bottom: 40px; opacity: 1; }
+}
+@media (scripting: none) and (max-aspect-ratio: 17/20), (max-height: 320px) and (max-aspect-ratio: 17/20) {
+  .escenario { padding-top: 52svh; }
+  .portada { min-height: 0; }
+  .orilla > .loma { display: none; }
+}
+@media (scripting: none) and (max-aspect-ratio: 17/20) and (min-width: 600px) {
+  .escenario { padding-top: calc(100svh - 330px); }
+}
+@media (max-height: 320px) and (min-aspect-ratio: 17/20) {
+  .portada { padding: calc(var(--r) * .34 + 26px) 24px 72px; }
+  .portada > p { width: auto; max-width: 440px; }
+}
+@media (scripting: none) {
+  /* La imagen de la portada sube con su texto, para que nadie pase por detrás de las letras. El cierre trae la suya. */
+  .mundo { position: absolute; }
+  .sonido { display: none; }
+}
+/* Sin el banco de peces, la caída es solo un respiro. */
+@media (scripting: none), (prefers-reduced-motion: reduce) {
+  .caida { height: 42svh; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; transition-delay: 0s !important; }
+}
+
+/* ---------- Contraste alto de Windows ---------- */
+/* El navegador quita los degradados y pone los colores de la persona. El mar se vuelve su fondo liso, para que la escena se quede en la portada, los pasos y la
+   noche; y lo que se distinguía por su brillo gana un borde. */
+@media (forced-colors: active) {
+  #fondo, .barra::before, .barra::after, .loma .luz, .cierre-texto::before { display: none; }
+  .mar, .parte, .caida, .orilla, .barra { background: Canvas; }
+  .barra { border-bottom: 1px solid CanvasText; }
+  .loma .cuerpo, .cierre > .loma .cuerpo { fill: Canvas; }
+  .loma .filo { stroke: CanvasText; }
+  .gel, .blanco, .sonido, .ver i, .video button, .cine button, .hoja .fuera { border: 2px solid ButtonText; background: ButtonFace; }
+  a.gel { border-color: LinkText; }
+  .marco, .manifiesto pre, .hoja, .opciones, .pastilla, .recado { border: 1px solid CanvasText; }
+  :is(.sonido, .video button, .cine button, .hoja .fuera, .preguntas summary, .pastilla) svg { stroke: ButtonText; }
+  .ver svg, .video .para { fill: ButtonText; stroke: ButtonText; }
+  .avance i { border: 2px solid CanvasText; }
+  .opciones::before { display: none; }
+  .opciones label:has(:checked), .sonido[aria-pressed="true"],
+  [data-momento="paso1"] .avance i:nth-child(1), [data-momento="paso2"] .avance i:nth-child(2), :is([data-momento="paso3"], [data-momento="cierre"]) .avance i:nth-child(3) {
+    forced-color-adjust: none; border-radius: 22px; background: Highlight; color: HighlightText;
+  }
+  .sonido[aria-pressed="true"] svg { stroke: HighlightText; }
+}

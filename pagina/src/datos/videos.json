@@ -1,0 +1,15 @@
+{
+  "es": {
+    "casa": "casa-es",
+    "trailer": "trailer-es",
+    "escudo": "escudo-es",
+    "capsula": "capsula-es",
+    "casa-telefono": "casa-telefono-es"
+  },
+  "en": {
+    "casa": "casa-en",
+    "escudo": "escudo-en",
+    "capsula": "capsula-en",
+    "trailer": "trailer-en"
+  }
+}

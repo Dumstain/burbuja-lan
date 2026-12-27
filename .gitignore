@@ -1,0 +1,10 @@
+/.herramientas/
+/target/
+node_modules/
+dist/
+.astro/
+.wrangler/
+*.log
+/.taller
+/fotos/
+/salida/

@@ -1,0 +1,44 @@
+formato = 1
+id = "left-4-dead-2"
+nombre = "Left 4 Dead 2"
+autor = "Burbuja"
+version = "1.0.0"
+licencia = "MIT"
+clase = "receta"
+
+[resumen]
+es = "Campañas contra infectados, en la PC de quien abre la partida. Sin probar todavía entre dos PC. A los demás el juego se les abre ya conectado."
+en = "Campaigns against the infected, on the PC of whoever opens the match. Not yet tested between two PCs. For everyone else, the game opens already connected."
+
+[juego]
+ejecutables = ["left4dead2.exe"]
+steam = [550]
+
+[red]
+puertos = ["udp/27015"]
+
+[lanzar]
+invitado = ["+connect", "{ip_anfitrion}:27015"]
+
+[[pasos]]
+quien = "anfitrion"
+es = "En Opciones, Teclado/Ratón, activa la consola. Ábrela con la tecla de arriba del tabulador."
+en = "In Options, Keyboard/Mouse, set Allow Developer Console to Enabled. Open it with the key above Tab."
+
+# Sin el segundo comando, el juego solo deja entrar desde una sala de Steam.
+[[pasos]]
+quien = "anfitrion"
+es = "Pega esto en la consola y pulsa Enter: abre la partida en el primer mapa de Punto muerto. Para otro, cambia el nombre del final: c2m1_highway es el primero de Feria siniestra."
+en = "Paste this in the console and press Enter: it opens the match on the first map of Dead Center. For another one, change the name at the end: c2m1_highway is the first one of Dark Carnival."
+copiar = "sv_lan 1; sv_allow_lobby_connect_only 0; map c1m1_hotel"
+
+[[pasos]]
+quien = "invitado"
+es = "Cuando {anfitrion} ya esté jugando, toca Entrar a la partida: el juego se abre y te conecta. Si Steam pregunta, dile que sí."
+en = "Once {anfitrion} is playing, press Join the match: the game opens and connects you. If Steam asks, say yes."
+
+[[pasos]]
+quien = "invitado"
+es = "Si el juego ya estaba abierto o no te conecta: en Opciones, Teclado/Ratón, activa la consola; ábrela con la tecla de arriba del tabulador y pega esto."
+en = "If the game was already open or does not connect you: in Options, Keyboard/Mouse, set Allow Developer Console to Enabled; open it with the key above Tab and paste this."
+copiar = "connect {ip_anfitrion}:27015"

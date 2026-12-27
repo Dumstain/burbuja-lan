@@ -1,0 +1,21 @@
+[package]
+name = "lienzo"
+description = "OpenGL sin ventana visible, para sacar fotos y grabar videos de la interfaz."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+glow = "0.17"
+anyhow.workspace = true
+image.workspace = true
+raw-window-handle = "0.6"
+
+# glutin es el mismo que ya trae eframe.
+[target.'cfg(windows)'.dependencies]
+glutin = { version = "0.32", default-features = false, features = ["wgl"] }
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_UI_WindowsAndMessaging"] }
+
+[target.'cfg(unix)'.dependencies]
+glutin = { version = "0.32", default-features = false, features = ["egl"] }

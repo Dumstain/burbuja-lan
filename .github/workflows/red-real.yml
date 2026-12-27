@@ -1,0 +1,245 @@
+# A mano. Abre una burbuja de verdad por internet entre tres máquinas de GitHub (anfitrión Windows, invitados Linux y
+# Windows), con la tarjeta de red de verdad. El de Linux entra la segunda vez con «Ocultar mi IP». El resumen queda en el trabajo «Informe».
+# En un repositorio público cualquiera con cuenta puede bajar los artefactos mientras corre, incluido el enlace de la sala:
+# por eso el anfitrión lo renueva en cuanto entran los invitados, y la sala no vive más que esta prueba.
+name: Red real
+on:
+  workflow_dispatch:
+    inputs:
+      tarjeta:
+        description: Probar también la tarjeta de red sola, como en tarjeta.yml
+        type: boolean
+        default: false
+      compilado:
+        description: Número de una corrida de hoy cuyos ejecutables se vuelven a usar, sin compilar
+        type: string
+permissions: {}
+concurrency:
+  group: red-real-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: always
+jobs:
+  compilar:
+    name: Compilar (${{ matrix.nombre }})
+    if: ${{ !inputs.compilado }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nombre: windows, sistema: windows-2025, programa: target/release/burbuja.exe }
+          - { nombre: linux, sistema: ubuntu-22.04, programa: target/release/burbuja }
+    runs-on: ${{ matrix.sistema }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Bibliotecas del sistema
+        if: runner.os == 'Linux'
+        run: sudo bash herramientas/linux-dependencias.sh
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: guardado
+        with:
+          path: &carpetas |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            target
+          key: red-real-${{ matrix.sistema }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: red-real-${{ matrix.sistema }}-
+      - run: cargo build --release --locked -p app
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.guardado.outputs.cache-hit != 'true'
+        with:
+          path: *carpetas
+          key: red-real-${{ matrix.sistema }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: burbuja-${{ matrix.nombre }}
+          path: ${{ matrix.programa }}
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  tarjeta:
+    name: Tarjeta (${{ matrix.nombre }})
+    if: inputs.tarjeta
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nombre: windows, sistema: windows-2025 }
+          - { nombre: linux, sistema: ubuntu-22.04 }
+    runs-on: ${{ matrix.sistema }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Bibliotecas del sistema
+        if: runner.os == 'Linux'
+        run: sudo bash herramientas/linux-dependencias.sh
+      - run: cargo build --locked -p adaptador --example prueba_real
+      # En Windows el proceso ya es administrador; en Linux hace falta sudo.
+      - name: Probar la tarjeta (Windows)
+        if: runner.os == 'Windows'
+        timeout-minutes: 10
+        run: ./target/debug/examples/prueba_real.exe informe-tarjeta-windows.json
+      - name: Probar la tarjeta (Linux)
+        if: runner.os == 'Linux'
+        timeout-minutes: 10
+        run: sudo ./target/debug/examples/prueba_real informe-tarjeta-linux.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: informe-tarjeta-${{ matrix.nombre }}
+          path: informe-tarjeta-${{ matrix.nombre }}.json
+          if-no-files-found: ignore
+          overwrite: true
+
+  anfitrion:
+    name: Anfitrión (Windows)
+    needs: compilar
+    if: ${{ !cancelled() && needs.compilar.result != 'failure' }}
+    runs-on: windows-2025
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: burbuja-windows, path: programa, run-id: "${{ inputs.compilado || github.run_id }}", github-token: "${{ github.token }}" }
+      - name: Abrir la burbuja (sigue corriendo)
+        shell: pwsh
+        # GitHub cierra lo que comparte la consola de un paso cuando el paso termina: el anfitrión nace sin ella.
+        run: |
+          $id = python -c @'
+          import subprocess, sys
+          with open('anfitrion.log', 'wb') as f, open('anfitrion.err', 'wb') as g:
+              print(subprocess.Popen([sys.executable, '-u', *sys.argv[1:]], stdin=subprocess.DEVNULL, stdout=f, stderr=g,
+                                     creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP).pid)
+          '@ pruebas/red_real.py anfitrion --programa programa/burbuja.exe --datos datos-anfitrion `
+            --enlace enlace.txt --invitados 2 --informe informe-anfitrion.json
+          "ANFITRION=$id" >> $env:GITHUB_ENV
+          $p = Get-Process -Id $id
+          $limite = (Get-Date).AddMinutes(8)
+          while (-not (Test-Path enlace.txt)) {
+            if ($p.HasExited -or (Get-Date) -gt $limite) {
+              Get-Content anfitrion.log, anfitrion.err
+              throw 'El anfitrión no llegó a tener enlace'
+            }
+            Start-Sleep 2
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: enlace-${{ github.run_attempt }}
+          path: enlace.txt
+          retention-days: 1
+      - name: Esperar a los invitados y cerrar
+        if: always()
+        shell: pwsh
+        run: |
+          if ($env:ANFITRION) { Wait-Process -Id $env:ANFITRION -Timeout 1800 -ErrorAction SilentlyContinue }
+          if (Test-Path anfitrion.log) { Get-Content anfitrion.log, anfitrion.err }
+          if (-not (Test-Path informe-anfitrion.json)) { throw 'El anfitrión no terminó' }
+          if (-not (Get-Content informe-anfitrion.json -Raw | ConvertFrom-Json).bien) { throw 'El anfitrión tuvo fallos' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: informe-anfitrion
+          path: informe-anfitrion.json
+          if-no-files-found: ignore
+          overwrite: true
+
+  invitado:
+    name: Invitado (${{ matrix.nombre }})
+    needs: compilar
+    if: ${{ !cancelled() && needs.compilar.result != 'failure' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nombre: linux, sistema: ubuntu-22.04 }
+          - { nombre: windows, sistema: windows-2025 }
+    runs-on: ${{ matrix.sistema }}
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      # Para ver si el anfitrión ya subió el enlace.
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Bibliotecas del sistema
+        if: runner.os == 'Linux'
+        run: sudo bash herramientas/linux-dependencias.sh
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: "burbuja-${{ matrix.nombre }}", path: programa, run-id: "${{ inputs.compilado || github.run_id }}", github-token: "${{ github.token }}" }
+      - name: Esperar el enlace del anfitrión
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOMBRE: enlace-${{ github.run_attempt }}
+        run: |
+          for _ in $(seq 90); do
+            hay=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$NOMBRE" --jq .total_count || echo 0)
+            if [[ "$hay" != 0 ]]; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::El anfitrión no subió el enlace en 15 minutos"
+          exit 1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: "enlace-${{ github.run_attempt }}" }
+      - name: Entrar y jugar (Windows)
+        if: runner.os == 'Windows'
+        timeout-minutes: 30
+        run: >-
+          python -u pruebas/red_real.py invitado --programa programa/burbuja.exe --datos datos-invitado --enlace enlace.txt
+          --nombre "Invitado Windows" --informe informe-invitado-windows.json
+      - name: Entrar y jugar (Linux)
+        if: runner.os == 'Linux'
+        timeout-minutes: 30
+        run: |
+          chmod +x programa/burbuja
+          sudo python3 -u pruebas/red_real.py invitado --programa programa/burbuja --datos datos-invitado --enlace enlace.txt \
+            --nombre "Invitado Linux" --ocultar-ip --informe informe-invitado-linux.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: informe-invitado-${{ matrix.nombre }}
+          path: informe-invitado-${{ matrix.nombre }}.json
+          if-no-files-found: ignore
+          overwrite: true
+
+  informe:
+    name: Informe
+    needs: [tarjeta, anfitrion, invitado]
+    if: always()
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: informe-*
+          merge-multiple: true
+          path: informes
+      - name: Juntar
+        run: |
+          shopt -s nullglob
+          python3 pruebas/red_real.py juntar informes/*.json --salida informe.json \
+            --esperados ${{ inputs.tarjeta && 'tarjeta-windows tarjeta-linux' || '' }} anfitrion invitado-linux invitado-windows
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: red-real
+          path: informe.json
+          if-no-files-found: ignore
+          overwrite: true

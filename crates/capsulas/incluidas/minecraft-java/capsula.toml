@@ -1,0 +1,36 @@
+formato = 1
+id = "minecraft-java"
+nombre = "Minecraft: Java Edition"
+autor = "Burbuja"
+version = "1.0.0"
+licencia = "MIT"
+clase = "receta"
+
+[resumen]
+es = "Tu mundo, abierto a la red local. Sin probar todavía entre dos PC. Todos necesitan la misma versión."
+en = "Your world, opened to the local network. Not yet tested between two PCs. Everyone needs the same version."
+
+[juego]
+# El juego corre dentro de Java, así que se reconoce por quien lo abre.
+ejecutables = ["MinecraftLauncher.exe", "minecraft-launcher", "prismlauncher.exe", "prismlauncher", "MultiMC.exe"]
+
+[red]
+puertos = ["udp/4445"]
+grupos = ["224.0.2.60"]
+
+# El botón cambió de lugar en la 26.3 (septiembre de 2026).
+[[pasos]]
+quien = "anfitrion"
+es = "Entra a tu mundo y pulsa Esc. Desde la versión 26.3: abre las opciones del mundo (en inglés, World Options), ve a la parte de Multijugador y enciende LAN. En las anteriores: elige Abrir en LAN y luego Iniciar mundo en LAN."
+en = "Enter your world and press Esc. From version 26.3 on: open World Options, go to the Multiplayer section and turn LAN on. In earlier ones: choose Open to LAN and then Start LAN World."
+
+[[pasos]]
+quien = "invitado"
+es = "Entra a Multijugador y espera unos segundos: el mundo de {anfitrion} aparece solo al final de la lista."
+en = "Go to Multiplayer and wait a few seconds: {anfitrion}'s world shows up by itself at the end of the list."
+
+[[pasos]]
+quien = "invitado"
+es = "Si no aparece, pídele a {anfitrion} el puerto de su mundo (está junto a LAN o le salió en el chat) y usa Conexión directa con esta dirección, dos puntos y ese puerto."
+en = "If it does not show up, ask {anfitrion} for the port of their world (it is next to LAN, or it came up in their chat) and use Direct Connection with this address, a colon and that port."
+copiar = "{ip_anfitrion}"

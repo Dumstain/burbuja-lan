@@ -1,0 +1,248 @@
+//! La tarjeta de verdad: junta Wintun, IP Helper, el firewall y la captura de avisos. Solo aquí hacen falta permisos.
+use super::{
+    ayudante::Aparato,
+    captura,
+    carpeta::{self, Carpeta},
+    cortafuegos::{self, Reglas},
+    nucleo::{Codigo, Evento, Permisos, ancho, esperar, sistema},
+    red, registro,
+    wintun::{Dll, Sesion},
+};
+use crate::{
+    Config, Fallo, MAX_PAQUETE,
+    avisos::{Antirrepeticion, reescribir},
+    mensaje::{LOTE, poner_paquete},
+};
+use comun::paquete::es_difusion;
+use std::{
+    net::Ipv4Addr,
+    os::windows::io::{AsHandle, AsRawHandle, FromRawHandle, OwnedHandle},
+    sync::{Mutex, PoisonError, RwLock},
+    time::{Duration, Instant},
+};
+use windows_sys::Win32::Foundation::{ERROR_ACCESS_DENIED, GetLastError};
+use windows_sys::Win32::System::{
+    LibraryLoader::{LOAD_LIBRARY_SEARCH_SYSTEM32, SetDefaultDllDirectories},
+    Threading::{
+        ABOVE_NORMAL_PRIORITY_CLASS, CreateMutexExW, GetCurrentProcess, MUTEX_MODIFY_STATE,
+        OpenMutexW, PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+        PROCESS_POWER_THROTTLING_EXECUTION_SPEED, PROCESS_POWER_THROTTLING_STATE,
+        ProcessPowerThrottling, ReleaseMutex, SetPriorityClass, SetProcessInformation,
+    },
+};
+
+/// Lo que se espera a que un ayudante anterior termine de limpiar, por si se sale de una sala y se entra a otra.
+const RELEVO: Duration = Duration::from_secs(8);
+
+/// Lo primero que hace el proceso con permisos.
+pub fn al_empezar() {
+    let s = PROCESS_POWER_THROTTLING_STATE {
+        Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+        ControlMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+        StateMask: 0,
+    };
+    // SAFETY: ajustes de este proceso, con el tamaño correcto. Si alguno falla, se sigue sin él.
+    unsafe {
+        // Las que se carguen de aquí en adelante. Las que el ejecutable pide al nacer las cuida `quien::enlazado_seguro`.
+        SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
+        // Sin ventana y con un juego al frente, Windows lo mandaría al final de la fila.
+        SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS);
+        SetProcessInformation(
+            GetCurrentProcess(),
+            ProcessPowerThrottling,
+            (&raw const s).cast(),
+            size_of_val(&s) as u32,
+        );
+    }
+}
+
+/// El candado que comparten los ayudantes de todas las cuentas de esta PC.
+fn candado() -> Vec<u16> {
+    ancho(format!(r"Global\{}-adaptador", comun::nombre_de_archivo()))
+}
+
+/// ¿Hay un ayudante trabajando en esta PC? Lo puede preguntar cualquiera.
+pub fn hay_ayudante() -> bool {
+    // SAFETY: nombre terminado en cero; si se abre, se cierra al soltarlo.
+    unsafe {
+        let h = OpenMutexW(MUTEX_MODIFY_STATE, 0, candado().as_ptr());
+        if h.is_null() {
+            // Lo normal es que exista y no me deje: es solo para administradores.
+            return GetLastError() == ERROR_ACCESS_DENIED;
+        }
+        drop(OwnedHandle::from_raw_handle(h));
+        true
+    }
+}
+
+/// Mientras exista, ningún otro ayudante toca el sistema.
+struct Unico(OwnedHandle);
+impl Unico {
+    /// Otro programa podría crear antes un mutex con este nombre. Solo lograría que Burbuja diga que ya hay otra.
+    fn tomar() -> Result<Self, Fallo> {
+        const ESPERAR: u32 = 0x0010_0000; // SYNCHRONIZE
+        let permisos = Permisos::de("D:P(A;;GA;;;BA)(A;;GA;;;SY)")
+            .map_err(|e| sistema("armar permisos", e))?;
+        // SAFETY: nombre terminado en cero, permisos vivos durante la llamada; se comprueba antes de adueñarse.
+        let h = unsafe {
+            CreateMutexExW(
+                &permisos.atributos(),
+                candado().as_ptr(),
+                0,
+                MUTEX_MODIFY_STATE | ESPERAR,
+            )
+        };
+        if h.is_null() {
+            return Err(Fallo::YaHayOtra);
+        }
+        // SAFETY: recién abierto.
+        let u = unsafe { OwnedHandle::from_raw_handle(h) };
+        match esperar(&[u.as_handle()], Some(RELEVO)) {
+            Some(_) => Ok(Unico(u)),
+            None => Err(Fallo::YaHayOtra),
+        }
+    }
+}
+impl Drop for Unico {
+    fn drop(&mut self) {
+        // SAFETY: solo se construye después de tomarlo, y se suelta en el mismo hilo.
+        unsafe { ReleaseMutex(self.0.as_raw_handle()) };
+    }
+}
+
+/// El orden de los campos es el orden en que se deshace.
+pub struct Real {
+    _reglas: Reglas,
+    sesion: Sesion,
+    _carpeta: Carpeta,
+    _unico: Unico,
+    luid: u64,
+    ip: Ipv4Addr,
+    grupos: RwLock<Vec<Ipv4Addr>>,
+    repetidos: Mutex<Antirrepeticion>,
+    notas: Vec<String>,
+}
+impl Real {
+    pub fn abrir(c: &Config) -> Result<Self, Fallo> {
+        let unico = Unico::tomar()?;
+        let base = carpeta::archivos_de_programa()?;
+        carpeta::limpiar(&base);
+        let carpeta = Carpeta::nueva(&base, carpeta::SOLO_ADMINISTRADORES)?;
+        let dll = Dll::cargar(&carpeta.dll())?;
+        let ip = c.ip;
+        let marca = registro::marcar_controlador();
+        let sesion = dll.crear_adaptador()?.empezar()?;
+        let luid = sesion.luid();
+        let nota = red::configurar(luid, ip, c.mtu)?;
+        let (reglas, mut notas) = Reglas::poner(luid, ip);
+        notas.extend(nota);
+        if let Err(e) = marca {
+            notas.push(format!(
+                "no se pudo apuntar que el controlador es de Burbuja: {e}"
+            ));
+        }
+        if let Err(e) = captura::se_puede(luid) {
+            notas.push(format!(
+                "no se pueden oír los avisos de otras tarjetas: {e}"
+            ));
+        }
+        Ok(Real {
+            _reglas: reglas,
+            sesion,
+            _carpeta: carpeta,
+            _unico: unico,
+            luid,
+            ip,
+            grupos: RwLock::new(c.grupos.clone()),
+            repetidos: Default::default(),
+            notas,
+        })
+    }
+    fn es_nuevo(&self, p: &[u8], via: Ipv4Addr) -> bool {
+        self.repetidos
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .pasa(p, via, Instant::now())
+    }
+}
+
+impl Aparato for Real {
+    fn leer(&self, fin: &Evento, lote: &mut Vec<u8>) -> Result<(), Fallo> {
+        let esperas = [fin.asa(), self.sesion.hay_algo()];
+        while !fin.puesto() {
+            while lote.len() + MAX_PAQUETE + 3 <= LOTE
+                && self.sesion.recibir(|p| {
+                    // IPv6 y lo que no salga con mi dirección no es de la burbuja. `poner_paquete` revisa lo demás.
+                    let (Some(de), Some(para)) = (p.get(12..16), p.get(16..20)) else {
+                        return;
+                    };
+                    let todos = es_difusion(Ipv4Addr::new(para[0], para[1], para[2], para[3]));
+                    if p[0] >> 4 == 4
+                        && de == self.ip.octets()
+                        && (!todos || self.es_nuevo(p, self.ip))
+                    {
+                        poner_paquete(lote, p);
+                    }
+                })?
+            {}
+            if !lote.is_empty() || esperar(&esperas, None) == Some(0) {
+                break;
+            }
+        }
+        Ok(())
+    }
+    fn escribir(&self, paquete: &[u8]) {
+        self.sesion.enviar(paquete);
+    }
+    fn poner_grupos(&self, grupos: Vec<Ipv4Addr>) {
+        *self.grupos.write().unwrap_or_else(PoisonError::into_inner) = grupos;
+    }
+    fn vigilar(&self, fin: &Evento, sale: &mut dyn FnMut(&[u8])) {
+        let mut trama = Vec::with_capacity(MAX_PAQUETE + 3);
+        captura::vigilar(self.luid, fin, &mut |p, por| {
+            let nuevo = reescribir(
+                p,
+                por,
+                self.ip,
+                &self.grupos.read().unwrap_or_else(PoisonError::into_inner),
+            );
+            if let Some(nuevo) = nuevo.filter(|n| self.es_nuevo(n, por.ip)) {
+                trama.clear();
+                if poner_paquete(&mut trama, &nuevo) {
+                    sale(&trama);
+                }
+            }
+        });
+    }
+    fn notas(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.notas)
+    }
+}
+
+/// «Quitar de esta PC». Devuelve con qué número salir.
+pub fn quitar() -> i32 {
+    al_empezar();
+    let r = (|| {
+        let _unico = Unico::tomar()?;
+        let reglas = cortafuegos::quitar();
+        let base = carpeta::archivos_de_programa()?;
+        carpeta::limpiar(&base);
+        let libre = !registro::controlador_nuestro() || {
+            let carpeta = Carpeta::nueva(&base, carpeta::SOLO_ADMINISTRADORES)?;
+            Dll::cargar(&carpeta.dll())?.quitar_controlador()?
+        };
+        registro::olvidar_la_tarjeta();
+        if libre {
+            registro::olvidar_controlador();
+        }
+        // Lo demás se quita aunque las reglas no se hayan podido.
+        Ok(if reglas.is_err() {
+            Codigo::ReglasPuestas
+        } else if libre {
+            Codigo::Bien
+        } else {
+            Codigo::ControladorEnUso
+        })
+    })();
+    r.unwrap_or_else(|f: Fallo| Codigo::de(&f)) as i32
+}

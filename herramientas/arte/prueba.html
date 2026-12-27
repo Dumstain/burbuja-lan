@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Peces: prueba del nado</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #14679a; font: 15px/1.4 system-ui, sans-serif; color: #eaf8ff; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  form { position: fixed; left: 16px; bottom: 14px; display: flex; gap: 18px; flex-wrap: wrap; align-items: center; padding: 8px 14px; border-radius: 12px; background: #06324fcc; }
+  label { display: flex; gap: 8px; align-items: center; }
+</style>
+<canvas aria-label="Los peces nadando sobre el azul de la caída"></canvas>
+<form>
+  <label>Velocidad <input type="range" name="paso" min="0.1" max="2" step="0.05" value="1"></label>
+  <label>Tamaño <input type="range" name="tam" min="0.4" max="3" step="0.05" value="1"></label>
+  <label><input type="checkbox" name="quieto"> Sin avanzar</label>
+</form>
+<script>
+  // Cada hoja se recorre de izquierda a derecha y de arriba abajo; el último cuadro empalma con el primero.
+  const HOJAS = {
+    pez: { src: '../../pagina/src/arte/pez-nado.webp', cuadros: 16, columnas: 4, ancho: 320, alto: 240, brazadas: 1.7 },
+    pececito: { src: '../../pagina/src/arte/pececito-nado.webp', cuadros: 12, columnas: 4, ancho: 160, alto: 80, brazadas: 2.2 },
+  };
+  const c = document.querySelector('canvas'), x = c.getContext('2d'), f = document.forms[0];
+  const foto = src => new Promise((si, no) => { const i = new Image(); i.onload = () => si(i); i.onerror = no; i.src = src; });
+  const azar = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(77);
+  const banco = Array.from({ length: 34 }, (_, i) => {
+    const r = Math.sqrt((i + .5) / 34), a = i * 2.39996; return { u: r * Math.cos(a) * 250, v: r * Math.sin(a) * 105, capa: azar(), fase: azar(), ritmo: .9 + azar() * .25 };
+  }).sort((a, b) => a.capa - b.capa);
+
+  function pintar(h, fase, px, py, largo, giro = 0, alfa = 1) {
+    const i = Math.floor(((fase % 1) + 1) % 1 * h.cuadros) % h.cuadros, w = largo, a = w * h.alto / h.ancho;
+    x.save(); x.globalAlpha = alfa; x.translate(px, py); x.rotate(giro);
+    x.drawImage(h.foto, i % h.columnas * h.ancho, Math.floor(i / h.columnas) * h.alto, h.ancho, h.alto, -w / 2, -a / 2, w, a); x.restore();
+  }
+  let t = 0, antes = performance.now(), avance = 0;
+  function cuadro(ahora) {
+    const dt = Math.min(.05, (ahora - antes) / 1000) * f.paso.value, W = innerWidth, H = innerHeight, d = devicePixelRatio, k = +f.tam.value; antes = ahora; t += dt;
+    if (!f.quieto.checked) avance += dt;
+    if (c.width !== Math.round(W * d)) { c.width = W * d; c.height = H * d; }
+    x.setTransform(d, 0, 0, d, 0, 0); x.imageSmoothingQuality = 'high';
+    const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#5cc4e6'); g.addColorStop(.55, '#2f8fc4'); g.addColorStop(1, '#0d5684'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    const total = W + 900, bx = (avance * 105 + W * .62) % total - 450 + 150;
+    const camino = q => [H * .44 + 34 * Math.sin(q / 210), Math.atan(34 / 210 * Math.cos(q / 210))];
+    for (const p of banco) { const px = bx + p.u + 9 * Math.sin(t * .7 + p.fase * 9), [y, m] = camino(px); pintar(HOJAS.pececito, t * HOJAS.pececito.brazadas * p.ritmo + p.fase, px, y + p.v + 5 * Math.sin(t + p.fase * 6), (46 + 44 * p.capa) * k, m, .45 + .55 * p.capa); }
+    const jalon = 26 * Math.sin(t * 2.2), qx = bx - 440 + jalon, [y, m] = camino(qx);
+    pintar(HOJAS.pez, t * HOJAS.pez.brazadas, f.quieto.checked ? W * .3 : qx, y + 20, 200 * k, m * .8);
+    requestAnimationFrame(cuadro);
+  }
+  Promise.all(Object.values(HOJAS).map(async h => { h.foto = await foto(h.src); })).then(() => { document.documentElement.dataset.listo = 'si'; requestAnimationFrame(cuadro); });
+</script>
+</html>

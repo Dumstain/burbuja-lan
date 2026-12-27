@@ -1,0 +1,19 @@
+---
+// La barra fija. En el cielo y de noche es transparente; en el mar es de vidrio y trae la descarga a la mano.
+import Marca from './Marca.astro';
+import { CODIGO } from '../datos/sitio.js';
+const { textos: t, windows, linux } = Astro.props;
+---
+<header class="techo barra">
+  <Marca nombre={t.inicio} ruta={t.ruta} />
+  <nav>
+    <button class="sonido" id="sonido" type="button" aria-pressed="false" aria-label={t.barra.sonido}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.600 5.600V18.400Q11.600 19.800 10.500 18.900L6.900 15.900H5Q3 15.900 3 13.900V10.100Q3 8.100 5 8.100H6.900L10.500 5.100Q11.600 4.200 11.600 5.600Z" /><path class="suena" d="M14.400 9.300A3.600 3.600 0 0 1 14.400 14.700M17.100 6.350A7.600 7.600 0 0 1 17.100 17.650" /><path class="calla" d="M15.600 9.400L20.800 14.600M20.800 9.400L15.600 14.600" /></svg>
+    </button>
+    <a class="codigo" href={CODIGO}>GitHub</a>
+    <a href={t.otro.ruta} hreflang={t.otro.idioma} lang={t.otro.idioma}>{t.otro.nombre}</a>
+    <a class="gel chico para-windows" href={windows}>{t.barra.descargar}</a>
+    <a class="gel chico para-linux" href={linux}>{t.barra.descargar}</a>
+    <button class="gel chico para-telefono" type="button" data-mandar data-copiado={t.barra.copiado}>{t.barra.mandar}</button>
+  </nav>
+</header>

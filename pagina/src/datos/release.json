@@ -1,0 +1,9 @@
+{
+  "version": "0.0.0",
+  "fecha": "2000-01-01",
+  "archivos": [
+    { "sistema": "windows", "nombre": "Burbuja-LAN.exe", "url": "https://github.com/Dumstain/burbuja-lan/releases/download/v0.0.0/Burbuja-LAN.exe", "bytes": 11111111, "sha256": "0000000000000000000000000000000000000000000000000000000000000000" },
+    { "sistema": "linux-deb", "nombre": "burbuja-lan.deb", "url": "https://github.com/Dumstain/burbuja-lan/releases/download/v0.0.0/burbuja-lan.deb", "bytes": 11111111, "sha256": "0000000000000000000000000000000000000000000000000000000000000000" },
+    { "sistema": "linux-tar", "nombre": "burbuja-lan.tar.gz", "url": "https://github.com/Dumstain/burbuja-lan/releases/download/v0.0.0/burbuja-lan.tar.gz", "bytes": 11111111, "sha256": "0000000000000000000000000000000000000000000000000000000000000000" }
+  ]
+}
