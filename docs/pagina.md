@@ -12,7 +12,7 @@ detrás de los textos, letreros en mayúsculas sobre los títulos, textos con de
 en el agua; el texto nunca se esconde detrás de una animación.
 
 Idiomas: español en `/`, inglés en `/en/`; los textos de los dos están en `pagina/src/textos/`. El inglés se escribe con `'` y `"`, y `textos/index.js` los vuelve
-’ y “ ”. Dirección: `https://burbuja-lan.pages.dev` (Cloudflare Pages).
+’ y “ ”. Dirección: `https://burbujalan.com`, en Cloudflare Pages; `burbuja-lan.pages.dev` enseña lo mismo.
 
 Nombre: **Burbuja LAN** en la pestaña, la marca, las tarjetas, el manifiesto y los datos para buscadores; en las frases, «Burbuja». Sale de `NOMBRE`, en
 `pagina/src/datos/sitio.js`. La marca se escribe «burbuja» y enseguida «lan», más ligera y en azul de agua (de noche, azul claro).

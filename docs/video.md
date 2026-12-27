@@ -46,7 +46,7 @@ la aplicación pide: el estudio los apunta con su segundo exacto y `mezclar.py` 
 | 25.71 | 10–11 | mano→mar | Clic en «Jugar Carrera Lunar» en el golpe. La luz corre por los hilos. Dos dichos: «Ya los veo» y «Yo también». | **Abren el juego / y ahí están.** (26.38 a 29.7) |
 | 30.00 | 11–12 | mano | La música se queda en el aire. «Escudo»: la cámara se acerca a la hoja, que queda a la derecha. El cursor recorre la lista; pasa de «1 intento detenido» a «2 intentos detenidos». Abajo: «Siguen cerrados: Impresora de la casa, Música en la red». | **Se ve / tu juego, / no tu PC.** (30.85 a 34.25) |
 | 34.29 | 13–14 | mar | La hoja se cierra y **cae la noche** en dos segundos: aurora, estrellas y el anillo reflejado en el agua. La burbuja brilla llena de gente. Entra el último, el que faltaba. | **Con los / de siempre.** (35.4 a 39.4) |
-| 40.00 | 15 | mar | La cámara se aleja y sube. La burbuja queda chica y al centro; debajo, la marca «burbuja lan» como va en el techo (150 px; «lan» más ligera y del color del agua), y a los 41.0: «Gratis. Sin cuentas. Windows y Linux.» y la dirección, burbuja-lan.pages.dev. | |
+| 40.00 | 15 | mar | La cámara se aleja y sube. La burbuja queda chica y al centro; debajo, la marca «burbuja lan» como va en el techo (150 px; «lan» más ligera y del color del agua), y a los 41.0: «Gratis. Sin cuentas. Windows y Linux.» y la dirección, burbujalan.com. | |
 | 45.10 | cola | | La burbuja revienta con su pop, las gotas caen, y todo se funde a la noche. | |
 
 Dos cuidados: la primera imagen tiene que servir como portada quieta, y con el sonido apagado se tiene que entender todo.

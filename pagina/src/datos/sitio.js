@@ -1,5 +1,5 @@
 // La dirección del sitio, la del código y el nombre viven solo aquí.
-export const SITIO = 'https://burbuja-lan.pages.dev';
+export const SITIO = 'https://burbujalan.com';
 export const CODIGO = 'https://github.com/Dumstain/burbuja-lan';
 export const GUIA_CAPSULAS = `${CODIGO}/blob/main/docs/capsulas.md`;
 export const AVISAR = `${CODIGO}/issues`;

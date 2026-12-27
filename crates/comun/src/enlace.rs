@@ -4,8 +4,10 @@
 //! la página salude con ellos; aquí no se creen ni se devuelven, porque cualquiera puede escribir los que quiera.
 use crate::{Id, api::Idioma, base32, de_base32, foto::Foto};
 
-/// Dónde vive la página. Si algún día cambia, los enlaces viejos siguen sirviendo: al leer no se mira el dominio.
-pub const PAGINA: &str = "https://burbuja-lan.pages.dev";
+/// Dónde vive la página. Los enlaces de otra dirección también sirven: al leer no se mira el dominio.
+pub const PAGINA: &str = "https://burbujalan.com";
+/// Donde vivía cuando salió la primera versión: la página sigue contestando ahí y sus enlaces siguen dando vueltas.
+const ANTES: &str = "burbuja-lan.pages.dev";
 
 /// Permiso para entrar a una burbuja sin tocar. Se puede cambiar cuantas veces se quiera.
 pub type Pase = [u8; 16];
@@ -80,7 +82,7 @@ fn partir(trozo: &str) -> Option<Option<Enlace>> {
         // La dirección web puede venir pegada a lo que se escribió antes, o sin su «https://».
         None => {
             let sitio = PAGINA.trim_start_matches("https://");
-            let desde = ["https://", "http://", sitio].map(|w| bajo.find(w));
+            let desde = ["https://", "http://", sitio, ANTES].map(|w| bajo.find(w));
             let web = bajo.get(desde.into_iter().flatten().min()?..)?;
             let (ruta, datos) = web.split_once('#')?;
             (ruta.rsplit('/').next()?, datos)
@@ -231,6 +233,11 @@ mod pruebas {
             Enlace::leer(&a.replace(PAGINA, "https://otra.example")),
             Ok(Enlace::Amistad(id()))
         );
+        // El de la primera versión se entiende hasta sin su «https://».
+        assert_eq!(
+            Enlace::leer(&format!("entra aquí:{}", a.replace(PAGINA, ANTES))),
+            Ok(Enlace::Amistad(id()))
+        );
     }
 
     #[test]
@@ -350,12 +357,12 @@ mod pruebas {
         let malos = [
             String::new(),
             "hola".into(),
-            "https://burbuja-lan.pages.dev/".into(),
-            format!("https://burbuja-lan.pages.dev/a#{}", &k[..51]),
-            format!("https://burbuja-lan.pages.dev/u#{k}"),
-            format!("https://burbuja-lan.pages.dev/u#{k}.corto"),
-            format!("https://burbuja-lan.pages.dev/en/a#{}", &k[..51]),
-            format!("https://burbuja-lan.pages.dev/en/u#{k}"),
+            "https://burbujalan.com/".into(),
+            format!("https://burbujalan.com/a#{}", &k[..51]),
+            format!("https://burbujalan.com/u#{k}"),
+            format!("https://burbujalan.com/u#{k}.corto"),
+            format!("https://burbujalan.com/en/a#{}", &k[..51]),
+            format!("https://burbujalan.com/en/u#{k}"),
             format!("burbuja://x/{k}"),
             format!("file:///a#{k}"),
             format!("xburbuja://a/{k}"),

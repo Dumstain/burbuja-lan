@@ -197,7 +197,7 @@ fn los_enlaces_pegados_con_texto_funcionan() {
     hacer(
         &m,
         Orden::AbrirEnlace(format!(
-            "agrégame\nhttps://burbuja-lan.pages.dev/a#{extrano}.Sol"
+            "agrégame\nhttps://burbujalan.com/a#{extrano}.Sol"
         )),
     );
     assert_eq!(m.estado().enviadas[0].clave, extrano.corta());

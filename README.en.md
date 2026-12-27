@@ -5,7 +5,7 @@
 **Your LAN games, now over the internet.** Burbuja (Spanish for *bubble*) puts your friends' computers on one private network. Open your
 bubble, send a link, and play. Free, with no accounts and no router setup. For Windows and Linux.
 
-[Download](https://burbuja-lan.pages.dev/en/) · [Español](README.md)
+[Download](https://burbujalan.com/en/) · [Español](README.md)
 
 ## How to use it
 

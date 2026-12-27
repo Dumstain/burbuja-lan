@@ -236,7 +236,7 @@ fn titulos(idioma: Idioma) -> Vec<Titulo> {
                 "Gratis. Sin cuentas. Windows y Linux."
             },
         ),
-        al_centro(41.25, 976., 36., "burbuja-lan.pages.dev"),
+        al_centro(41.25, 976., 36., "burbujalan.com"),
     ]
 }
 

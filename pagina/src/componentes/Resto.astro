@@ -10,7 +10,7 @@ const objetos = ['camino', 'enlace', 'llave', 'puerta'].map(n => arte[`../arte/$
   <ol>
     {t.lista.map(({ antes, titulo, texto }, i) => (
       <li>
-        {i === 0 && <svg class="corriente" viewBox="0 0 1 8" preserveAspectRatio="none" aria-hidden="true"><path d="M0 1C0 2.4 1 1.8 1 3S0 3.6 0 5S1 5.8 1 7" /></svg>}
+        {i === 0 && <svg class="corriente" viewBox="0 0 1 8" preserveAspectRatio="none" aria-hidden="true"><path d="M0 1C0 2.7 1 1.8 1 3S0 3.3 0 5S1 5.8 1 7" /></svg>}
         <div class="objeto">{objetos[i] && <img src={objetos[i].src} width="320" height="320" alt="" loading="lazy" decoding="async" />}</div>
         <div class="dicho">
           <p class="antes"><span class="solo-lector">{t.antes} </span><s>{antes}</s></p>

@@ -5,7 +5,7 @@
 **Tus juegos LAN, ahora por internet.** Burbuja junta las computadoras de tus amigos en una red privada. Abres tu burbuja, mandas un enlace
 y juegan. Gratis, sin cuentas y sin configurar el módem. Para Windows y Linux.
 
-[Descargar](https://burbuja-lan.pages.dev) · [English](README.en.md)
+[Descargar](https://burbujalan.com) · [English](README.en.md)
 
 ## Cómo se usa
 
