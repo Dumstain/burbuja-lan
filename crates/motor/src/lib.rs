@@ -13,6 +13,7 @@ mod apagon;
 mod avisos;
 mod carpeta;
 mod cerebro;
+mod charlas;
 mod consola;
 mod cubeta;
 mod firma;
@@ -131,6 +132,8 @@ pub struct Tiempos {
     pub sin_enlace: Duration,
     /// Quien normalmente espera la llamada, llama él pasado este rato.
     pub rescate: Duration,
+    /// Lo que se le da al cable de quien llega para encontrar camino, antes de llevar sus otras direcciones a la burbuja.
+    pub asentar: Duration,
     /// Mínimo entre dos cambios de camino con la misma persona.
     pub entre_caminos: Duration,
     /// Cuánto se le guarda el lugar a quien se cayó.
@@ -157,6 +160,7 @@ impl Default for Tiempos {
             respuesta: s(25),
             sin_enlace: s(12),
             rescate: s(6),
+            asentar: s(5),
             entre_caminos: s(5),
             lugar: s(180),
             sin_anfitrion: s(90),

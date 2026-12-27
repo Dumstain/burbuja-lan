@@ -6,7 +6,9 @@ use super::{
 use crate::{
     Oreja,
     avisos::{Aviso, DeSala, Responde},
-    mensajes::{ANFITRION, CapsulaContada, Como, FichaJuego, MsjSala},
+    mensajes::{
+        ANFITRION, CapsulaContada, Como, FichaJuego, MsjSala, otras_limpias, todas_limpias,
+    },
     texto::{DICHO, limpiar},
 };
 use comun::{
@@ -46,11 +48,13 @@ impl Cerebro {
             let capsula = self.capsula_para(id);
             self.decir_en_sala(id, MsjSala::Capsula(capsula));
             self.contar_tramos();
+            self.contar_direcciones(Some(id));
         } else if s.anfitrion == id {
             s.espero_desde = None;
             let como = s.como;
             self.decir_en_sala(id, MsjSala::Yo(como));
             self.retar_a_los_que_faltan();
+            self.decir_mis_direcciones();
         }
         self.pedir_foto_en_sala(id);
     }
@@ -90,6 +94,11 @@ impl Cerebro {
                     s.tramos = v.into_iter().take(16).map(|t| (t.lugar, t)).collect();
                 }
             }
+            MsjSala::Tambien(v) if del_anfitrion => {
+                if let Some(v) = todas_limpias(v) {
+                    self.cuentan_direcciones(v);
+                }
+            }
             MsjSala::Dijo { lugar, texto } if del_anfitrion => {
                 let gente = self.sala.iter_mut().flat_map(|s| &mut s.gente);
                 let Some(p) = gente.into_iter().find(|p| p.lugar == lugar) else {
@@ -110,6 +119,12 @@ impl Cerebro {
                 };
                 p.quiere = Some(como);
                 self.contar_como_estan();
+            }
+            MsjSala::TambienSoy(v) if soy => {
+                let p = self.sala.as_mut().and_then(|s| s.persona_mut(de));
+                if let Some((p, v)) = p.zip(otras_limpias(v)) {
+                    p.otras = v;
+                }
             }
             MsjSala::Digo(texto) if soy => {
                 let cabe = |p: &mut super::gente::Persona| p.dichos.cabe(Instant::now());
@@ -403,6 +418,7 @@ impl Cerebro {
         if self.medir(paso) | toca && soy {
             self.contar_tramos();
         }
+        self.pulso_de_direcciones();
         self.retar_a_los_que_faltan();
         self.decir_lo_pendiente();
         self.trabajar_escudo();

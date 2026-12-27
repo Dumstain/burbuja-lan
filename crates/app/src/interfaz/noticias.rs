@@ -10,7 +10,7 @@ use super::{
 use crate::piezas::{Clase, Oferta};
 use comun::{
     Id as Persona,
-    api::{Entrada, Estado, Motivo, Orden, Problema, Suceso},
+    api::{Ajustes, Entrada, Estado, Motivo, Orden, Problema, Suceso},
 };
 use eframe::egui::Context;
 use sonido::Sonido;
@@ -60,6 +60,10 @@ pub enum Pregunta {
     Capsula(String),
     /// Un corte dejó puesta la regla del firewall.
     Restos,
+    /// Se publicó una Burbuja más nueva: qué dice depende de cómo va.
+    Version,
+    /// Va oculto desde la 0.1.0, que no decía que es más lento.
+    Oculta,
     /// La copia del menú Inicio es más vieja que esta.
     Copia,
 }
@@ -194,15 +198,23 @@ impl Interfaz {
         }
     }
 
-    /// Pone el aviso que toca, si lo hay y nada le estorba. Lo que la persona ya contestó no se le vuelve a decir.
-    pub(super) fn preguntar_lo_que_toque(&mut self, ctx: &Context) {
+    /// La persona está en otra cosa: una hoja, alguien que llama, lo que está diciendo.
+    pub(super) fn estorba(&self) -> bool {
         let puestos = &self.mundo.ahora.puestos;
         let hablo = self.mundo.dichos.iter().any(|d| d.de == Quien::Yo);
-        let estorba = self.hojas.cual().is_some()
+        self.hojas.cual().is_some()
             || puestos.iter().any(|p| p.llama.is_some())
             || self.decir.abierto()
-            || (hablo && self.mundo.ahora.abierta);
-        self.pregunta = if estorba { None } else { self.que_preguntar() };
+            || (hablo && self.mundo.ahora.abierta)
+    }
+
+    /// Pone el aviso que toca, si lo hay y nada le estorba. Lo que la persona ya contestó no se le vuelve a decir.
+    pub(super) fn preguntar_lo_que_toque(&mut self, ctx: &Context) {
+        self.pregunta = if self.estorba() {
+            None
+        } else {
+            self.que_preguntar()
+        };
         let oferta = self.pregunta.as_ref().map(|p| self.oferta(p));
         self.avisos.preguntar(ctx, oferta);
     }
@@ -228,6 +240,9 @@ impl Interfaz {
         }
         if e.sala.is_none() {
             esperan.extend(e.restos.then_some(Pregunta::Restos));
+            esperan.extend(self.novedad.hay().then_some(Pregunta::Version));
+            let sin_saber = e.ajustes.ocultar_ip && !e.ajustes.conoce_oculta;
+            esperan.extend(sin_saber.then_some(Pregunta::Oculta));
             esperan.extend((self.copia == Copia::Vieja).then_some(Pregunta::Copia));
         }
         esperan.into_iter().find(|p| !self.contestadas.contains(p))
@@ -236,6 +251,7 @@ impl Interfaz {
     fn oferta(&self, p: &Pregunta) -> Oferta {
         let t = self.frases();
         let (texto, boton) = match p {
+            Pregunta::Version => return self.novedad.oferta(t),
             Pregunta::Programa(programa) => (t.la_sala_no_ve(programa), t.dejar_pasar_programa),
             Pregunta::Capsula(_) => {
                 let capsula = self.visto.sala.as_ref().and_then(|s| s.capsula.as_ref());
@@ -243,11 +259,12 @@ impl Interfaz {
                 (t.te_falta_capsula(nombre), t.ver_pasos)
             }
             Pregunta::Restos => (t.restos.into(), t.quitar_restos),
+            Pregunta::Oculta => (t.vas_oculta.into(), t.pasar_a_rapida),
             Pregunta::Copia => (t.copia_vieja.into(), t.actualizar_copia),
         };
         Oferta {
             texto,
-            boton,
+            boton: Some(boton),
             cerrar: t.cerrar,
         }
     }
@@ -256,16 +273,31 @@ impl Interfaz {
         let Some(p) = self.pregunta.take() else {
             return;
         };
+        // Esta se guarda un día, no hasta que se cierre Burbuja.
+        if p == Pregunta::Version {
+            return self.contesto_novedad(ctx, si);
+        }
         self.contestadas.push(p.clone());
+        if p == Pregunta::Oculta {
+            // Cerrarlo es «ya lo sé»: queda guardado y no se vuelve a preguntar otro día.
+            let ajustes = Ajustes {
+                ocultar_ip: !si,
+                conoce_oculta: true,
+                ..self.visto.ajustes.clone()
+            };
+            return self.mandar(Orden::Ajustar(ajustes), Asunto::Nada);
+        }
         if !si {
             return;
         }
         match p {
+            Pregunta::Version => {}
             Pregunta::Programa(programa) => {
                 self.mandar(Orden::PasarPrograma { programa }, Asunto::Nada)
             }
             Pregunta::Capsula(_) => self.abrir(ctx, Hoja::ComoJugar),
             Pregunta::Restos => self.mandar(Orden::LimpiarRestos, Asunto::Nada),
+            Pregunta::Oculta => {}
             Pregunta::Copia => self.instalarse(ctx),
         }
     }

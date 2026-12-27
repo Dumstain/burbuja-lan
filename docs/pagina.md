@@ -139,15 +139,15 @@ si el navegador tiene `animation-timeline: view()`, sube y se endereza al asomar
 **Por dentro.** Amigos, Escudo y cápsulas llevan debajo de su texto una gota de vidrio y una sola línea (17 px) con lo que hace la tecnología: dónde vive tu lista de amigos, que el Escudo es como la membrana de
 una célula y que el servidor de una cápsula corre encerrado (`PorDentro.astro`). Solo ahí. Debajo del dibujo de la conexión, el enlace a `docs/arquitectura.md`.
 
-**El dibujo de la conexión.** Una maqueta de vidrio en el fondo del mar, hecha en Blender (`herramientas/arte/faro.py`): la burbuja, el plato de mar y el faro. Las caras, los hilos y sus pulsos van encima, con código, en un dibujo de 720 × 560. Un control de dos partes, como el de la aplicación: **Directo · Ocultar mi IP**. En
-*Directo* las líneas van de burbuja a burbuja, azul agua. En *Ocultar mi IP* pasan todas por el faro, ámbar, y el faro se enciende de verdad: la luz
+**El dibujo de la conexión.** Una maqueta de vidrio en el fondo del mar, hecha en Blender (`herramientas/arte/faro.py`): la burbuja, el plato de mar y el faro. Las caras, los hilos y sus pulsos van encima, con código, en un dibujo de 720 × 560. Un control de dos partes, como el de la aplicación y con sus palabras: **Rápida · Oculta, más lenta**. En
+*Rápida* las líneas van de burbuja a burbuja, azul agua. En *Oculta* pasan todas por el faro, ámbar, y el faro se enciende de verdad: la luz
 sale de la lámpara, entra en la burbuja y pinta el agua. Son dos fotos iguales salvo por la luz, que se suman (`plus-lighter`) con máscaras contrarias: `--luz` dice hasta dónde llegó. Una gota aguda
 lo acompaña al encenderse y una honda al apagarse. Cambian también las frases:
 
-- *Directo.* **Quien abre la burbuja** reparte los lugares y decide quién entra. **El juego** viaja directo entre todos siempre que se puede, cifrado.
-  **El faro** es un puente público que presenta a las computadoras: ve sus direcciones, nunca lo que se mandan. **Tus amigos** en la
-  burbuja podrían averiguar tu dirección de internet. Por eso Burbuja es para gente de confianza.
-- *Ocultar mi IP.* Todo pasa por el faro, cifrado. El faro sí ve tu dirección, nunca lo que se mandan. Nadie en la burbuja ve tu conexión. Es más lento: hay más retraso y pasan menos datos. Alcanza para juegos ligeros; para los rápidos conviene Directo.
+- *Rápida.* **Quien abre la burbuja** reparte los lugares y decide quién entra. **El juego** viaja directo entre todos siempre que se puede, cifrado.
+  **El faro** es una computadora pública de internet que presenta a las de ustedes: ve sus direcciones, nunca lo que se mandan. **Tus amigos** en la
+  burbuja podrían averiguar tu dirección de internet (IP). Por eso Burbuja es para gente de confianza.
+- *Oculta, más lenta.* **Es más lenta:** todo da la vuelta por el faro, y los juegos rápidos se sienten mal. **Nadie en la burbuja** ve tu dirección de internet (IP); se elige antes de entrar. **El faro** sí la ve, pero nunca lo que se mandan.
 
 ### 4. Cierre (el agua se retira: el mismo mar, de noche)
 

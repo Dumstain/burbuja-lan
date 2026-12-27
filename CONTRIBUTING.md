@@ -51,8 +51,20 @@ Al mandar un cambio aceptas que se publique con la [licencia MIT](LICENSE) del p
 
 ## Publicar una versión
 
-Para quien mantiene: sube `version` en `Cargo.toml`, empuja la etiqueta `vX.Y.Z`, revisa el release en borrador que arma el
-flujo «Publicar», publícalo y copia su `release.json` a `pagina/src/datos/`.
+Para quien mantiene: sube `version` en `Cargo.toml`, empuja la etiqueta `vX.Y.Z` y revisa el release en borrador que arma el
+flujo «Publicar». Baja su `release.json`, fírmalo y sube la firma al borrador:
+
+```sh
+cargo run -p app --example firmar -- firmar release.json ARCHIVO_DE_LA_LLAVE    # deja release.json.firma
+gh release upload vX.Y.Z release.json.firma
+```
+
+Publícalo después, y copia su `release.json` a `pagina/src/datos/`. Sin la firma, a nadie le llega el aviso de que hay una versión nueva; con el
+`release.json` cambiado después de firmarlo, tampoco.
+
+La llave se crea una sola vez, fuera de cualquier repositorio, con `cargo run -p app --example firmar -- nueva ARCHIVO`. La pública que enseña va en `LLAVES`, en
+`crates/app/src/novedad/firma.rs`. La privada nunca se sube a ningún lado, tampoco a los secretos de GitHub: guarda una copia fuera de tu PC. Si se
+pierde, las versiones que ya están en uso dejan de avisar y hay que bajar la siguiente a mano.
 
 La primera vez, al hacer público el repositorio, enciende **Settings → Advanced Security → Private vulnerability reporting** y, antes
 de anunciar, abre desde otra cuenta el enlace de [SECURITY.md](SECURITY.md): es el único camino para avisar de una falla.

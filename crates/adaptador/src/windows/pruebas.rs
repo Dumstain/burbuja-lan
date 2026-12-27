@@ -58,6 +58,7 @@ fn datos(p: &[u8]) -> Vec<u8> {
 struct Eco {
     cola: Mutex<VecDeque<Vec<u8>>>,
     avisos: Mutex<VecDeque<Vec<u8>>>,
+    otras: Mutex<Vec<Ipv4Addr>>,
     hay_cola: Evento,
     hay_aviso: Evento,
     diario: Option<PathBuf>,
@@ -75,6 +76,7 @@ impl Eco {
         Ok(Eco {
             cola: Default::default(),
             avisos: Default::default(),
+            otras: Default::default(),
             hay_cola: e(),
             hay_aviso: e(),
             diario,
@@ -128,6 +130,15 @@ impl Aparato for Eco {
         self.cola.lock().unwrap().push_back(p);
         self.hay_cola.poner();
     }
+    /// Las acepta todas, y lo cuenta igual que los grupos.
+    fn poner_otras(&self, v: Vec<Ipv4Addr>) {
+        *self.otras.lock().unwrap() = v.clone();
+        self.poner_grupos(v);
+    }
+    fn es_de_otra(&self, ip: Ipv4Addr) -> bool {
+        self.otras.lock().unwrap().contains(&ip)
+    }
+    fn cuidar_otras(&self, _: &Evento, _: &mut dyn FnMut(String)) {}
     fn vigilar(&self, fin: &Evento, sale: &mut dyn FnMut(&[u8])) {
         while esperar(&[fin.asa(), self.hay_aviso.asa()], None) == Some(1) {
             while let Some(p) = self.avisos.lock().unwrap().pop_front() {
@@ -275,6 +286,22 @@ async fn de_principio_a_fin() {
     );
     t.poner_grupos(vec![Ipv4Addr::new(239, 1, 1, 1)]).unwrap();
     assert_eq!(datos(&sale(&t).await), b"[239.1.1.1]");
+    // Una dirección que alguien tiene en otra tarjeta: lo que venga de ella entra mientras esté pedida.
+    let radmin = Ipv4Addr::new(26, 1, 2, 3);
+    let suyo = nuevo_udp(
+        "26.1.2.3:6000".parse().unwrap(),
+        "192.168.213.2:5000".parse().unwrap(),
+        b"de lejos",
+    );
+    assert!(t.poner_otras(vec![Ipv4Addr::new(8, 8, 8, 8)]).is_err());
+    t.poner_otras(vec![radmin]).unwrap();
+    assert_eq!(datos(&sale(&t).await), b"[26.1.2.3]");
+    assert!(t.escribir(suyo.clone().into()));
+    let vuelta = sale(&t).await;
+    assert_eq!(Vista::leer(&vuelta).unwrap().para, radmin);
+    t.poner_otras(vec![]).unwrap();
+    assert_eq!(datos(&sale(&t).await), b"[]");
+    assert!(t.escribir(suyo.into()));
     // Lo que no es de la burbuja no llega a la tarjeta: solo contesta el último.
     let ajeno = nuevo_udp(
         "8.8.8.8:53".parse().unwrap(),

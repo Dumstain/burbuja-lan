@@ -1,6 +1,7 @@
 //! La tarjeta de verdad: junta Wintun, IP Helper, el firewall y la captura de avisos. Solo aquí hacen falta permisos.
 use super::{
     ayudante::Aparato,
+    caminos::DeLaPc,
     captura,
     carpeta::{self, Carpeta},
     cortafuegos::{self, Reglas},
@@ -12,6 +13,7 @@ use crate::{
     Config, Fallo, MAX_PAQUETE,
     avisos::{Antirrepeticion, reescribir},
     mensaje::{LOTE, poner_paquete},
+    otras::{Otras, Puestas, REPASO},
 };
 use comun::paquete::es_difusion;
 use std::{
@@ -119,6 +121,10 @@ pub struct Real {
     luid: u64,
     ip: Ipv4Addr,
     grupos: RwLock<Vec<Ipv4Addr>>,
+    /// La última lista que pidió la app, si todavía no se atiende.
+    otras: Mutex<Option<Vec<Ipv4Addr>>>,
+    hay_otras: Evento,
+    puestas: Puestas,
     repetidos: Mutex<Antirrepeticion>,
     notas: Vec<String>,
 }
@@ -130,6 +136,7 @@ impl Real {
         let carpeta = Carpeta::nueva(&base, carpeta::SOLO_ADMINISTRADORES)?;
         let dll = Dll::cargar(&carpeta.dll())?;
         let ip = c.ip;
+        let hay_otras = Evento::suelto().map_err(|e| sistema("preparar las esperas", e))?;
         let marca = registro::marcar_controlador();
         let sesion = dll.crear_adaptador()?.empezar()?;
         let luid = sesion.luid();
@@ -154,6 +161,9 @@ impl Real {
             luid,
             ip,
             grupos: RwLock::new(c.grupos.clone()),
+            otras: Mutex::default(),
+            hay_otras,
+            puestas: Puestas::default(),
             repetidos: Default::default(),
             notas,
         })
@@ -196,6 +206,32 @@ impl Aparato for Real {
     }
     fn poner_grupos(&self, grupos: Vec<Ipv4Addr>) {
         *self.grupos.write().unwrap_or_else(PoisonError::into_inner) = grupos;
+    }
+    fn poner_otras(&self, otras: Vec<Ipv4Addr>) {
+        *self.otras.lock().unwrap_or_else(PoisonError::into_inner) = Some(otras);
+        self.hay_otras.poner();
+    }
+    fn es_de_otra(&self, ip: Ipv4Addr) -> bool {
+        self.puestas.tiene(ip)
+    }
+    fn cuidar_otras(&self, fin: &Evento, nota: &mut dyn FnMut(String)) {
+        let caminos = DeLaPc { luid: self.luid };
+        let mut otras = Otras::nuevas(caminos, self.ip, self.puestas.clone());
+        loop {
+            let tope = otras.hay().then_some(REPASO);
+            if esperar(&[fin.asa(), self.hay_otras.asa()], tope) == Some(0) {
+                return;
+            }
+            let nuevas = self
+                .otras
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .take();
+            otras
+                .repasar(nuevas, Instant::now(), &|| !fin.puesto())
+                .into_iter()
+                .for_each(&mut *nota);
+        }
     }
     fn vigilar(&self, fin: &Evento, sale: &mut dyn FnMut(&[u8])) {
         let mut trama = Vec::with_capacity(MAX_PAQUETE + 3);

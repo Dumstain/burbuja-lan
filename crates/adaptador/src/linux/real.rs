@@ -55,6 +55,12 @@ impl Aparato for Real {
     fn poner_grupos(&mut self, grupos: Vec<Ipv4Addr>) -> Vec<String> {
         self.red.poner_grupos(grupos)
     }
+    fn poner_otras(&mut self, otras: Vec<Ipv4Addr>) {
+        self.red.otras.pedir(otras);
+    }
+    fn notas(&mut self) -> Vec<String> {
+        self.red.otras.notas()
+    }
 }
 
 /// «Quitar de esta PC»: de la tarjeta no queda nada nunca, y del firewall solo si un ayudante murió de golpe.

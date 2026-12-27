@@ -102,6 +102,8 @@ struct Pantalla {
     instalada: bool,
     /// Quedó algo que solo un administrador puede quitar.
     quedo: bool,
+    /// Se publicó una versión nueva: hasta qué tanto por ciento baja o, si no lo dice, falla.
+    version: Option<Option<u8>>,
 }
 const fn foto(
     nombre: &'static str,
@@ -115,6 +117,7 @@ const fn foto(
         actua,
         instalada: true,
         quedo: true,
+        version: None,
     }
 }
 const fn con(f: Pantalla, retoque: Retoque) -> Pantalla {
@@ -533,6 +536,8 @@ fn sacar(
         servicios: Box::new(Ninguno {
             instalable: f.instalada,
             con_permiso: f.quedo,
+            version: f.version,
+            ..Ninguno::default()
         }),
     })?;
     t.estudio.noche = noche;

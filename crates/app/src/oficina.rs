@@ -1,6 +1,8 @@
 //! Lo que la interfaz le pide a esta PC de verdad: el selector de archivos y la instalación.
+#[cfg(feature = "completa")]
+use crate::novedad::{Novedades, Sitio};
 use crate::{
-    interfaz::servicios::{AlCerrar, Copia, QueArchivo, Servicios, terminaciones},
+    interfaz::servicios::{AlCerrar, Avance, Copia, QueArchivo, Servicios, terminaciones},
     licencias, registro,
 };
 use eframe::{CreationContext, egui::Context};
@@ -8,6 +10,8 @@ use raw_window_handle::{
     DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, RawDisplayHandle,
     RawWindowHandle, WindowHandle,
 };
+#[cfg(feature = "completa")]
+use std::time::{Duration, Instant, SystemTime};
 use std::{
     path::PathBuf,
     sync::{
@@ -76,7 +80,48 @@ impl Oficina {
         }
         canal
     }
+
+    #[cfg(feature = "completa")]
+    fn novedades(&self) -> Option<Novedades> {
+        let sitio = self.de_verdad.then(Sitio::de_verdad)?;
+        Novedades::nuevas(sitio, &self.datos)
+    }
+
+    /// En su propio hilo, algo que contesta varias veces. Lo que se le dice a `hacer` si ya nadie escucha es que no.
+    #[cfg(feature = "completa")]
+    fn con_novedades<T: Send + 'static>(
+        &self,
+        hacer: impl FnOnce(&Novedades, &dyn Fn(T) -> bool) -> anyhow::Result<()> + Send + 'static,
+    ) -> Receiver<T> {
+        let (manda, canal) = channel();
+        if let Some(n) = self.novedades() {
+            let ctx = self.ctx.clone();
+            self.aparte("version", move || {
+                let dice = |que| {
+                    let escuchan = manda.send(que).is_ok();
+                    ctx.request_repaint();
+                    escuchan
+                };
+                if let Err(e) = hacer(&n, &dice) {
+                    tracing::warn!("versión nueva: {e:#}");
+                }
+                Some(())
+            });
+        }
+        canal
+    }
 }
+
+/// En segundos desde 1970.
+#[cfg(feature = "completa")]
+fn ahora() -> u64 {
+    let desde = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+    desde.map_or(0, |d| d.as_secs())
+}
+
+/// Lo que puede tardar la nueva en pedir el lugar: la primera vez, el antivirus la revisa completa.
+#[cfg(feature = "completa")]
+const LLEGA: Duration = Duration::from_secs(60);
 
 impl Servicios for Oficina {
     fn elegir(&self, que: QueArchivo, titulo: &str) -> Receiver<PathBuf> {
@@ -136,6 +181,59 @@ impl Servicios for Oficina {
     }
     fn abrir_licencias(&self) -> anyhow::Result<()> {
         licencias::abrir(&self.datos)
+    }
+    fn buscar_version(&self, pregunta: bool) -> Receiver<()> {
+        #[cfg(feature = "completa")]
+        return self.con_novedades(move |n, dice| {
+            // Ya se está usando desde el menú Inicio: lo que se bajó para llegar aquí sobra.
+            n.limpiar(&std::env::current_exe()?);
+            if pregunta && n.buscar(ahora())?.is_some() {
+                dice(());
+            }
+            Ok(())
+        });
+        #[cfg(not(feature = "completa"))]
+        {
+            let _ = pregunta;
+            channel().1
+        }
+    }
+    fn dejar_version(&self) {
+        #[cfg(feature = "completa")]
+        if let Some(Err(e)) = self.novedades().map(|n| n.dejar_para_despues(ahora())) {
+            tracing::warn!("se va a volver a avisar de la versión nueva: {e:#}");
+        }
+    }
+    fn bajar_version(&self) -> Option<Receiver<Avance>> {
+        // La que no está en el menú Inicio es un archivo que la persona guarda donde quiere: no se le cambia.
+        if !cfg!(windows) || self.copia() == Copia::Falta {
+            return None;
+        }
+        #[cfg(feature = "completa")]
+        return Some(self.con_novedades(|n, dice| {
+            n.bajar(&mut |va| dice(Avance::Va(va)))?;
+            dice(Avance::Lista);
+            Ok(())
+        }));
+        #[cfg(not(feature = "completa"))]
+        None
+    }
+    fn abrir_version(&self) -> Receiver<()> {
+        #[cfg(feature = "completa")]
+        return self.con_novedades(|n, _| {
+            let mut nueva = n.orden()?.spawn()?;
+            // En cuanto pide el lugar, esta se cierra o se olvida de este canal.
+            let hasta = Instant::now() + LLEGA;
+            while Instant::now() < hasta {
+                if let Some(como) = nueva.try_wait()? {
+                    anyhow::bail!("la versión nueva se cerró sola ({como})");
+                }
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            anyhow::bail!("la versión nueva no pidió el lugar")
+        });
+        #[cfg(not(feature = "completa"))]
+        channel().1
     }
     fn numero_de(&self, quien: comun::Id) -> Receiver<String> {
         self.aparte("numero", move || {

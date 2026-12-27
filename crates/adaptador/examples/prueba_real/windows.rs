@@ -20,16 +20,18 @@ use tokio::{
 };
 use windows_sys::Win32::{
     NetworkManagement::IpHelper::{
-        GAA_FLAG_INCLUDE_ALL_INTERFACES, GetAdaptersAddresses, GetIpInterfaceEntry,
-        IP_ADAPTER_ADDRESSES_LH, MIB_IPINTERFACE_ROW,
+        GAA_FLAG_INCLUDE_ALL_INTERFACES, GAA_FLAG_INCLUDE_GATEWAYS, GetAdaptersAddresses,
+        GetIpInterfaceEntry, IP_ADAPTER_ADDRESSES_LH, MIB_IPINTERFACE_ROW,
     },
     Networking::WinSock::{
-        AF_INET, AF_INET6, AF_UNSPEC, RouterDiscoveryDisabled, SOCKADDR_IN6, gethostname,
+        AF_INET, AF_INET6, AF_UNSPEC, RouterDiscoveryDisabled, SOCKADDR_IN, SOCKADDR_IN6,
+        gethostname,
     },
 };
 
 mod controlador;
 mod cortes;
+mod otras;
 mod oyente;
 mod reglas;
 
@@ -43,6 +45,7 @@ const APP: &str = "--app-que-muere";
 #[derive(Debug, Clone)]
 struct Placa {
     nombre: String,
+    luid: u64,
     metrica: u32,
     encendida: bool,
     ipv4: Vec<(Ipv4Addr, u8)>,
@@ -50,6 +53,8 @@ struct Placa {
     /// Le hace caso a los anuncios de router por IPv6.
     oye_routers: bool,
     dns: usize,
+    /// Sus puertas de enlace.
+    puertas: Vec<Ipv4Addr>,
 }
 fn placas() -> Vec<Placa> {
     let mut b = vec![0u64; 64 * 1024];
@@ -59,7 +64,7 @@ fn placas() -> Vec<Placa> {
     unsafe {
         let r = GetAdaptersAddresses(
             AF_UNSPEC as u32,
-            GAA_FLAG_INCLUDE_ALL_INTERFACES,
+            GAA_FLAG_INCLUDE_ALL_INTERFACES | GAA_FLAG_INCLUDE_GATEWAYS,
             std::ptr::null(),
             b.as_mut_ptr().cast(),
             &mut n,
@@ -75,10 +80,7 @@ fn placas() -> Vec<Placa> {
             while let Some(x) = u.as_ref() {
                 match (*x.Address.lpSockaddr).sa_family {
                     AF_INET => {
-                        let s = *x
-                            .Address
-                            .lpSockaddr
-                            .cast::<windows_sys::Win32::Networking::WinSock::SOCKADDR_IN>();
+                        let s = *x.Address.lpSockaddr.cast::<SOCKADDR_IN>();
                         ipv4.push((
                             s.sin_addr.S_un.S_addr.to_ne_bytes().into(),
                             x.OnLinkPrefixLength,
@@ -102,6 +104,15 @@ fn placas() -> Vec<Placa> {
                 dns += !de_adorno as usize;
                 d = x.Next;
             }
+            let mut puertas = vec![];
+            let mut g = a.FirstGatewayAddress;
+            while let Some(x) = g.as_ref() {
+                if (*x.Address.lpSockaddr).sa_family == AF_INET {
+                    let s = *x.Address.lpSockaddr.cast::<SOCKADDR_IN>();
+                    puertas.push(s.sin_addr.S_un.S_addr.to_ne_bytes().into());
+                }
+                g = x.Next;
+            }
             let mut seis = MIB_IPINTERFACE_ROW {
                 Family: AF_INET6,
                 InterfaceLuid: a.Luid,
@@ -111,12 +122,14 @@ fn placas() -> Vec<Placa> {
                 && seis.RouterDiscoveryBehavior != RouterDiscoveryDisabled;
             v.push(Placa {
                 nombre,
+                luid: a.Luid.Value,
                 metrica: a.Ipv4Metric,
                 encendida: a.OperStatus == 1,
                 ipv4,
                 ipv6,
                 oye_routers,
                 dns,
+                puertas,
             });
             p = a.Next;
         }
@@ -135,7 +148,7 @@ fn fisica() -> Option<(Ipv4Addr, u8)> {
     v.sort_by_key(|p| p.metrica);
     v.iter()
         .flat_map(|p| p.ipv4.clone())
-        .find(|(ip, _)| !ip.is_loopback() && !ip.is_link_local())
+        .find(|(ip, _)| !ip.is_loopback() && !ip.is_link_local() && ip.octets()[0] != 26)
 }
 /// Radmin VPN y otras parecidas le ponen a su tarjeta la prioridad 1. Aquí hacen de rivales las que ya tenga la máquina, que es
 /// desechable. Devuelve sus direcciones.
@@ -391,6 +404,7 @@ async fn todo() {
             json!({ "milisegundos": t0.elapsed().as_millis() as u64 }),
         ),
     );
+    i.paso("una rival como la de Radmin", otras::poner_rival());
     let rivales = volver_rivales();
     let t0 = Instant::now();
     let (avisos, mut oye) = unbounded_channel();
@@ -477,6 +491,7 @@ async fn todo() {
     i.paso("entra su respuesta", recibe(&s, b"que tal").await);
 
     oyente::probar(&mut i, &t).await;
+    otras::probar(&mut i, &t).await;
 
     let (libre, todos, red) = (
         Ipv4Addr::UNSPECIFIED,
@@ -560,6 +575,7 @@ async fn todo() {
         ),
     );
     i.paso("después de cerrar no queda nada", limpio().await);
+    otras::despues(&mut i).await;
     i.paso(
         "con la sala cerrada no queda ninguna regla guardada",
         que(reglas::guardadas().is_empty(), json!(reglas::guardadas())),
@@ -618,6 +634,9 @@ pub fn main() {
     }
     if args.first().is_some_and(|a| a == oyente::MODO) {
         return oyente::oir();
+    }
+    if args.first().is_some_and(|a| a == otras::MODO) {
+        return otras::preguntar(&args[1]);
     }
     let r = tokio::runtime::Runtime::new().unwrap();
     if args.first().is_some_and(|a| a == APP) {

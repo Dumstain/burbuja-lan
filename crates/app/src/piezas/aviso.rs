@@ -30,7 +30,8 @@ impl Clase {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Oferta {
     pub texto: String,
-    pub boton: &'static str,
+    /// Sin él solo cuenta cómo va algo, y cerrarlo lo cancela.
+    pub boton: Option<&'static str>,
     pub cerrar: &'static str,
 }
 
@@ -98,7 +99,16 @@ impl Avisos {
     /// Lo que se pregunta ahora: lo pone, lo cambia por otro o, sin nada, lo guarda. Se dice en cada cuadro.
     pub fn preguntar(&mut self, ctx: &Context, oferta: Option<Oferta>) {
         if let Some(a) = &mut self.espera {
-            if a.se_queda() && a.oferta != oferta {
+            if a.se_queda()
+                && let (Some(antes), Some(o)) = (&a.oferta, &oferta)
+                && antes != o
+                && antes.boton.is_none()
+                && o.boton.is_none()
+            {
+                // El que cuenta cómo va algo cambia lo que dice sin moverse de su lugar.
+                (a.texto, a.oferta) = (o.texto.clone(), oferta);
+                otro_cuadro(ctx);
+            } else if a.se_queda() && a.oferta != oferta {
                 a.hasta = Some(ctx.time());
                 otro_cuadro(ctx);
             }
@@ -227,6 +237,7 @@ impl Aviso {
         let ventana = ctx.viewport_rect();
         let (color, icono) = match (self.clase, &self.oferta) {
             (Clase::Mal, _) => (e.c.mal, Some(Icono::Atencion)),
+            (_, Some(Oferta { boton: None, .. })) => (e.c.tinta, Some(Icono::Girar)),
             (_, Some(_)) => (e.c.tinta, Some(Icono::Atencion)),
             (Clase::Bien, _) => (e.c.bien, Some(Icono::Palomita)),
             (Clase::Normal, _) => (e.c.tinta, None),
@@ -235,10 +246,10 @@ impl Aviso {
         let antes = if icono.is_some() { 52. } else { 24. };
         let boton = self.oferta.as_ref().map(|o| {
             let peso = Peso::Media;
-            renglon_de(&pintor, o.boton, peso, letra::TEXTO, color, 200.)
-                .size()
-                .x
-                + 32.
+            o.boton.map_or(0., |b| {
+                let g = renglon_de(&pintor, b, peso, letra::TEXTO, color, 200.);
+                g.size().x + 32.
+            })
         });
         // El botón, la equis y el aire de cada lado.
         let despues = boton.map_or(24., |b| 14. + b + 4. + TOCA + 8.);
@@ -286,7 +297,9 @@ impl Aviso {
             let si = Rect::from_min_size(pos2(x - 4. - ancho, y - TOCA / 2.), vec2(ancho, TOCA));
             let no = Rect::from_center_size(pos2(x + TOCA / 2., y), Vec2::splat(TOCA));
             en_calma(ctx, !leido, || {
-                let acepta = accion(ui, &e, si, self.id.with("si"), vivo, o.boton);
+                let acepta = o
+                    .boton
+                    .is_some_and(|b| accion(ui, &e, si, self.id.with("si"), vivo, b));
                 let mut hijo = ui.new_child(UiBuilder::new().max_rect(no));
                 let equis = Redondo::nuevo(o.cerrar, Icono::Cerrar).id(self.id.with("no"));
                 let cierra = hijo.place(no, equis).clicked() && vivo;

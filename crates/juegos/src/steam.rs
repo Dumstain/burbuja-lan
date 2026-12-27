@@ -140,10 +140,25 @@ fn juego(manifiesto: &Path, apps: &Path, cache: &Path) -> Option<Juego> {
     })
 }
 
+/// Programas que están en la tienda. Varios corren de fondo mientras se juega.
+const NO_SON_JUEGOS: [u32; 12] = [
+    228980,  // Steamworks Common Redistributables
+    250820,  // SteamVR
+    431960,  // Wallpaper Engine
+    1905180, // OBS Studio
+    365670,  // Blender
+    993090,  // Lossless Scaling
+    382110,  // Virtual Desktop
+    908520,  // fpsVR
+    1009850, // OVR Advanced Settings
+    629520,  // Soundpad
+    404790,  // Godot Engine
+    1840,    // Source Filmmaker
+];
+
 /// Cosas que Steam instala como si fueran juegos.
 fn es_herramienta(numero: u32, nombre: &str, carpeta: &Path) -> bool {
-    // Steamworks Common Redistributables y SteamVR.
-    if matches!(numero, 228980 | 250820) {
+    if NO_SON_JUEGOS.contains(&numero) {
         return true;
     }
     let n = nombre.to_lowercase();
@@ -297,6 +312,7 @@ mod pruebas {
                 "Comun",
                 4,
             );
+            manifiesto(&c, "otra", 431960, "Wallpaper Engine", "Fondos", 4);
             manifiesto(&c, "otra", 40, "Proton 9.0 (Beta)", "Proton9", 4);
             manifiesto(&c, "otra", 41, "Proton Experimental", "ProtonE", 4);
             manifiesto(&c, "otra", 42, "Steam Linux Runtime 3.0 (sniper)", "SLR", 4);

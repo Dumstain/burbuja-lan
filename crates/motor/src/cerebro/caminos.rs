@@ -101,6 +101,7 @@ impl Cerebro {
             puertos_del_cable: s.cable.as_ref().map(|c| c.puertos()).unwrap_or_default(),
             escudo,
             tarjeta: s.tarjeta().cloned(),
+            otras: s.direcciones.puestas.clone(),
         }));
     }
 

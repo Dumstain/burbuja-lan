@@ -288,7 +288,7 @@ fn los_avisos_duran_lo_suyo_y_no_se_amontonan() {
 fn un_aviso_con_accion_espera_la_respuesta() {
     let oferta = Oferta {
         texto: "Quedó algo puesto y hace falta que alguien diga qué hacer con ello.".into(),
-        boton: "Quitarla",
+        boton: Some("Quitarla"),
         cerrar: "Cerrar",
     };
     for (toca, espera) in [("Quitarla", true), ("Cerrar", false)] {
@@ -342,6 +342,35 @@ fn un_aviso_con_accion_espera_la_respuesta() {
         m.pasar(1., |ui| _ = a.mostrar(ui.ctx(), false));
         assert!(!a.hay());
     }
+}
+
+/// Lo que va contando cómo va algo cambia de texto en su lugar: no sale y entra otra vez con cada paso.
+#[test]
+fn un_aviso_que_cuenta_como_va_no_se_mueve() {
+    let mut m = Mesa::nueva();
+    let (mut a, ctx) = (Avisos::default(), m.ctx.clone());
+    let va = |n: u32| Oferta {
+        texto: format!("Va en {n}"),
+        boton: None,
+        cerrar: "Cerrar",
+    };
+    a.preguntar(&ctx, Some(va(0)));
+    m.pasar(1., |ui| _ = a.mostrar(ui.ctx(), false));
+    let arriba = a.ocupa().unwrap().top();
+    for n in 1..20 {
+        a.preguntar(&ctx, Some(va(n)));
+        let sale = m.cuadro(vec![], 0.01, |ui| _ = a.mostrar(ui.ctx(), false));
+        let nodos = leido(&sale);
+        assert!(nodos.iter().any(|x| x.1 == va(n).texto), "{n}: {nodos:?}");
+        assert_eq!(a.ocupa().unwrap().top(), arriba);
+    }
+    // Solo tiene la equis.
+    let id = Id::unique(("aviso", 1u64));
+    assert!(m.ctx.read_response(id.with("si")).is_none());
+    let r = Cell::new(None);
+    let equis = m.ctx.read_response(id.with("no")).unwrap().rect.center();
+    m.tocar(equis, |ui| r.set(a.mostrar(ui.ctx(), false).or(r.get())));
+    assert_eq!(r.get(), Some(false));
 }
 
 #[test]

@@ -219,6 +219,7 @@ impl Cerebro {
                         ip: s.ip(p.lugar)?,
                         anfitrion: p.id == s.anfitrion,
                         camino: p.camino(limite),
+                        oculta: p.senas.sin_ip(),
                         ms: p.ms,
                         trafico: p.trafico,
                         con_tarjeta: p.como.con_tarjeta,

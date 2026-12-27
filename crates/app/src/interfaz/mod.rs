@@ -13,6 +13,7 @@ mod mandados;
 mod mundo;
 mod nacer;
 mod noticias;
+mod novedad;
 pub(crate) mod palabras;
 mod pantalla;
 mod portada;
@@ -41,6 +42,7 @@ use mandados::{Asunto, Mandados};
 use mundo::Mundo;
 use nacer::Nacer;
 use noticias::{Pregunta, Recientes};
+use novedad::Novedad;
 use quitar::Quitando;
 use sala::Decir;
 use servicios::{AlCerrar, Copia, Servicios};
@@ -82,6 +84,7 @@ pub struct Interfaz {
     /// El número de quien mandó el enlace, que se está calculando.
     numero_del_enlace: Option<Receiver<String>>,
     relevo: Relevo,
+    novedad: Novedad,
     /// Quienes tocaron la membrana, para que ondule en el siguiente cuadro.
     golpes: Vec<Persona>,
     /// Qué suena y de qué lado: -1 izquierda, 1 derecha.
@@ -131,6 +134,7 @@ impl Interfaz {
             enlace: None,
             numero_del_enlace: None,
             relevo: Relevo::default(),
+            novedad: Novedad::default(),
             golpes: vec![],
             sonidos: vec![],
             recientes: Recientes::default(),
@@ -259,6 +263,7 @@ impl Interfaz {
                 Err(TryRecvError::Empty) => {}
             }
         }
+        self.atender_novedad(ahora);
         self.preguntar_version(ctx);
         self.preguntar_enlace(ctx);
         self.atender_fila(ctx);

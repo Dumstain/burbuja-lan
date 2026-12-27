@@ -14,6 +14,7 @@ use iroh::{
 use n0_future::StreamExt;
 use std::{
     collections::VecDeque,
+    net::IpAddr,
     sync::{
         Arc,
         atomic::{AtomicU16, AtomicU64, Ordering::Relaxed},
@@ -188,6 +189,16 @@ impl Enlace {
             && (1..=PRIMEROS_CAMINOS)
                 .map(PathId::from)
                 .any(|id| conn.rtt(id).is_some() && vistos.get(id).is_none())
+    }
+
+    /// Las direcciones de la otra PC a las que se llega sin puente. No son para enseñarlas ni para el registro.
+    pub fn ips_directas(&self) -> Vec<IpAddr> {
+        let ip = |a: &TransportAddr| match a {
+            TransportAddr::Ip(a) => Some(a.ip()),
+            _ => None,
+        };
+        let caminos = self.control.conexion().paths();
+        caminos.iter().filter_map(|p| ip(p.remote_addr())).collect()
     }
 
     /// Cambia con cada cambio de camino y cuando el enlace se cierra.

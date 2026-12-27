@@ -8,7 +8,7 @@ use std::{
     io,
     net::{Ipv4Addr, SocketAddr},
     path::Path,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
 };
 use tokio::net::UdpSocket;
@@ -22,6 +22,10 @@ pub trait Equipo: Send + Sync {
     ) -> Futuro<'_, Result<Arc<dyn Tarjeta>, Fallo>>;
     /// Las redes que ya usa. Puede tardar unos milisegundos.
     fn redes(&self) -> Vec<Red>;
+    /// Las direcciones de sus tarjetas, contando la de la burbuja.
+    fn direcciones(&self) -> Vec<Red> {
+        vec![]
+    }
     /// Un filtro nuevo para esa dirección. Lee quién escucha: puede tardar.
     fn escudo(&self, ip: Ipv4Addr) -> Escudo;
     /// Un socket de los de cualquier programa, para probar la red por el mismo camino que un juego.
@@ -49,6 +53,11 @@ pub trait Ludoteca: Send + Sync {
     fn agregar(&self, archivo: &Path, nombre: Option<&str>) -> Result<Juego, ErrorAgregar>;
     fn abrir(&self, juego: &Juego, extra: &[String]) -> Result<Option<u32>, ErrorAbrir>;
     fn abierto(&self, juego: &Juego) -> bool;
+    /// Cuáles de todos estos lo están sin duda, por su identificador.
+    fn abiertos(&self, juegos: &[Juego]) -> Vec<String> {
+        let abiertos = juegos.iter().filter(|j| self.abierto(j));
+        abiertos.map(|j| j.id.clone()).collect()
+    }
     /// Guarda en `destino` el icono de un programa. Falso si no tiene.
     fn icono(&self, programa: &Path, destino: &Path) -> bool;
 }
@@ -64,6 +73,9 @@ impl Equipo for EstaPc {
     }
     fn redes(&self) -> Vec<Red> {
         redes::de_esta_pc()
+    }
+    fn direcciones(&self) -> Vec<Red> {
+        adaptador::direcciones()
     }
     fn escudo(&self, ip: Ipv4Addr) -> Escudo {
         Escudo::nuevo(ip)
@@ -138,6 +150,11 @@ impl Oreja for DeVerdad {
 pub(crate) struct MisJuegos {
     vigia: Mutex<Vigia>,
 }
+impl MisJuegos {
+    fn vigia(&self) -> MutexGuard<'_, Vigia> {
+        self.vigia.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
 impl Ludoteca for MisJuegos {
     fn buscar(&self) -> Vec<Juego> {
         juegos::buscar()
@@ -149,10 +166,10 @@ impl Ludoteca for MisJuegos {
         juegos::abrir(juego, extra)
     }
     fn abierto(&self, juego: &Juego) -> bool {
-        self.vigia
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .abierto(juego)
+        self.vigia().abierto(juego)
+    }
+    fn abiertos(&self, juegos: &[Juego]) -> Vec<String> {
+        self.vigia().abiertos(juegos)
     }
     fn icono(&self, programa: &Path, destino: &Path) -> bool {
         juegos::icono(programa, destino).unwrap_or(false)

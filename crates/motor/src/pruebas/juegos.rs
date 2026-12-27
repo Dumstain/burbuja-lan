@@ -1,4 +1,5 @@
-use super::*;
+use super::{intruso::*, *};
+use crate::mensajes::{Como, MsjSala};
 use comun::api::{ClaseCapsula, Codigo, EstadoServidor, Respuesta};
 use std::net::UdpSocket;
 
@@ -103,6 +104,204 @@ fn proponer_reconocer_y_jugar() {
             .as_ref()
             .is_some_and(|j| j.mio.as_deref() == Some("falso:Mi carpeta rara"))
     });
+}
+
+/// Lo abre en Steam: la sala se entera igual que si hubiera tocado «Jugar».
+#[test]
+fn el_juego_abierto_por_fuera_anuncia_la_partida() {
+    let ana = con_juegos(
+        "Ana",
+        &[("Blur", "Blur.exe", None), ("Otro", "o.exe", None)],
+    );
+    let beto = con_juegos("Beto", &[("Blur", "Blur.exe", None)]);
+    sala_de(&[&ana, &beto]);
+    ana.bien(Orden::ElegirJuego("falso:Blur".into()));
+    beto.espera("el juego", |_| puesto(&beto).is_some());
+    let empezo = |n: &Nodo| puesto(n).unwrap().en_marcha;
+    // Otro de los míos no es asunto de la sala.
+    ana.juegos.aparece("Otro");
+    thread::sleep(Duration::from_secs(1));
+    assert!(!empezo(&ana) && !empezo(&beto));
+    for vez in 1..=2 {
+        ana.juegos.aparece("Blur");
+        for n in [&ana, &beto] {
+            n.espera("la partida", |_| empezo(n));
+            n.espera("«a jugar»", |_| n.hubo(|s| *s == Suceso::AJugar) == vez);
+        }
+        assert!(puesto(&ana).unwrap().abierto && !puesto(&beto).unwrap().abierto);
+        ana.juegos.cerrar();
+        for n in [&ana, &beto] {
+            n.espera("que terminó", |_| !empezo(n));
+        }
+    }
+    // Lo abrió por fuera mientras Windows pregunta, y a la pregunta le dice que no: el juego sigue abierto.
+    *ana.juegos.0.pregunta.lock().unwrap() = Duration::from_secs(1);
+    *ana.juegos.0.sin_permiso.lock().unwrap() = true;
+    let pedido = ana.mandar(Orden::Jugar);
+    ana.juegos.aparece("Blur");
+    ana.espera("verlo abierto", |_| puesto(&ana).unwrap().abierto);
+    pedido.recv_timeout(PACIENCIA).unwrap().unwrap_err();
+    assert!(empezo(&ana));
+    assert!(ana.juegos.0.historia.lock().unwrap().is_empty());
+}
+
+/// Pasa el tiempo de mirar los juegos por lo menos una vez más.
+fn que_mire(n: &Nodo) {
+    let miradas = || *n.juegos.0.miradas.lock().unwrap();
+    let hasta = miradas() + 2 * n.estado().juegos.len();
+    n.espera("que mire sus juegos", |_| miradas() >= hasta);
+}
+fn cual(n: &Nodo) -> Option<String> {
+    puesto(n).map(|j| j.nombre)
+}
+
+#[test]
+fn sin_juego_elegido_el_que_se_abre_es_el_de_la_sala() {
+    let ana = con_juegos(
+        "Ana",
+        &[("Blur", "Blur.exe", None), ("Otro", "o.exe", None)],
+    );
+    let beto = con_juegos(
+        "Beto",
+        &[("Blur", "Blur.exe", None), ("Otro", "o.exe", None)],
+    );
+    // Ese ya corría.
+    ana.juegos.aparece("Otro");
+    thread::sleep(Duration::from_secs(1));
+    assert_eq!(
+        *ana.juegos.0.miradas.lock().unwrap(),
+        0,
+        "fuera de una sala no se mira nada"
+    );
+    sala_de(&[&ana, &beto]);
+    que_mire(&ana);
+    assert_eq!(cual(&ana), None);
+
+    // Lo que abre un invitado no se le cuenta a nadie.
+    beto.juegos.aparece("Blur");
+    thread::sleep(Duration::from_millis(1500));
+    assert_eq!((cual(&ana), cual(&beto)), (None, None));
+    assert!(!ana.miembro(beto.id()).unwrap().jugando);
+    assert_eq!(*beto.juegos.0.miradas.lock().unwrap(), 0);
+    beto.juegos.cerrar();
+
+    ana.juegos.aparece("Blur");
+    beto.espera("la partida", |_| puesto(&beto).is_some_and(|j| j.en_marcha));
+    beto.suceso("a jugar", |s| *s == Suceso::AJugar);
+    assert_eq!(cual(&beto).as_deref(), Some("Blur"));
+    assert!(puesto(&ana).unwrap().abierto);
+
+    // Lo quita sin cerrarlo: no se vuelve a poner solo.
+    ana.bien(Orden::QuitarJuego);
+    que_mire(&ana);
+    assert_eq!(cual(&ana), None);
+    // Hasta que cierra y abre otra vez. El que ya corría también vale así.
+    ana.juegos.cerrar();
+    que_mire(&ana);
+    ana.juegos.aparece("Otro");
+    beto.espera("el otro", |_| cual(&beto).as_deref() == Some("Otro"));
+
+    // Ya hay uno: abrir otro no lo cambia, ni aunque el de la sala se cierre.
+    ana.juegos.aparece("Blur");
+    thread::sleep(Duration::from_millis(1500));
+    assert_eq!(cual(&ana).as_deref(), Some("Otro"));
+    ana.juegos.cerrar();
+    ana.espera("que se cierre", |_| !puesto(&ana).unwrap().abierto);
+    ana.juegos.aparece("Blur");
+    thread::sleep(Duration::from_millis(1500));
+    assert_eq!(cual(&ana).as_deref(), Some("Otro"));
+    assert!(!puesto(&beto).unwrap().en_marcha);
+}
+
+#[test]
+fn de_dos_que_se_abren_a_la_vez_gana_el_que_mas_se_usa() {
+    let ana = con_juegos(
+        "Ana",
+        &[("Alfa", "a.exe", None), ("Blur", "Blur.exe", None)],
+    );
+    ana.bien(Orden::AbrirSala);
+    ana.bien(Orden::ElegirJuego("falso:Blur".into()));
+    ana.bien(Orden::Jugar);
+    ana.espera("abierto", |_| puesto(&ana).unwrap().abierto);
+    ana.bien(Orden::QuitarJuego);
+    ana.juegos.cerrar();
+    que_mire(&ana);
+    {
+        let mut abiertos = ana.juegos.0.abiertos.lock().unwrap();
+        abiertos.extend(["falso:Alfa", "falso:Blur"].map(String::from));
+    }
+    ana.espera("elegir uno", |_| puesto(&ana).is_some());
+    assert_eq!(cual(&ana).as_deref(), Some("Blur"));
+    // El otro ya estaba abierto: no toma su lugar.
+    ana.bien(Orden::QuitarJuego);
+    que_mire(&ana);
+    assert_eq!(cual(&ana), None);
+
+    // Tampoco uno que se agrega a la lista cuando ya corría.
+    ana.juegos.poner("Nuevo", "n.exe", None);
+    ana.juegos.aparece("Nuevo");
+    ana.bien(Orden::BuscarJuegos);
+    que_mire(&ana);
+    assert_eq!(cual(&ana), None);
+}
+
+#[test]
+fn el_invitado_que_abre_antes_ya_cuenta() {
+    let ana = con_juegos("Ana", &[("Blur", "Blur.exe", None)]);
+    let beto = con_juegos(
+        "Beto",
+        &[("Blur", "Blur.exe", None), ("Otro", "o.exe", None)],
+    );
+    sala_de(&[&ana, &beto]);
+    ana.bien(Orden::ElegirJuego("falso:Blur".into()));
+    beto.espera("el juego", |_| puesto(&beto).is_some());
+    beto.juegos.aparece("Otro");
+    thread::sleep(Duration::from_secs(1));
+    assert!(
+        !ana.miembro(beto.id()).unwrap().jugando,
+        "no es el de la sala"
+    );
+    beto.juegos.aparece("Blur");
+    ana.espera("verlo jugar", |_| ana.miembro(beto.id()).unwrap().jugando);
+    let j = puesto(&beto).unwrap();
+    assert!(j.abierto && !j.en_marcha, "nadie ha dicho «a jugar»");
+    assert!(!puesto(&ana).unwrap().en_marcha);
+    beto.juegos.cerrar();
+    ana.espera("verlo volver", |_| !ana.miembro(beto.id()).unwrap().jugando);
+}
+
+/// Quien trae la versión anterior oye lo mismo de siempre, y lo que él dice se entiende igual.
+#[test]
+fn con_un_invitado_de_antes_no_hay_mensajes_nuevos() {
+    let ana = con_juegos("Ana", &[("Blur", "Blur.exe", None)]);
+    let enlace = abrir(&ana);
+    let zoe = Intruso::nuevo();
+    let dentro = zoe.entrar(&ana, &enlace);
+    let oye = || {
+        let siguiente = async {
+            loop {
+                match dentro.enlace.control().recibir().await.unwrap() {
+                    MsjSala::Juego(j) => return j.map(|j| j.en_marcha),
+                    MsjSala::AJugar => return Some(true),
+                    _ => {}
+                }
+            }
+        };
+        a_tiempo(PACIENCIA, siguiente).expect("nunca llegó")
+    };
+    assert_eq!(oye(), None, "al llegar, sin juego");
+    ana.bien(Orden::ElegirJuego("falso:Blur".into()));
+    assert_eq!(oye(), Some(false));
+    let como = Como {
+        jugando: true,
+        ..Como::default()
+    };
+    manda_en_sala(&dentro.enlace, &MsjSala::Yo(como));
+    ana.espera("verla jugar", |_| ana.miembro(zoe.id()).unwrap().jugando);
+    ana.juegos.aparece("Blur");
+    assert_eq!(oye(), Some(true));
+    ana.juegos.cerrar();
+    assert_eq!(oye(), Some(false));
 }
 
 #[test]

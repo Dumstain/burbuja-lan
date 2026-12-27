@@ -20,6 +20,11 @@ capsulas = { workspace = true, optional = true }
 # Solo para decir de quién es un enlace: su número sale de su llave.
 red = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true }
+# Para bajar una versión nueva y comprobarla. Ya vienen con iroh: aquí no agregan nada.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"], optional = true }
+iroh = { workspace = true, optional = true }
+ed25519-dalek = { version = "3", default-features = false, optional = true }
+sha2 = { version = "0.10", optional = true }
 textos.workspace = true
 sonido.workspace = true
 escena.workspace = true
@@ -41,9 +46,14 @@ lienzo = { workspace = true, optional = true }
 [features]
 default = ["completa"]
 # El motor de verdad y los dos ayudantes. Sin esto queda solo la pantalla, que compila mucho más rápido.
-completa = ["dep:motor", "dep:adaptador", "dep:capsulas", "dep:red", "dep:tokio"]
+completa = ["dep:motor", "dep:adaptador", "dep:capsulas", "dep:red", "dep:tokio", "dep:reqwest", "dep:iroh", "dep:ed25519-dalek", "dep:sha2"]
 # cargo run -p app --features estudio --example galeria
 estudio = ["dep:mentira", "dep:lienzo"]
+
+[[example]]
+name = "firmar"
+required-features = ["completa"]
+test = true
 
 [[example]]
 name = "galeria"
@@ -82,3 +92,5 @@ escudo.workspace = true
 juegos.workspace = true
 lienzo.workspace = true
 tokio.workspace = true
+# La llave nueva de `examples/firmar.rs` sale de aquí.
+getrandom = "0.4"

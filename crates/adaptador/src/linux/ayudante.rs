@@ -24,6 +24,10 @@ pub trait Aparato: AsFd {
     fn escribir(&mut self, paquete: &[u8]);
     /// Devuelve lo que salió mal sin impedir que sirva.
     fn poner_grupos(&mut self, grupos: Vec<Ipv4Addr>) -> Vec<String>;
+    /// Las direcciones que la gente de la sala tiene en otras tarjetas. No espera: decidir cuáles se ponen tarda.
+    fn poner_otras(&mut self, otras: Vec<Ipv4Addr>);
+    /// Lo que pasó después con ellas.
+    fn notas(&mut self) -> Vec<String>;
 }
 
 /// Todo lo que hace el proceso con permisos. `abrir` da también lo que salió mal sin impedir que sirva. Devuelve con qué
@@ -198,6 +202,7 @@ fn sesion<A: Aparato>(
             }
             lote.clear();
         }
+        canal.contar(aparato.notas());
     }
     Ok(())
 }
@@ -212,6 +217,7 @@ fn obedecer(
         match Orden::leer(t, c)? {
             Orden::Paquete(p) => aparato.escribir(p),
             Orden::Grupos(g) => canal.contar(aparato.poner_grupos(g)),
+            Orden::Otras(v) => aparato.poner_otras(v),
             Orden::Cerrar => return Ok(false),
             Orden::Configurar { .. } => {
                 return Err(Fallo::Sistema("la tarjeta ya estaba configurada".into()));

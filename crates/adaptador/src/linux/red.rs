@@ -1,11 +1,13 @@
 //! La tarjeta (una TUN) con su dirección, sus rutas y sus grupos. Todo cuelga de ella: al cerrarla, el núcleo lo quita.
 use super::{
+    caminos::Cuidador,
     puro::{Pedido, TARJETA, puede_entrar, respuesta},
     sistema,
 };
 use crate::{
     Fallo, MAX_PAQUETE,
     mensaje::{LOTE, poner_paquete},
+    otras::Tramo,
 };
 use std::{
     fs::{File, OpenOptions},
@@ -66,6 +68,7 @@ pub struct Red {
     indice: u32,
     ip: Ipv4Addr,
     grupos: Vec<Ipv4Addr>,
+    pub otras: Cuidador,
 }
 impl Red {
     /// Devuelve también lo que falló sin ser grave.
@@ -73,9 +76,7 @@ impl Red {
         if ocupada(ip).map_err(|e| sistema("ver las direcciones de esta PC", e))? {
             return Err(Fallo::RedOcupada);
         }
-        let nombre = std::ffi::CString::new(TARJETA).unwrap_or_default();
-        // SAFETY: texto terminado en cero.
-        let indice = unsafe { libc::if_nametoindex(nombre.as_ptr()) };
+        let indice = numero_de(TARJETA);
         if indice == 0 {
             return Err(sistema("encontrar la tarjeta", io::Error::last_os_error()));
         }
@@ -103,6 +104,8 @@ impl Red {
         }
         let socio = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))
             .map_err(|e| sistema("preparar los grupos", e))?;
+        let otras =
+            Cuidador::nuevo(indice, ip).map_err(|e| sistema("cuidar las otras direcciones", e))?;
         Ok((
             Red {
                 tarjeta,
@@ -111,6 +114,7 @@ impl Red {
                 indice,
                 ip,
                 grupos: vec![],
+                otras,
             },
             notas,
         ))
@@ -133,7 +137,7 @@ impl Red {
     }
     /// Le entrega un paquete a esta PC. Si no cabe, se pierde.
     pub fn escribir(&mut self, paquete: &[u8]) {
-        if puede_entrar(paquete, self.ip) {
+        if puede_entrar(paquete, self.ip, |ip| self.otras.puestas.tiene(ip)) {
             let _ = self.tarjeta.write(paquete);
         }
     }
@@ -192,6 +196,12 @@ impl AsFd for Red {
         self.tarjeta.as_fd()
     }
 }
+/// El número de una tarjeta. 0 si no existe.
+pub fn numero_de(nombre: &str) -> u32 {
+    let nombre = std::ffi::CString::new(nombre).unwrap_or_default();
+    // SAFETY: texto terminado en cero.
+    unsafe { libc::if_nametoindex(nombre.as_ptr()) }
+}
 fn en_red(ip: Ipv4Addr) -> libc::in_addr {
     libc::in_addr {
         s_addr: u32::from_ne_bytes(ip.octets()),
@@ -200,37 +210,57 @@ fn en_red(ip: Ipv4Addr) -> libc::in_addr {
 
 /// Si otra tarjeta de esta PC ya tiene una dirección en la misma /24.
 fn ocupada(ip: Ipv4Addr) -> io::Result<bool> {
+    let suyas = direcciones(false)?;
+    Ok(suyas
+        .iter()
+        .any(|(_, a, _)| a.octets()[..3] == ip.octets()[..3]))
+}
+/// De cada tarjeta: su número, su dirección y el largo de su red.
+pub fn direcciones(solo_encendidas: bool) -> io::Result<Vec<Tramo>> {
     let mut lista = null_mut();
     // SAFETY: `getifaddrs` arma una lista enlazada que se recorre antes de soltarla; se mira la familia antes de leer
-    // una dirección como IPv4.
+    // una dirección como IPv4, y la máscara es de la misma familia. El nombre termina en cero.
     unsafe {
         if libc::getifaddrs(&mut lista) != 0 {
             return Err(io::Error::last_os_error());
         }
-        let (mut hay, mut p) = (false, lista);
+        let (mut v, mut p) = (vec![], lista);
         while let Some(i) = p.as_ref() {
             p = i.ifa_next;
-            if i.ifa_addr
-                .as_ref()
-                .is_some_and(|a| i32::from(a.sa_family) == libc::AF_INET)
+            let de_ipv4 = i.ifa_addr.as_ref();
+            if de_ipv4.is_some_and(|a| i32::from(a.sa_family) == libc::AF_INET)
+                && (!solo_encendidas || i.ifa_flags & libc::IFF_UP as u32 != 0)
             {
-                let a = i.ifa_addr.cast::<libc::sockaddr_in>().read_unaligned();
-                hay |= a.sin_addr.s_addr.to_ne_bytes()[..3] == ip.octets()[..3];
+                let leer = |a: *mut libc::sockaddr| {
+                    let a = a.cast::<libc::sockaddr_in>().read_unaligned();
+                    Ipv4Addr::from(a.sin_addr.s_addr.to_ne_bytes())
+                };
+                let mascara = if i.ifa_netmask.is_null() {
+                    Ipv4Addr::BROADCAST
+                } else {
+                    leer(i.ifa_netmask)
+                };
+                let numero = u64::from(libc::if_nametoindex(i.ifa_name));
+                v.push((
+                    numero,
+                    leer(i.ifa_addr),
+                    mascara.to_bits().count_ones() as u8,
+                ));
             }
         }
         libc::freeifaddrs(lista);
-        Ok(hay)
+        Ok(v)
     }
 }
 
 /// Un socket netlink con el que se le piden al núcleo los cambios de una tarjeta.
-struct Nucleo {
+pub struct Nucleo {
     socket: OwnedFd,
     tarjeta: u32,
     numero: u32,
 }
 impl Nucleo {
-    fn abrir(tarjeta: u32) -> io::Result<Self> {
+    pub fn abrir(tarjeta: u32) -> io::Result<Self> {
         // SAFETY: sin punteros; el resultado se comprueba antes de adueñarse de él.
         let socket = unsafe {
             let s = libc::socket(
@@ -249,7 +279,7 @@ impl Nucleo {
             numero: 0,
         })
     }
-    fn pedir(&mut self, p: &Pedido) -> io::Result<()> {
+    pub fn pedir(&mut self, p: &Pedido) -> io::Result<()> {
         self.numero = self.numero.wrapping_add(1);
         let b = p.bytes(self.tarjeta, self.numero);
         let s = self.socket.as_raw_fd();

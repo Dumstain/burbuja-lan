@@ -24,16 +24,16 @@ fn las_incluidas_estan_bien_escritas() {
             "warcraft-iii"
         ]
     );
-    assert!(
-        lista
-            .iter()
-            .all(|c| c.incluida && c.resumen.contains("Sin probar todavía"))
-    );
-    assert!(
-        t.listar(Idioma::En)
-            .iter()
-            .all(|c| c.resumen.contains("Not yet tested"))
-    );
+    assert!(lista.iter().all(|c| c.incluida));
+    // Blur ya se jugó entre dos casas; las demás dicen que les falta.
+    for (idioma, falta) in [
+        (Idioma::Es, "Sin probar todavía"),
+        (Idioma::En, "Not yet tested"),
+    ] {
+        for c in t.listar(idioma) {
+            assert_eq!(c.resumen.contains(falta), c.id != "blur", "{}", c.id);
+        }
+    }
     assert_eq!(
         t.dar("minecraft-java").unwrap().manifiesto.grupos,
         [std::net::Ipv4Addr::new(224, 0, 2, 60)]

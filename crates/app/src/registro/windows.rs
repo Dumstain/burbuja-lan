@@ -345,7 +345,7 @@ fn orden(programa: &Path) -> String {
 /// treinta veces. Después, igual con la carpeta: aunque ya esté vacía, un antivirus puede tenerla abierta un momento. Van
 /// aparte para no borrar el programa si mientras tanto se volvió a instalar. La ruta viaja en una variable, no en la orden, y
 /// solo se borra lo nuestro.
-fn borrar_al_terminar(carpeta: &Path) -> anyhow::Result<()> {
+pub fn borrar_al_terminar(carpeta: &Path) -> anyhow::Result<()> {
     let sistema = std::env::var_os("SystemRoot").context("falta %SystemRoot%")?;
     let terminal = Path::new(&sistema).join(r"System32\cmd.exe");
     let programa = format!(r"%BURBUJA_CARPETA%\{}", programa());

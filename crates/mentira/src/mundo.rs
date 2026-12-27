@@ -235,6 +235,7 @@ impl Mundo {
                 ip: Self::ip(octeto),
                 anfitrion: es_anfitrion,
                 camino: Camino::Buscando,
+                oculta: false,
                 ms: None,
                 trafico: 0.0,
                 con_tarjeta: false,

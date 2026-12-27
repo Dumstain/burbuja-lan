@@ -194,6 +194,33 @@ fn al_relevarse_la_hoja_su_foco_pasa_al_titulo() {
 }
 
 #[test]
+fn al_relevarse_la_hoja_no_se_trasluce() {
+    let mut m = Mesa::nueva();
+    let mut s = Sala::nueva(1);
+    m.pasar(0.05, |ui| s.pinta(ui));
+    m.tocar(s.boton.center(), |ui| s.pinta(ui));
+    m.pasar(0.8, |ui| s.pinta(ui));
+    // Qué tan opaca se pinta la hoja.
+    let fondo = |sale: FullOutput| {
+        let suyos = sale.shapes.iter().filter_map(|x| match &x.shape {
+            epaint::Shape::Rect(r) if r.blur_width == 0. => Some(r),
+            _ => None,
+        });
+        suyos
+            .filter(|r| (r.rect.width() - crate::tema::medida::HOJA_ANCHO).abs() < 1.)
+            .map(|r| r.fill.a())
+            .max()
+    };
+    let antes = fondo(m.cuadro(vec![], 1. / 60., |ui| s.pinta(ui)));
+    assert_eq!(antes, Some(255));
+    s.hojas.pasar(&m.ctx, 8);
+    for n in 0..20 {
+        let ahora = fondo(m.cuadro(vec![], 1. / 60., |ui| s.pinta(ui)));
+        assert_eq!(ahora, antes, "cuadro {n}");
+    }
+}
+
+#[test]
 fn quieto_no_hay_animacion_pero_todo_funciona() {
     let mut m = Mesa::nueva();
     m.quieto = true;

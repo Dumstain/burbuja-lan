@@ -21,6 +21,7 @@ use comun::{
 use red::{Enlace, Error, ErrorHilo, EstadoEnlace, Senas};
 use std::{
     collections::HashSet,
+    net::Ipv4Addr,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -74,6 +75,10 @@ pub(super) struct Persona {
     pub cambios: Cubeta,
     pub ms: Option<u32>,
     pub trafico: f32,
+    /// Las direcciones que dice tener en otras tarjetas.
+    pub otras: Vec<Ipv4Addr>,
+    /// Su cable ya tuvo tiempo de encontrar por dónde llegar.
+    pub asentado: bool,
 }
 
 /// Un enlace con sus tareas. Al soltar `salida`, quien escribe termina lo pendiente y cierra.
@@ -99,6 +104,10 @@ impl EnlaceVivo {
             (self.oidos, self.callado) = (oidos, Duration::ZERO);
         }
         antes != self.callo()
+    }
+    /// Cuánto hace que se abrió.
+    pub fn lleva(&self) -> Duration {
+        self.desde.elapsed()
     }
     pub fn callo(&self) -> bool {
         self.callado >= SILENCIO
@@ -144,6 +153,8 @@ impl Persona {
             cambios: Cubeta::nueva(2, 5),
             ms: None,
             trafico: 0.0,
+            otras: vec![],
+            asentado: false,
         }
     }
     pub fn ficha(&self) -> Ficha {
@@ -248,7 +259,7 @@ impl Cerebro {
         let vieja = std::mem::replace(&mut p.senas, f.senas).id();
         if vieja != p.senas.id() {
             p.cortar_llamada();
-            p.enlace = None;
+            (p.enlace, p.asentado) = (None, false);
             (p.fallos, p.sin_enlace) = (0, Instant::now());
             p.presencia.cambio_de_cable(consta);
             if let Some(c) = &s.cable {
@@ -484,9 +495,9 @@ impl Cerebro {
     }
 
     pub(super) fn cambio_de_camino(&mut self, n: u64, e: EstadoEnlace) {
-        let Some(p) = self.sala.as_mut().and_then(|s| s.por_enlace(n)) else {
-            return;
-        };
+        let Some(s) = &mut self.sala else { return };
+        let mia = s.ocultando_ip == Some(true);
+        let Some(p) = s.por_enlace(n) else { return };
         let id = p.id;
         if let Some(c) = e.cierre {
             tracing::info!("se cortó el enlace con {}: {c}", id.corta());
@@ -496,7 +507,14 @@ impl Cerebro {
             return self.revisar_enlace(id);
         }
         if let Some(v) = &mut p.enlace {
-            tracing::info!("camino con {}: {:?}", id.corta(), e.camino);
+            let va = |oculta| if oculta { "oculta" } else { "rápida" };
+            tracing::info!(
+                "camino con {}: {:?}; mi conexión, {}; la suya, {}",
+                id.corta(),
+                e.camino,
+                va(mia),
+                va(p.senas.sin_ip())
+            );
             v.camino = e.camino;
         }
     }

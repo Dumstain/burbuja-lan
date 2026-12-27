@@ -224,13 +224,15 @@ fn elegir_juego_con_enter_de_mas_no_lo_abre() {
 }
 
 #[test]
-fn con_el_juego_abierto_por_fuera_todavia_se_avisa_a_la_sala() {
+fn con_el_juego_abierto_por_fuera_no_hay_nada_que_tocar() {
     let mut m = Mesa::nueva("juego");
     let mut e = (*m.motor.estado()).clone();
     e.sala.as_mut().unwrap().juego.as_mut().unwrap().abierto = true;
-    let motor = m.con_estado(e);
-    m.tocar("Jugar Cometa");
-    assert_eq!(*motor.ordenes.lock().unwrap(), [Orden::Jugar]);
+    m.con_estado(e);
+    let botones: Vec<_> = m.leido.iter().filter(|n| n.1.contains("Cometa")).collect();
+    let gel = botones.iter().find(|n| n.1 == "Jugando Cometa");
+    assert!(gel.is_some_and(|n| !n.3), "{botones:?}");
+    assert!(!m.dice("Jugar Cometa"));
 }
 
 #[test]

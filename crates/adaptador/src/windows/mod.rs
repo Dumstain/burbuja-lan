@@ -20,6 +20,7 @@
 //! de que la abra. Por eso el ayudante no se fía de la app y no acepta rutas, comandos ni nada que no sea una burbuja.
 mod apagado;
 mod ayudante;
+mod caminos;
 mod captura;
 mod carpeta;
 mod cortafuegos;
@@ -39,6 +40,7 @@ use crate::{Aviso, Avisos, Config, Fallo, Tarjeta, cliente};
 use nucleo::{Codigo, sistema};
 use std::{
     io,
+    net::Ipv4Addr,
     os::windows::io::{AsRawHandle, OwnedHandle},
     sync::Arc,
     time::Duration,
@@ -123,6 +125,13 @@ async fn en_su_hilo<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -
         .map_err(|e| sistema("crear un hilo", e))?;
     toma.await
         .map_err(|_| sistema("lanzar el ayudante", io::Error::other("el hilo se cayó")))
+}
+
+pub fn direcciones() -> Vec<(Ipv4Addr, u8)> {
+    let de_todas = red::direcciones_encendidas()
+        .unwrap_or_default()
+        .into_iter();
+    de_todas.map(|(_, ip, prefijo)| (ip, prefijo)).collect()
 }
 
 /// Sin permisos: solo mira. Con un ayudante trabajando, lo que hay no son restos.

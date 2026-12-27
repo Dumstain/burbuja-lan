@@ -20,10 +20,11 @@ aviso cuando haya una versión corregida, con tu nombre si quieres. Solo se corr
 - Hacerse pasar por otra persona o entrar a una sala sin permiso.
 - Usar al ayudante con permisos para algo que no sea la tarjeta de red.
 - Que una cápsula salga de su encierro.
+- Que Burbuja se actualice con un programa que no firmó quien la publica.
 - Que datos de otra persona cierren la aplicación o abran programas o archivos.
 
 Lo que el diseño ya da por sabido (está en [docs/arquitectura.md](docs/arquitectura.md)): quienes comparten una sala pueden
-llegar a ver las IP de los demás, los puentes ven direcciones aunque no el contenido, y Burbuja está pensada para jugar con
+llegar a ver las IP de los demás, los faros (las computadoras de internet que las presentan) ven direcciones aunque no el contenido, y Burbuja está pensada para jugar con
 gente de confianza.
 
 ## Comprobar lo que descargas
@@ -33,6 +34,9 @@ gh attestation verify Burbuja-LAN.exe --repo Dumstain/burbuja-lan
 ```
 
 Cada versión trae además `SHA256SUMS`. Los ejecutables no llevan firma de código de pago.
+
+Cuando Burbuja se actualiza sola lo comprueba ella: `release.json` tiene que venir firmado (Ed25519) con la llave de quien publica, que no está en GitHub, y el
+programa tiene que medir y sumar lo que dice ahí. Solo pasa a una versión mayor. Está en `crates/app/src/novedad`.
 
 ## In English
 

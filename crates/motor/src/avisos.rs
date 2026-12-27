@@ -87,6 +87,8 @@ pub(crate) enum Aviso {
 
 pub(crate) enum DeSala {
     Redes(Vec<Red>),
+    /// Las de mis tarjetas.
+    Direcciones(Vec<Red>),
     AvisoTarjeta(u64, adaptador::Aviso),
     Tarjeta {
         intento: u64,
@@ -125,6 +127,8 @@ pub(crate) enum DeSala {
         juego: String,
         abierto: bool,
     },
+    /// Cómo están todos los míos, mientras no hay juego en la sala.
+    Mirados(Vec<(String, bool)>),
     Abrio {
         juego: String,
         r: Result<Option<u32>, ErrorAbrir>,

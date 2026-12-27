@@ -77,6 +77,11 @@ impl Pc {
     pub fn abiertos(&self) -> usize {
         self.0.abiertos.lock().unwrap().len()
     }
+    /// Lo abre desde su tienda, sin pasar por Burbuja.
+    pub fn abrir_por_fuera(&self, steam: u32) {
+        let id = format!("steam:{steam}");
+        self.0.abiertos.lock().unwrap().insert(id);
+    }
     pub fn cerrar_juegos(&self) {
         self.0.abiertos.lock().unwrap().clear();
     }

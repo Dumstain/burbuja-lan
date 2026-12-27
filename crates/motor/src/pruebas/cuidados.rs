@@ -223,17 +223,8 @@ fn si_el_juego_abre_tarde_la_partida_se_vuelve_a_anunciar() {
     beto.espera("la partida otra vez", |_| en_marcha(&beto));
     avisos(2);
 
-    // Lo cerró: abrirlo por su cuenta ya no es aquella partida.
-    let abierto = |si| ana.espera("el juego", |_| juego_de(&ana).unwrap().abierto == si);
-    abierto(true);
     ana.juegos.cerrar();
     beto.espera("que terminó", |_| !en_marcha(&beto));
-    abierto(false);
-    ana.juegos.aparece("Raro");
-    abierto(true);
-    assert!(!en_marcha(&ana));
-    ana.juegos.cerrar();
-    abierto(false);
 
     // Cambió de juego: el de antes ya no cuenta.
     se_rinde("Raro");

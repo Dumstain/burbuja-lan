@@ -30,16 +30,18 @@ dura la sala y no toca internet.
 
 ## Dos puertas para no enseñar la IP
 
+Lo que aquí y en el código es un **puente** (el *relay* de iroh), en la pantalla, la página y el README es un **faro**.
+
 1. **La puerta** (`red::Puerta`). Usa la llave de identidad y es **solo por puente**: `clear_ip_transports()` y sin mapeo
    de puertos. Por aquí llegan solicitudes de amistad, presencia, invitaciones y «déjame entrar». Quien la toca, aunque
    sea un desconocido con mi número, **no puede conocer mi IP**: la puerta no la tiene.
 2. **El cable** (`red::Cable`). Se crea al entrar a una sala con una **llave nueva cada vez** y con conexiones directas.
-   Sus señas (llave y direcciones) solo se entregan por la puerta a quien ya fue admitido. Con «Ocultar mi IP» el cable
-   también es solo por puente.
+   Sus señas (llave y direcciones) solo se entregan por la puerta a quien ya fue admitido. Con la conexión en Oculta (`ocultar_ip`)
+   el cable también es solo por puente.
 
 Lo que hay que decir siempre con claridad: quienes comparten sala pueden llegar a ver la IP de los demás; el puente
 público que presenta a las computadoras ve sus IP, pero no lo que se mandan; el directorio también ve la IP desde la que
-se publica y se busca, con o sin «Ocultar mi IP»; ocultar la IP no es anonimato.
+se publica y se busca, con la conexión en Rápida o en Oculta; ocultar la IP no es anonimato.
 
 Con un puente propio, su nombre va en el directorio y en las señas: quien tenga la llave o el número lo puede leer, y si
 el puente está en casa de alguien, ese nombre lleva a su IP.
@@ -98,6 +100,10 @@ terminar tienen tope por persona y por IP, para que nadie tape la entrada.
   hecho (`Reto` → `SigoAqui`; si no se alcanzan, los lleva el anfitrión, que no puede contestar por nadie). Mientras tanto no se enseña, no se
   oye, no entra a las rutas y no se le manda nada más. Así el anfitrión decide quién entra, pero no puede sentar a alguien que no vino. Lo que se
   dice en la sala y los paquetes que él reenvía sí pasan por sus manos.
+- **Otras direcciones**: muchos juegos mandan «mi dirección» dentro de sus datos y eligen la de otra tarjeta: Radmin VPN, WSL o la de la casa.
+  Cada persona cuenta las suyas a la sala (hasta 8, solo de redes privadas, Hamachi y Radmin) y Burbuja lleva a esa persona lo que un juego
+  mande a una de ellas. Quien mienta diciendo una dirección que no es suya solo recibe lo que un juego le mande a ella, y nunca si esta PC ya sabe
+  llegar ahí por su cuenta: eso lo decide el ayudante. Tampoco le llegan páginas web, para que nadie se haga pasar por la de un módem.
 - **Cifrado**: cada enlace va cifrado entre sus dos puntas y un puente nunca puede leerlo. Cuando dos invitados no se alcanzan y van por el anfitrión,
   él sí podría leer esos paquetes.
 - **Camino**: directo si existe; un camino que calla 3 s se da por muerto y se sigue por el puente. Si no hay directo, a través del anfitrión, que
@@ -115,7 +121,8 @@ persona se conserva si se cae y vuelve. Hasta 16 personas.
 ### Nada de túneles dentro del túnel
 
 iroh ofrece como camino cualquier IP de la PC, incluida la de la tarjeta virtual. Por eso el motor descarta, al leer de la
-tarjeta, los UDP cuyo puerto de origen sea del propio cable y todo lo que no lleve como origen la IP virtual propia.
+tarjeta, los UDP cuyo puerto de origen sea del propio cable y todo lo que no lleve como origen la IP virtual propia. Y si el cable
+llega a alguien por una de sus otras direcciones (la misma casa, la misma universidad o Radmin VPN), esa no se lleva a la burbuja.
 
 ### Puentes ajenos
 
@@ -125,15 +132,20 @@ sirva para eso, así que la puerta, y el cable con la IP oculta, solo se conecta
 ## Tarjeta y ayudante
 
 El ayudante es el mismo ejecutable con `--adaptador`. Se lanza con UAC (Windows) o `pkexec` (Linux), y se trata como la
-pieza más delicada: no abre red, no lee configuración, no acepta rutas ni comandos.
+pieza más delicada: no abre red, no lee configuración, no acepta rutas de archivos ni comandos.
 
 - Órdenes permitidas: configurar `{ ip, mtu }` (solo `192.168.0.0/16`, /24, MTU de 576 a 1500), grupos de multidifusión,
-  paquetes y cerrar. Todo largo se comprueba antes de reservar memoria.
+  otras direcciones de la gente de la sala, paquetes y cerrar. Todo largo se comprueba antes de reservar memoria.
+- **Rutas para esas direcciones**: una por dirección (/32), por la tarjeta de Burbuja, y se van con ella. El ayudante no se fía de la app y las juzga una por
+  una. Rechaza, y lo apunta en el registro sin decir cuál, la que no sea de una red privada, de Hamachi o de Radmin; la de la burbuja; la de esta PC; el principio y el
+  final de sus redes; su puerta de enlace y su DNS; la que otra VPN ya tenga en sus rutas, y aquella en la que alguien conteste: por ARP si es de una red
+  de esta PC, por un eco si no. En Linux las de una red de esta PC no se tocan nunca, salvo las de Hamachi y Radmin. Lo mira otra vez cada 10 s y
+  vuelve a preguntar por ARP cada minuto, y si algo de eso cambió, la quita.
 - **Windows**: tubería con nombre al azar creada por la app, con permisos solo para el usuario y Administradores, una sola
   instancia y sin clientes remotos. Los dos lados comprueban el PID y la ruta del otro. El ejecutable queda bloqueado contra cambios mientras
   Windows pregunta, y busca sus DLL solo en `System32` (`/DEPENDENTLOADFLAG:0x800`; sin eso el adaptador se niega a pedir permiso). `wintun.dll` se escribe en una
   carpeta nueva que solo Administradores pueden tocar, se comprueba su SHA-256 y se carga por ruta absoluta. Adaptador con
-  GUID fijo, métrica 1, sin DNS ni IPv6.
+  GUID fijo, métrica 0, sin DNS ni IPv6.
 - **Sus dos reglas del Firewall de Windows**, mientras dura la sala, puestas por COM (`INetFwRules`) y sin abrir `netsh`. La de la sala
   deja entrar lo que venga de la /24 de la burbuja **por la tarjeta de Burbuja**: atada a mi dirección, Windows tiraba lo enviado a
   255.255.255.255, al .255 y a los grupos, y ningún juego veía las partidas; y atada a la tarjeta, alguien de la red física que falsifique un origen
@@ -185,6 +197,19 @@ limitados; los puertos los abre Burbuja y solo le pasa los datos. En Windows el 
 token restringido, aun al mínimo, quitaba los archivos pero dejaba abrir conexiones TCP. La caja puede leer, nunca escribir, los archivos de Windows y de Archivos
 de programa, porque de ahí salen sus bibliotecas: un guion que rompiera el motor de JavaScript sabría qué programas tiene el anfitrión, pero no vería nada suyo. En Linux,
 `seccomp`, `no_new_privs` y límites. Si el encierro no se puede armar, el servidor no enciende.
+
+## Versiones nuevas
+
+`crates/app/src/novedad` se entera, baja, comprueba y abre; cuándo, lo decide `interfaz/novedad.rs`. A nadie de fuera se le cree: ni al servidor, ni a la cuenta
+donde se publica, ni a lo que quedó en el disco.
+
+- `release.json.firma` son 128 cifras hexadecimales: la firma Ed25519 de un prefijo propio y los bytes exactos de `release.json`. Las llaves públicas van en el
+  programa, con lugar para una de repuesto. Sin ninguna no se pregunta nada.
+- Solo sirve una versión mayor que la que corre, y la dirección del programa tiene que ser la de esa versión en este repositorio.
+- Solo HTTPS, hasta 5 saltos y solo a `github.com` y `*.githubusercontent.com`. Topes: 64 KB, 1 KB y, para el programa, lo que dice `release.json`, nunca más de 100 MB.
+- Se baja a `version-nueva/<versión>/` en la carpeta de datos. Tamaño y huella se comprueban al llegar y otra vez justo antes de abrirla; lo que no pasa se borra, y lo que sobra,
+  la siguiente vez que Burbuja abre.
+- Lo peor que puede hacer quien estorbe la red es que el aviso no llegue.
 
 ## Reglas para todo el código
 

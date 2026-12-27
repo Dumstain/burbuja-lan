@@ -38,9 +38,10 @@ El `.tar.gz` no instala dependencias: hacen falta OpenGL/EGL, libxkbcommon, ALSA
 
 Las computadoras se conectan directo entre ellas. Por eso es rápido, y por eso hay que saber esto:
 
-- **Quienes entran contigo a una burbuja podrían averiguar tu dirección IP.** Tus demás amigos no, ni quien solo tenga tu número. Con «Ocultar
-  mi IP», que se activa antes de entrar, tampoco la ven ellos. A cambio hay más retraso y cabe poco: alcanza para juegos ligeros.
-- **Un puente público presenta a las computadoras.** Ve sus direcciones, nunca lo que se mandan: cada conexión va cifrada y él no tiene la llave. Si dos
+- **Quienes entran contigo a una burbuja podrían averiguar tu dirección IP.** Tus demás amigos no, ni quien solo tenga tu número.
+- **Tu conexión puede ser Rápida u Oculta.** De fábrica es Rápida: directa siempre que se puede. En «Oculta, más lenta» todo da la vuelta por un faro, una
+  computadora pública de internet: en la burbuja nadie ve tu IP, pero los juegos rápidos se sienten mal. Se elige en **Tú**, antes de entrar.
+- **El faro también presenta a las computadoras.** Ve sus direcciones, nunca lo que se mandan: cada conexión va cifrada y él no tiene la llave. Si dos
   computadoras no logran conectarse directo, lo que se mandan pasa por ahí, con más retraso, o por la computadora de quien abrió la burbuja, que sí
   podría leerlo.
 - **El Escudo decide qué se alcanza de tu PC.** Pasan tus juegos y lo que abras ya estando dentro. Lo demás queda cerrado: lo que ya tenías abierto, las
@@ -49,8 +50,8 @@ Las computadoras se conectan directo entre ellas. Por eso es rápido, y por eso 
   herramientas de trabajo que Burbuja conoce, como las bases de datos más comunes; Java, Python, Node, .NET y Mono sí se abren, porque con ellos corren
   juegos. Instala solo cápsulas de gente en la que confías.
 
-No hay cuentas, estadísticas ni servidor nuestro. Para que te encuentren por tu número, un directorio público guarda tu llave y el puente que usas; nunca
-tu nombre ni tu IP. Como cualquier servicio de internet, el puente y el directorio ven la IP desde la que te conectas, también con «Ocultar mi IP». Quién
+No hay cuentas, estadísticas ni servidor nuestro. Para que te encuentren por tu número, un directorio público guarda tu llave y el faro que usas; nunca
+tu nombre ni tu IP. Como cualquier servicio de internet, el faro y el directorio ven la IP desde la que te conectas, también con la conexión en Oculta. Quién
 recibe tu nombre, tu avatar y tu foto, y qué más se puede saber de ti: [privacidad](docs/privacidad.md).
 
 ## Juegos
@@ -62,9 +63,9 @@ servidores de su compañía. Burbuja no tiene relación con las compañías de l
 corre encerrado en la PC del anfitrión, o la forma de encender un servidor que él ya tiene, si lo aprueba. Algunas te llevan de un toque a la partida de tu amigo.
 [Cómo hacer una](docs/capsulas.md).
 
-Es una primera versión y falta probarla con muchos juegos reales entre dos casas. Si la partida no aparece, cierren el juego y ábranlo otra vez con la burbuja
-ya abierta. Si el juego deja entrar por IP, toca a tu amigo y copia «Su dirección aquí». En el **Escudo**, «Probar la red» dice quién te oye. ¿Sigue sin salir?
-[Cuéntanos](https://github.com/Dumstain/burbuja-lan/issues).
+Es una primera versión. Blur ya se jugó entre dos casas; muchos otros juegos reales faltan por probarse así. Si la partida no aparece, cierren el juego y
+ábranlo otra vez con la burbuja ya abierta. Si el juego deja entrar por IP, toca a tu amigo y copia «Su dirección aquí». En el **Escudo**, «Probar la red»
+dice quién te oye. ¿Sigue sin salir? [Cuéntanos](https://github.com/Dumstain/burbuja-lan/issues).
 
 ## Windows avisa que no conoce el programa
 
@@ -76,6 +77,11 @@ gh attestation verify Burbuja-LAN.exe --repo Dumstain/burbuja-lan
 ```
 
 Si tienes activado el Control inteligente de aplicaciones de Windows 11, no la va a dejar abrir.
+
+## Versiones nuevas
+
+Cuando sale una, Burbuja te avisa. Si tocas «Actualizar», la baja, comprueba que es la que publicamos y pasa a ella sola. En Linux, o si no la dejaste en el
+menú Inicio, ese botón te lleva a la página. El aviso se apaga en **Tú**.
 
 ## Quitarla
 

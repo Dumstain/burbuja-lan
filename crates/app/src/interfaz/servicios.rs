@@ -2,8 +2,9 @@
 //! las pruebas y las fotos, unos que no tocan la computadora.
 use comun::Id;
 use std::{
+    cell::RefCell,
     path::{Path, PathBuf},
-    sync::mpsc::Receiver,
+    sync::mpsc::{Receiver, Sender},
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -47,6 +48,15 @@ pub enum AlCerrar {
     BorrarPerfil,
 }
 
+/// Cómo va lo que se está bajando.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Avance {
+    /// En qué tanto por ciento.
+    Va(u8),
+    /// Completa y comprobada.
+    Lista,
+}
+
 pub trait Servicios {
     /// Abre el selector del sistema sin detener la ventana. El canal se cierra vacío si la persona se arrepiente.
     fn elegir(&self, que: QueArchivo, titulo: &str) -> Receiver<PathBuf>;
@@ -66,6 +76,16 @@ pub trait Servicios {
     fn abrir_licencias(&self) -> anyhow::Result<()>;
     /// El número de alguien de quien solo se tiene la llave. Calcularlo tarda; el canal se cierra vacío si no se pudo.
     fn numero_de(&self, quien: Id) -> Receiver<String>;
+    /// Borra lo que sobró de la vez pasada y, si `pregunta`, contesta si hay una Burbuja más nueva de la que avisar. A GitHub le
+    /// pregunta a lo más una vez al día, aunque se llame más.
+    fn buscar_version(&self, pregunta: bool) -> Receiver<()>;
+    /// No volver a avisar de esa hasta mañana, o hasta la que siga.
+    fn dejar_version(&self);
+    /// La baja y la comprueba. Si el canal se cierra sin decir que está lista, no se pudo; soltarlo la cancela. Nada si aquí no
+    /// se puede cambiar el programa: entonces hay que ir a la página.
+    fn bajar_version(&self) -> Option<Receiver<Avance>>;
+    /// Abre la que se bajó, que le va a pedir el lugar a esta. El canal se cierra si no llegó a pedirlo.
+    fn abrir_version(&self) -> Receiver<()>;
 }
 
 /// No hace nada y lo dice: para fotos, videos y pruebas.
@@ -74,6 +94,9 @@ pub struct Ninguno {
     pub instalable: bool,
     /// Quitar Burbuja pediría permiso.
     pub con_permiso: bool,
+    /// Hay una versión nueva. Al bajarla se queda en ese tanto por ciento o, si no lo dice, falla.
+    pub version: Option<Option<u8>>,
+    pub bajando: RefCell<Vec<Sender<Avance>>>,
 }
 impl Servicios for Ninguno {
     fn elegir(&self, _: QueArchivo, _: &str) -> Receiver<PathBuf> {
@@ -105,6 +128,25 @@ impl Servicios for Ninguno {
         Ok(())
     }
     fn numero_de(&self, _: Id) -> Receiver<String> {
+        std::sync::mpsc::channel().1
+    }
+    fn buscar_version(&self, pregunta: bool) -> Receiver<()> {
+        let (dice, oye) = std::sync::mpsc::channel();
+        if pregunta && self.version.is_some() {
+            let _ = dice.send(());
+        }
+        oye
+    }
+    fn dejar_version(&self) {}
+    fn bajar_version(&self) -> Option<Receiver<Avance>> {
+        let (dice, oye) = std::sync::mpsc::channel();
+        if let Some(va) = self.version? {
+            let _ = dice.send(Avance::Va(va));
+            self.bajando.borrow_mut().push(dice);
+        }
+        Some(oye)
+    }
+    fn abrir_version(&self) -> Receiver<()> {
         std::sync::mpsc::channel().1
     }
 }

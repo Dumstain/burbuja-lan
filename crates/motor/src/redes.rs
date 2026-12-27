@@ -1,4 +1,5 @@
 //! Qué redes usa ya esta PC, para que la burbuja no use la misma.
+use adaptador::es_de_casa;
 use std::net::Ipv4Addr;
 
 /// Una red a la que esta PC sabe llegar: dirección y largo del prefijo.
@@ -47,6 +48,21 @@ fn se_tocan((ip, prefijo): Red, x: u8) -> bool {
     }
     let corte = 32 - u32::from(prefijo.min(24));
     u32::from(ip) >> corte == u32::from(Ipv4Addr::new(192, 168, x, 0)) >> corte
+}
+
+/// De las direcciones de mis tarjetas, las que un juego de aquí les puede mandar a los demás por error. Las de internet nunca se cuentan;
+/// 25 y 26 son de Hamachi y Radmin VPN solo si su red es la de ellos. Van primero, porque son las que más se equivocan.
+pub(crate) fn para_contar(todas: &[Red], en_la_burbuja: Ipv4Addr) -> Vec<Ipv4Addr> {
+    let de_vpn = |ip: &Ipv4Addr| matches!(ip.octets()[0], 25 | 26);
+    let mut v: Vec<_> = todas
+        .iter()
+        .filter(|(ip, prefijo)| es_de_casa(*ip) && (!de_vpn(ip) || *prefijo == 8))
+        .map(|(ip, _)| *ip)
+        .filter(|ip| ip.octets()[..3] != en_la_burbuja.octets()[..3])
+        .collect();
+    v.sort_by_key(|ip| (!de_vpn(ip), *ip));
+    v.dedup();
+    v
 }
 
 #[cfg(windows)]
@@ -143,6 +159,24 @@ mod pruebas {
         let vpn = [r(192, 168, 0, 0, 16), r(192, 168, 44, 0, 24)];
         assert!(!choca(&vpn, 60) && choca(&vpn, 44));
         assert!((0..500).all(|a| elegir(&vpn, &[], a) != 44));
+    }
+
+    #[test]
+    fn solo_se_cuentan_las_privadas() {
+        let v = [
+            r(127, 0, 0, 1, 8),
+            r(192, 168, 1, 40, 24),
+            r(192, 168, 213, 2, 24),
+            r(26, 224, 160, 59, 8),
+            r(25, 1, 2, 3, 24),
+            r(172, 29, 240, 1, 20),
+            r(169, 254, 7, 7, 16),
+            r(189, 200, 1, 2, 24),
+            r(192, 168, 1, 40, 24),
+        ];
+        let mias = para_contar(&v, Ipv4Addr::new(192, 168, 213, 2));
+        let esperadas = ["26.224.160.59", "172.29.240.1", "192.168.1.40"];
+        assert_eq!(mias, esperadas.map(|ip| ip.parse::<Ipv4Addr>().unwrap()));
     }
 
     #[test]

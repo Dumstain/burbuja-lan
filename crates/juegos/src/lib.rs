@@ -101,15 +101,21 @@ impl Juego {
     /// La carpeta donde está el ejecutable de un juego agregado a mano. Nadie ha dicho que sea solo suya: puede tener al
     /// lado otros programas. `None` si es de las que [`Juego::rutas_propias`] descarta.
     pub fn carpeta_supuesta(&self) -> Option<PathBuf> {
-        let programa = self.programa.as_deref()?;
         // Alrededor de un intérprete está él mismo, no un juego.
-        let nombre = programa.file_stem()?.to_string_lossy().to_lowercase();
-        let interprete = abrir::es_interprete(programa)
-            || ["java", "javaw", "dotnet", "mono", "node"].contains(&nombre.as_str());
-        if self.origen != Origen::Mano || interprete {
+        if self.origen != Origen::Mano || self.es_interprete() {
             return None;
         }
         vigia::carpeta_del_programa(self)
+    }
+
+    /// Su programa corre cualquier cosa: verlo abierto no dice que sea este juego.
+    fn es_interprete(&self) -> bool {
+        self.programa.as_deref().is_some_and(|p| {
+            let nombre = p.file_stem().unwrap_or_default().to_string_lossy();
+            abrir::es_interprete(p)
+                || ["java", "javaw", "dotnet", "mono", "node"]
+                    .contains(&nombre.to_lowercase().as_str())
+        })
     }
 }
 

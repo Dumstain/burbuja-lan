@@ -1,6 +1,6 @@
 //! Saber si un juego sigue abierto. Muchos arrancan un lanzador que abre otro programa y se cierra, así que vale
 //! cualquier proceso que venga de la carpeta del juego.
-use crate::Juego;
+use crate::{Juego, Origen};
 use std::{
     path::{MAIN_SEPARATOR, Path, PathBuf},
     sync::LazyLock,
@@ -21,12 +21,17 @@ const NO_CUENTAN: [&str; 6] = [
 pub struct Vigia {
     #[cfg(windows)]
     conocidos: std::collections::HashMap<u32, (String, Option<String>)>,
+    /// La última lista por la que se preguntó. Sus señas miran el disco, y casi nunca cambia.
+    todos: (Vec<Juego>, Vec<Senas>),
 }
 
 /// Cómo reconocer un juego entre los procesos, ya en la forma de comparar.
+#[derive(Default)]
 struct Senas {
     programa: Option<String>,
     carpeta: Option<String>,
+    #[cfg_attr(windows, allow(dead_code))]
+    steam: Option<u32>,
 }
 
 /// Windows no distingue mayúsculas ni el sentido de las barras, y a una ruta «real» le antepone `\\?\`.
@@ -176,6 +181,21 @@ impl Senas {
         Senas {
             programa: programa.as_deref().map(comparable),
             carpeta: carpeta.as_deref().map(carpeta_comparable),
+            steam: juego.steam,
+        }
+    }
+
+    /// Solo lo que no puede ser de otro programa: al lado de uno agregado a mano puede haber más, y un intérprete corre de todo.
+    fn solo_suyas(juego: &Juego) -> Senas {
+        if juego.origen != Origen::Mano {
+            return Senas::de(juego);
+        }
+        if juego.es_interprete() {
+            return Senas::default();
+        }
+        Senas {
+            carpeta: None,
+            ..Senas::de(juego)
         }
     }
 
@@ -201,10 +221,28 @@ impl Vigia {
     }
 
     /// ¿Hay algún proceso de este juego?
-    #[cfg(windows)]
     pub fn abierto(&mut self, juego: &Juego) -> bool {
+        self.con_proceso(&[Senas::de(juego)]) == [true]
+    }
+
+    /// Cuáles de estos están abiertos sin duda. Es para cuando nadie ha dicho a qué se va a jugar: ante la duda, no.
+    pub fn abiertos(&mut self, juegos: &[Juego]) -> Vec<String> {
+        let (de_antes, senas) = std::mem::take(&mut self.todos);
+        let senas = if de_antes == juegos {
+            senas
+        } else {
+            juegos.iter().map(Senas::solo_suyas).collect()
+        };
+        let hay = self.con_proceso(&senas);
+        self.todos = (juegos.to_vec(), senas);
+        let abiertos = juegos.iter().zip(hay).filter(|(_, hay)| *hay);
+        abiertos.map(|(j, _)| j.id.clone()).collect()
+    }
+
+    /// Si cada uno tiene algún proceso.
+    #[cfg(windows)]
+    fn con_proceso(&mut self, senas: &[Senas]) -> Vec<bool> {
         use crate::windows::{procesos, ruta_de_proceso};
-        let senas = Senas::de(juego);
         let mut antes = std::mem::take(&mut self.conocidos);
         for (numero, nombre) in procesos() {
             let guardado = antes.remove(&numero).filter(|g| g.0 == nombre);
@@ -212,40 +250,34 @@ impl Vigia {
                 .unwrap_or_else(|| (nombre, ruta_de_proceso(numero).map(|r| comparable(&r))));
             self.conocidos.insert(numero, visto);
         }
-        self.conocidos
-            .values()
-            .any(|(_, ruta)| ruta.as_deref().is_some_and(|r| senas.es(r)))
+        let rutas = || self.conocidos.values().filter_map(|c| c.1.as_deref());
+        senas.iter().map(|s| rutas().any(|r| s.es(r))).collect()
     }
 
     #[cfg(not(windows))]
-    pub fn abierto(&mut self, juego: &Juego) -> bool {
-        let senas = Senas::de(juego);
-        std::fs::read_dir("/proc")
-            .into_iter()
-            .flatten()
-            .flatten()
-            .any(|e| {
-                if !e
-                    .file_name()
-                    .to_string_lossy()
-                    .bytes()
-                    .all(|b| b.is_ascii_digit())
-                {
-                    return false;
-                }
-                let exe = std::fs::read_link(e.path().join("exe")).ok();
-                let linea =
-                    crate::leer_acotado(&e.path().join("cmdline"), 64 << 10).unwrap_or_default();
-                exe.is_some_and(|r| senas.es(&comparable(&r)))
-                    || por_su_orden(&senas, juego.steam, &linea)
-            })
+    fn con_proceso(&mut self, senas: &[Senas]) -> Vec<bool> {
+        let mut hay = vec![false; senas.len()];
+        for e in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
+            let numero = e.file_name();
+            if !numero.to_string_lossy().bytes().all(|b| b.is_ascii_digit()) {
+                continue;
+            }
+            let exe = std::fs::read_link(e.path().join("exe")).ok();
+            let exe = exe.as_deref().map(comparable);
+            let linea =
+                crate::leer_acotado(&e.path().join("cmdline"), 64 << 10).unwrap_or_default();
+            for (hay, s) in hay.iter_mut().zip(senas) {
+                *hay |= exe.as_deref().is_some_and(|r| s.es(r)) || por_su_orden(s, &linea);
+            }
+        }
+        hay
     }
 }
 
 /// Con Wine y Proton el ejecutable del proceso es Wine: el del juego va primero en la línea de órdenes, como `Z:\…`.
 /// Steam, además, deja un proceso vigilante con el número del juego mientras está abierto.
 #[cfg_attr(windows, allow(dead_code))]
-fn por_su_orden(senas: &Senas, steam: Option<u32>, linea: &[u8]) -> bool {
+fn por_su_orden(senas: &Senas, linea: &[u8]) -> bool {
     let mut palabras = linea.split(|&b| b == 0).map(String::from_utf8_lossy);
     let Some(primera) = palabras.next() else {
         return false;
@@ -256,7 +288,7 @@ fn por_su_orden(senas: &Senas, steam: Option<u32>, linea: &[u8]) -> bool {
     if senas.es(&primera) {
         return true;
     }
-    let Some(numero) = steam.map(|n| format!("AppId={n}")) else {
+    let Some(numero) = senas.steam.map(|n| format!("AppId={n}")) else {
         return false;
     };
     let resto: Vec<_> = palabras.collect();
@@ -266,7 +298,7 @@ fn por_su_orden(senas: &Senas, steam: Option<u32>, linea: &[u8]) -> bool {
 #[cfg(test)]
 mod pruebas {
     use super::*;
-    use crate::{Abrir, Origen, abrir, apoyo::Carpeta};
+    use crate::{Abrir, abrir, apoyo::Carpeta};
     use std::time::{Duration, Instant};
 
     fn juego(carpeta: Option<PathBuf>, programa: Option<PathBuf>) -> Juego {
@@ -295,6 +327,7 @@ mod pruebas {
         let s = Senas {
             programa: Some(ruta("/otro/sitio/j.exe")),
             carpeta: Some(ruta("/juegos/uno")),
+            steam: None,
         };
         for si in [
             "/otro/sitio/j.exe",
@@ -437,27 +470,31 @@ mod pruebas {
         assert_eq!(juego(Some(suya), None).carpeta_supuesta(), None);
     }
 
+    /// Con «java» agregado como juego, cualquier otro programa en Java parecería serlo.
+    #[test]
+    fn entre_todos_un_interprete_no_cuenta() {
+        let c = Carpeta::nueva("interprete");
+        for (nombre, si) in [("javaw.exe", false), ("python3.12", false), ("j.exe", true)] {
+            let j = juego(None, Some(c.escribir(nombre, b"x")));
+            assert_eq!(Senas::solo_suyas(&j).programa.is_some(), si, "{nombre}");
+        }
+    }
+
     #[test]
     fn proton_y_wine_por_la_linea_de_ordenes() {
         let s = Senas {
             programa: None,
             carpeta: Some("/juegos/Uno".replace('/', std::path::MAIN_SEPARATOR_STR)),
+            steam: Some(7),
         };
-        assert!(por_su_orden(
-            &s,
-            Some(7),
-            b"reaper\0SteamLaunch\0AppId=7\0--\0x\0"
-        ));
-        assert!(!por_su_orden(
-            &s,
-            Some(7),
-            b"reaper\0SteamLaunch\0AppId=70\0"
-        ));
-        assert!(!por_su_orden(&s, Some(7), b"grep\0AppId=7\0"));
-        assert!(!por_su_orden(&s, None, b""));
+        assert!(por_su_orden(&s, b"reaper\0SteamLaunch\0AppId=7\0--\0x\0"));
+        assert!(!por_su_orden(&s, b"reaper\0SteamLaunch\0AppId=70\0"));
+        assert!(!por_su_orden(&s, b"grep\0AppId=7\0"));
+        let s = Senas { steam: None, ..s };
+        assert!(!por_su_orden(&s, b""));
         if cfg!(unix) {
-            assert!(por_su_orden(&s, None, b"Z:\\juegos\\Uno\\bin\\j.exe\0-x\0"));
-            assert!(!por_su_orden(&s, None, b"editor\0/juegos/Uno/config.ini\0"));
+            assert!(por_su_orden(&s, b"Z:\\juegos\\Uno\\bin\\j.exe\0-x\0"));
+            assert!(!por_su_orden(&s, b"editor\0/juegos/Uno/config.ini\0"));
         }
     }
 
@@ -495,6 +532,21 @@ mod pruebas {
         }
         assert!(vigia.abierto(&por_carpeta));
         assert!(!vigia.abierto(&otro));
+
+        // Entre todos: de uno agregado a mano solo vale su programa.
+        let con_id = |id: &str, origen, j: &Juego| Juego {
+            id: id.into(),
+            origen,
+            ..j.clone()
+        };
+        let todos = [
+            con_id("suyo", Origen::Mano, &por_programa),
+            con_id("al lado", Origen::Mano, &por_carpeta),
+            con_id("tienda", Origen::Steam, &por_carpeta),
+            con_id("otro", Origen::Steam, &otro),
+        ];
+        assert_eq!(vigia.abiertos(&todos), ["suyo", "tienda"]);
+        assert_eq!(vigia.abiertos(&todos[1..2]), [""; 0], "la lista cambió");
 
         let inicio = Instant::now();
         for _ in 0..10 {

@@ -4,8 +4,9 @@ use super::{
     aparatos::Puesta,
     azar,
     capsulas::CapsulaPuesta,
+    direcciones::Direcciones,
     gente::{EnlaceVivo, Persona, ULTIMAS_PALABRAS},
-    juegos::JuegoPuesto,
+    juegos::{JuegoPuesto, SinElegir},
 };
 use crate::{
     Oreja,
@@ -75,6 +76,7 @@ pub(super) struct SalaViva {
     pub mi_turno: u32,
     pub como: Como,
     pub juego: Option<JuegoPuesto>,
+    pub sin_elegir: SinElegir,
     pub capsula: Option<CapsulaPuesta>,
 
     pub puesta: Puesta,
@@ -88,6 +90,7 @@ pub(super) struct SalaViva {
     pub ocultando_ip: Option<bool>,
     pub senas: Option<Senas>,
     pub reparto: Arc<Reparto>,
+    pub direcciones: Direcciones,
     pub oreja: Option<Arc<dyn Oreja>>,
     pub saludo: Option<SaludoEnCurso>,
     pub oidos: Cubeta,
@@ -158,6 +161,7 @@ impl SalaViva {
             mi_turno: 0,
             como: Como::default(),
             juego: None,
+            sin_elegir: SinElegir::default(),
             capsula: None,
             puesta: Puesta::Falta,
             intento: 0,
@@ -168,6 +172,7 @@ impl SalaViva {
             ocultando_ip: None,
             senas: None,
             reparto: Arc::new(Reparto::nuevo()),
+            direcciones: Direcciones::default(),
             oreja: None,
             saludo: None,
             oidos: Cubeta::nueva(5, 10),
@@ -282,6 +287,7 @@ impl Cerebro {
         let (yo, nombre) = (self.yo, self.perfil.nombre.clone());
         self.estrenar_sala(yo, nombre, true, Etapa::Dentro);
         self.mirar_redes();
+        self.vigilar_juego();
         HECHO
     }
 
@@ -339,6 +345,7 @@ impl Cerebro {
     pub(super) fn de_la_sala(&mut self, a: DeSala) {
         match a {
             DeSala::Redes(v) => self.elegir_red(&v),
+            DeSala::Direcciones(v) => self.mis_direcciones(&v),
             DeSala::AvisoTarjeta(intento, a) => self.aviso_de_tarjeta(intento, a),
             DeSala::Tarjeta {
                 intento,
@@ -366,6 +373,7 @@ impl Cerebro {
             DeSala::Oido(de, datos) => self.se_oyo(de, &datos),
             DeSala::FinDelSaludo(n) => self.fin_del_saludo(n),
             DeSala::Abierto { juego, abierto } => self.juego_abierto(&juego, abierto),
+            DeSala::Mirados(v) => self.mis_juegos_mirados(v),
             DeSala::Abrio {
                 juego,
                 r,

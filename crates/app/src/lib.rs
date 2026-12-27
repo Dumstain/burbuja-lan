@@ -15,6 +15,8 @@ pub mod interfaz;
 pub mod letra;
 mod letras_del_sistema;
 pub mod licencias;
+#[cfg(feature = "completa")]
+pub mod novedad;
 pub mod oficina;
 #[cfg(feature = "completa")]
 pub mod perfil;

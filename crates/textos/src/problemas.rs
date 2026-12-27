@@ -92,7 +92,9 @@ impl Frases {
                 "El servidor de la cápsula se cayó.",
                 "The capsule’s server crashed.",
             ),
-            Codigo::PuenteNoSirve => t("Ese puente no contesta.", "That relay isn’t responding."),
+            Codigo::PuenteNoSirve => {
+                t("Ese faro no contesta.", "That lighthouse isn’t responding.")
+            }
             Codigo::NoSeGuarda => t(
                 "No se pudo guardar en el disco. Lo sigo intentando.",
                 "Couldn’t save to disk. Still trying.",

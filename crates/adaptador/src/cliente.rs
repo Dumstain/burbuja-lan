@@ -3,6 +3,7 @@
 use crate::{
     Aviso, Avisos, Config, Fallo, Futuro, Tarjeta, comprobar_grupos,
     mensaje::{Cortador, LOTE, Noticia, Orden, poner_paquete},
+    otras::comprobar_otras,
 };
 use bytes::Bytes;
 use std::{net::Ipv4Addr, sync::Arc, time::Duration};
@@ -22,6 +23,7 @@ const COLA: usize = 512;
 enum Envio {
     Paquete(Bytes),
     Grupos(Vec<Ipv4Addr>),
+    Otras(Vec<Ipv4Addr>),
     Cerrar,
 }
 
@@ -161,6 +163,7 @@ async fn mandar(
             match e {
                 Envio::Paquete(p) => _ = poner_paquete(&mut lote, &p),
                 Envio::Grupos(g) => Orden::Grupos(g).poner_en(&mut lote),
+                Envio::Otras(v) => Orden::Otras(v).poner_en(&mut lote),
                 Envio::Cerrar => abierta = false,
             }
         }
@@ -177,6 +180,13 @@ async fn mandar(
     let _ = fin.wait_for(|si| *si).await;
 }
 
+impl PorTuberia {
+    fn pedir(&self, que: Envio) -> Result<(), Fallo> {
+        self.envios
+            .try_send(que)
+            .map_err(|_| Fallo::Sistema("la tarjeta no está atendiendo".into()))
+    }
+}
 impl Tarjeta for PorTuberia {
     fn ip(&self) -> Ipv4Addr {
         self.ip
@@ -189,9 +199,11 @@ impl Tarjeta for PorTuberia {
     }
     fn poner_grupos(&self, grupos: Vec<Ipv4Addr>) -> Result<(), Fallo> {
         comprobar_grupos(&grupos)?;
-        self.envios
-            .try_send(Envio::Grupos(grupos))
-            .map_err(|_| Fallo::Sistema("la tarjeta no está atendiendo".into()))
+        self.pedir(Envio::Grupos(grupos))
+    }
+    fn poner_otras(&self, otras: Vec<Ipv4Addr>) -> Result<(), Fallo> {
+        comprobar_otras(&otras)?;
+        self.pedir(Envio::Otras(otras))
     }
     fn cerrar(&self) -> Futuro<'_, ()> {
         Box::pin(async {

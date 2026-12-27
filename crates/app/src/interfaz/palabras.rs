@@ -59,6 +59,7 @@ fn con_gente(e: &Estado, s: &Sala, t: &Frases) -> String {
         (s.gente.iter()).partition(|m| !m.con_tarjeta || perdido(m));
     let sin_red = fuera.iter().find(|m| le_falta_red(m));
     match (fuera.as_slice(), sin_red) {
+        ([], _) if s.ocultando_ip => t.misma_red_oculta.into(),
         ([], _) => t.misma_red.into(),
         ([_], Some(m)) => t.a_uno_le_falta_red(&quien(m)),
         _ if juntos.is_empty() => t.no_se_ven.into(),
@@ -80,6 +81,11 @@ fn con_gente(e: &Estado, s: &Sala, t: &Frases) -> String {
 /// Ya le llego, pero no ha activado la red. De quien apenas se conecta, o se perdió, todavía no se sabe.
 pub fn le_falta_red(m: &Miembro) -> bool {
     !m.con_tarjeta && !matches!(m.camino, Camino::Buscando | Camino::Perdido)
+}
+
+/// Lo dijo, o ya abrió el juego. Quien abrió la burbuja no lo dice nunca.
+pub fn esta_listo(m: &Miembro) -> bool {
+    m.listo || (m.jugando && !m.anfitrion)
 }
 
 /// Lo que dejo si entro a la burbuja de `a`. Volver a la misma, o tocar en otra mientras espero, no es dejar nada.
@@ -131,7 +137,7 @@ pub enum Central {
     Donde(String),
     /// Ya se mandó abrir mi juego y todavía no se ve.
     Abriendo,
-    /// La partida ya empezó y tengo el mío abierto.
+    /// Tengo el mío abierto, lo haya abierto quien lo haya abierto.
     Jugando(String),
     /// El anfitrión ya empezó: abrir el mío.
     Abrir {
@@ -160,8 +166,7 @@ impl Central {
             None => Central::Esperando,
             Some(j) if j.mio.is_none() => Central::Donde(j.nombre.clone()),
             Some(j) if j.abriendo => Central::Abriendo,
-            // Abierto por fuera, la sala todavía no sabe nada: falta decir «a jugar», o «estoy listo».
-            Some(j) if j.abierto && j.en_marcha => Central::Jugando(j.nombre.clone()),
+            Some(j) if j.abierto => Central::Jugando(j.nombre.clone()),
             Some(j) if s.soy_anfitrion => Central::Jugar(j.nombre.clone()),
             Some(j) if j.en_marcha => Central::Abrir {
                 juego: j.nombre.clone(),
@@ -241,7 +246,7 @@ pub fn nota(e: &Estado, t: &Frases) -> Option<String> {
             Some(t.cuando_la_cree(&identidad::en_medio(e, s.anfitrion, t)))
         }
         Central::Jugar(_) if !s.gente.is_empty() => {
-            let listos = s.gente.iter().filter(|m| m.listo).count();
+            let listos = s.gente.iter().filter(|m| esta_listo(m)).count();
             Some(t.listos(listos as u32, s.gente.len() as u32))
         }
         _ => None,
@@ -313,6 +318,10 @@ mod pruebas {
         assert_eq!(dos, falta_diego);
         let llega = con(|g| (g[1].con_tarjeta, g[1].camino) = (false, Camino::Buscando));
         assert_eq!(llega, "Esperando a Diego…");
+        let mut e = estado("sala");
+        e.sala.as_mut().unwrap().ocultando_ip = true;
+        let oculta = "Están en la misma red. Tu conexión está oculta y va más lenta.";
+        assert_eq!(frase(&e, t()), oculta);
         // Y si no queda nadie, sí.
         let todos = con(|g| g.iter_mut().for_each(|m| m.camino = Camino::Perdido));
         assert_eq!(todos, no_se_ven);
@@ -402,6 +411,16 @@ mod pruebas {
         assert_eq!(Central::de(&m.estado()), Central::Conectando);
     }
 
+    /// Quien ya abrió el juego está más que listo, aunque no lo haya dicho.
+    #[test]
+    fn el_que_ya_juega_cuenta_como_listo() {
+        let mut e = estado("juego");
+        let gente = &mut e.sala.as_mut().unwrap().gente;
+        (gente[0].jugando, gente[2].jugando) = (true, true);
+        assert!(gente[0].listo && !gente[2].listo);
+        assert_eq!(nota(&e, t()).as_deref(), Some("3 de 3 listos"));
+    }
+
     /// La tabla de geles de la sala, renglón por renglón.
     #[test]
     fn el_gel_de_cada_situacion() {
@@ -444,21 +463,16 @@ mod pruebas {
         };
         assert_eq!(abre.0, abrir(true));
         assert_eq!(abre.1, "Abrir Cometa");
-        // Lo abrí por fuera y la partida no se ha anunciado: ese toque es el que le avisa a la sala.
-        for (anfitrion, listo, dice, cuenta) in [
-            (true, false, "Jugar Cometa", Some("2 de 3 listos")),
-            (false, false, "Estoy listo", None),
-            (false, true, "Listo", None),
-        ] {
+        // Lo abrí por fuera y nadie ha dicho «a jugar»: estoy jugando igual.
+        for (anfitrion, listo) in [(true, false), (false, false), (false, true)] {
             let mut e = estado("juego");
             let s = e.sala.as_mut().unwrap();
             (s.soy_anfitrion, s.listo) = (anfitrion, listo);
             let j = s.juego.as_mut().unwrap();
             (j.abierto, j.en_marcha) = (true, false);
             let central = Central::de(&e);
-            assert_eq!(central.texto(&e, t()), dice);
-            assert!(!central.espera(), "{dice}");
-            assert_eq!(nota(&e, t()).as_deref(), cuenta);
+            assert_eq!(central.texto(&e, t()), "Jugando Cometa");
+            assert!(central.espera() && nota(&e, t()).is_none());
         }
         // En plena partida y ya abierto no hay nada que tocar, y no se cuenta quién está listo.
         for anfitrion in [false, true] {

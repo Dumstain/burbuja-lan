@@ -136,7 +136,9 @@ impl Cerebro {
         let nacio = self.sala.as_ref().and_then(|s| s.ocultando_ip);
         if nacio.is_some_and(|o| o != nuevos.ocultar_ip) {
             // El cable abierto ya le dijo a la sala por dónde llegar.
-            tracing::info!("ocultar la IP cambió: vale desde la siguiente burbuja");
+            tracing::info!(
+                "la conexión cambió entre rápida y oculta: vale desde la siguiente burbuja"
+            );
         }
         self.ajustes = nuevos;
         self.escritor.guardar("ajustes", &self.ajustes);

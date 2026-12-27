@@ -1,6 +1,6 @@
 //! Direcciones y ajustes de las tarjetas, con IP Helper. Nada de esto sobrevive a la tarjeta.
 use super::nucleo::{sin_error, sistema};
-use crate::{Fallo, avisos::Fisica};
+use crate::{Fallo, avisos::Fisica, otras::Tramo};
 use std::{
     io,
     net::Ipv4Addr,
@@ -22,6 +22,7 @@ use windows_sys::Win32::{
     },
     Networking::WinSock::{
         ADDRESS_FAMILY, AF_INET, AF_INET6, IpDadStatePreferred, RouterDiscoveryDisabled,
+        SOCKADDR_INET,
     },
 };
 
@@ -148,7 +149,7 @@ fn ocupada(nuestra: u64, ip: Ipv4Addr) -> io::Result<bool> {
     Ok(propias
         || rutas()?
             .iter()
-            .any(|(luid, red, prefijo)| *luid != nuestra && se_tapan(ip, *red, *prefijo)))
+            .any(|(luid, red, prefijo, _)| *luid != nuestra && se_tapan(ip, *red, *prefijo)))
 }
 /// ¿La /24 de `ip` y la otra red tienen algo en común? Una de /16 o más ancha (una empresa, una VPN con todo `192.168`) no
 /// cuenta: chocaría con cualquier burbuja y no se podría jugar. El motor elige y comprueba con la misma regla.
@@ -158,7 +159,8 @@ fn se_tapan(ip: Ipv4Addr, otra: Ipv4Addr, prefijo: u8) -> bool {
         ip.to_bits() >> corte == otra.to_bits() >> corte
     }
 }
-fn rutas() -> io::Result<Vec<(u64, Ipv4Addr, u8)>> {
+/// De todas las tarjetas: cuál es, a qué red lleva, su prefijo y por qué puerta (`0.0.0.0` si la red está ahí mismo).
+pub fn rutas() -> io::Result<Vec<(u64, Ipv4Addr, u8, Ipv4Addr)>> {
     let mut t = null_mut();
     // SAFETY: igual que en `direcciones`. Se pidió solo IPv4, así que ese es el miembro bueno de la unión, y los dos del LUID
     // ocupan los mismos 8 bytes.
@@ -169,9 +171,14 @@ fn rutas() -> io::Result<Vec<(u64, Ipv4Addr, u8)>> {
         let v = filas
             .iter()
             .map(|f| {
-                let red = f.DestinationPrefix.Prefix.Ipv4.sin_addr.S_un.S_addr;
-                let red = Ipv4Addr::from(red.to_ne_bytes());
-                (f.InterfaceLuid.Value, red, f.DestinationPrefix.PrefixLength)
+                let ip =
+                    |d: &SOCKADDR_INET| Ipv4Addr::from(d.Ipv4.sin_addr.S_un.S_addr.to_ne_bytes());
+                (
+                    f.InterfaceLuid.Value,
+                    ip(&f.DestinationPrefix.Prefix),
+                    f.DestinationPrefix.PrefixLength,
+                    ip(&f.NextHop),
+                )
             })
             .collect();
         FreeMibTable(t.cast());
@@ -194,15 +201,20 @@ fn direcciones(familia: ADDRESS_FAMILY) -> io::Result<Vec<MIB_UNICASTIPADDRESS_R
 /// Las direcciones IPv4 que ya funcionan en las demás tarjetas. Las virtuales ajenas también cuentan: un juego pudo
 /// haberlas elegido.
 pub fn fisicas(nuestra: u64) -> Vec<Fisica> {
-    let sirve = |r: &&MIB_UNICASTIPADDRESS_ROW| {
-        luid_de(r) != nuestra && r.DadState == IpDadStatePreferred && !ipv4(r).is_loopback()
-    };
-    direcciones(AF_INET)
+    direcciones_encendidas()
         .unwrap_or_default()
-        .iter()
-        .filter(sirve)
-        .map(|r| Fisica::nueva(ipv4(r), r.OnLinkPrefixLength))
+        .into_iter()
+        .filter(|(luid, ..)| *luid != nuestra)
+        .map(|(_, ip, prefijo)| Fisica::nueva(ip, prefijo))
         .collect()
+}
+/// De todas las tarjetas: cuál es, su dirección y el largo de su red.
+pub fn direcciones_encendidas() -> io::Result<Vec<Tramo>> {
+    Ok(direcciones(AF_INET)?
+        .iter()
+        .filter(|r| r.DadState == IpDadStatePreferred && !ipv4(r).is_loopback())
+        .map(|r| (luid_de(r), ipv4(r), r.OnLinkPrefixLength))
+        .collect())
 }
 
 /// El nombre con el que Windows enseña una tarjeta.

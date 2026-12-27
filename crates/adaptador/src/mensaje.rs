@@ -18,6 +18,7 @@ const PAQUETE: u8 = 1;
 const CONFIGURAR: u8 = 2;
 const GRUPOS: u8 = 3;
 const CERRAR: u8 = 4;
+const OTRAS: u8 = 5;
 // Del ayudante a la app.
 const LISTA: u8 = 16;
 const FALLO: u8 = 17;
@@ -42,6 +43,8 @@ pub enum Orden<'a> {
         mtu: u16,
     },
     Grupos(Vec<Ipv4Addr>),
+    /// Todavía sin juzgar: cuáles se ponen lo decide el ayudante, una por una.
+    Otras(Vec<Ipv4Addr>),
     Paquete(&'a [u8]),
     Cerrar,
 }
@@ -63,6 +66,7 @@ fn tope(tipo: u8) -> Option<usize> {
         PAQUETE => MAX_PAQUETE,
         CONFIGURAR => 6,
         GRUPOS => 4 * crate::MAX_GRUPOS,
+        OTRAS => 4 * crate::MAX_OTRAS,
         CERRAR | LISTA | CERRADA => 0,
         FALLO | NOTA => 1 + MAX_TEXTO,
         _ => return None,
@@ -74,6 +78,9 @@ fn trama(en: &mut Vec<u8>, tipo: u8, cuerpo: &[u8]) {
     en.push(tipo);
     en.extend_from_slice(&(cuerpo.len() as u16).to_le_bytes());
     en.extend_from_slice(cuerpo);
+}
+fn bytes(v: &[Ipv4Addr]) -> Vec<u8> {
+    v.iter().flat_map(|ip| ip.octets()).collect()
 }
 fn ips(b: &[u8]) -> Vec<Ipv4Addr> {
     b.as_chunks::<4>().0.iter().map(|&c| c.into()).collect()
@@ -106,11 +113,8 @@ impl<'a> Orden<'a> {
                 let ([a, b, c, d], [x, y]) = (ip.octets(), mtu.to_le_bytes());
                 trama(en, CONFIGURAR, &[a, b, c, d, x, y])
             }
-            Orden::Grupos(g) => trama(
-                en,
-                GRUPOS,
-                &g.iter().flat_map(|g| g.octets()).collect::<Vec<_>>(),
-            ),
+            Orden::Grupos(g) => trama(en, GRUPOS, &bytes(g)),
+            Orden::Otras(v) => trama(en, OTRAS, &bytes(v)),
             Orden::Paquete(p) => {
                 poner_paquete(en, p);
             }
@@ -135,6 +139,7 @@ impl<'a> Orden<'a> {
                 comprobar_grupos(&g).map_err(|_| Basura)?;
                 Orden::Grupos(g)
             }
+            (OTRAS, c) if c.len().is_multiple_of(4) => Orden::Otras(ips(c)),
             (PAQUETE, c) if Vista::leer(c).is_some() => Orden::Paquete(c),
             (CERRAR, []) => Orden::Cerrar,
             _ => return Err(Basura),
@@ -255,6 +260,8 @@ mod pruebas {
                     Ipv4Addr::new(239, 1, 2, 3),
                 ]),
                 Orden::Grupos(vec![]),
+                Orden::Otras(vec![Ipv4Addr::new(26, 1, 2, 3); crate::MAX_OTRAS]),
+                Orden::Otras(vec![]),
                 Orden::Paquete(&chico),
                 Orden::Paquete(&grande),
                 Orden::Cerrar,
@@ -312,7 +319,8 @@ mod pruebas {
             (CERRAR, 1),
             (NOTA, 302),
             (0, 0),
-            (5, 0),
+            (OTRAS, 257),
+            (6, 0),
             (255, 9),
         ] {
             let mut c = Cortador::default();
@@ -324,7 +332,7 @@ mod pruebas {
 
     #[test]
     fn rechaza_ordenes_malas() {
-        let malas: [(u8, &[u8]); 12] = [
+        let malas: [(u8, &[u8]); 13] = [
             (CONFIGURAR, &[10, 0, 0, 1, 0x78, 5]),
             (CONFIGURAR, &[192, 168, 1, 255, 0x78, 5]),
             (CONFIGURAR, &[192, 168, 1, 2, 0, 0]),
@@ -333,6 +341,7 @@ mod pruebas {
             (GRUPOS, &[224, 0, 2]),
             (GRUPOS, &[8, 8, 8, 8]),
             (GRUPOS, &[224, 0, 0, 251]),
+            (OTRAS, &[26, 1, 2]),
             (PAQUETE, &[]),
             (PAQUETE, &[0x60; 40]),
             (LISTA, &[]),

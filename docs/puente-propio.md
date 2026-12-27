@@ -1,4 +1,6 @@
-# Poner un puente propio
+# Poner un faro propio (un puente)
+
+En la aplicación, la página y el README un puente se llama **faro**: es lo mismo. Aquí se dice puente, como en el código y en `iroh-relay`.
 
 **Esta guía no la hemos probado en Oracle ni en ninguna máquina.** Sale de la documentación y del código de `iroh-relay`
 1.7.0 (consultados en diciembre de 2026). Si algo no cuadra, avísanos.
@@ -6,7 +8,7 @@
 ## Para qué sirve
 
 Casi siempre las computadoras se conectan directo y el puente solo las presenta. Cuando no se puede (algunos routers o
-proveedores), o cuando alguien usa «Ocultar mi IP», todo el juego pasa por el puente. Por omisión Burbuja usa los puentes
+proveedores), o cuando alguien tiene su conexión en Oculta, todo el juego pasa por el puente. Por omisión Burbuja usa los puentes
 públicos de n0: son gratis, pero sin garantía, con un límite de velocidad que no publican, y pensados para desarrollo y
 uso personal. Uno propio y cercano puede dar menos retraso. No hace falta para jugar.
 
@@ -21,7 +23,7 @@ uso personal. Uno propio y cercano puede dar menos retraso. No hace falta para j
   abierto al público, no. No es consejo legal.
 - **El nombre del puente queda a la vista.** Va en el directorio público y en lo que se le manda a la sala, así que lo puede
   leer quien tenga el número, la llave o el enlace de cualquiera del grupo, sin ser su amigo. Ese nombre lleva a la IP de la
-  máquina: **no pongas el puente en tu casa si quieres que no se sepa tu IP**. «Ocultar mi IP» no lo tapa. La ficha no se
+  máquina: **no pongas el puente en tu casa si quieres que no se sepa tu IP**. La conexión en Oculta no lo tapa. La ficha no se
   publica.
 - **El dueño del puente ve** las IP de quienes lo usan, las horas y cuánto mandan. No ve lo que mandan: va cifrado de una punta
   a la otra.
@@ -123,7 +125,7 @@ journalctl -u iroh-relay -f
 
 ## 5. Usarlo en Burbuja
 
-En **Tú → Más ajustes → Puente propio** escriban todos la misma dirección, con la ficha delante de la arroba:
+En **Tú → Más ajustes → Faro propio** escriban todos la misma dirección, con la ficha delante de la arroba:
 
 ```
 https://TU-FICHA@tu-nombre.duckdns.org
@@ -133,7 +135,7 @@ https://TU-FICHA@tu-nombre.duckdns.org
   usar uno para averiguar tu IP.
 - La ficha es la llave del puente. Mándala por privado y no la subas a ningún sitio. Si se filtra, cambia la del archivo y
   reinicia el servicio.
-- Comprueba que está cerrado: con una ficha mal escrita, Burbuja debe decir que el puente no contesta.
+- Comprueba que está cerrado: con una ficha mal escrita, Burbuja debe decir que el faro no contesta.
 - Para volver a los públicos, deja la casilla vacía.
 
 El directorio que convierte un número en una persona sigue siendo el público de n0.

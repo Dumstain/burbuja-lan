@@ -1,5 +1,6 @@
 //! Las situaciones que la persona ve de vez en cuando: avisos que esperan respuesta, gente sin nombre, cortes, borrar lo suyo.
 use super::*;
+use comun::api::Camino;
 
 pub fn todas() -> Vec<Pantalla> {
     vec![
@@ -98,7 +99,21 @@ pub fn todas() -> Vec<Pantalla> {
         }),
         con(foto("95a-abierto-por-fuera", "juego", calma), |e| {
             portadas(e);
-            juego_en_sala(e, |j| j.abierto = true);
+            juego_en_sala(e, |j| (j.en_marcha, j.abierto) = (true, true));
+        }),
+        con(
+            foto("95a2-invitado-abierto-por-fuera", "juego", calma),
+            |e| {
+                invitado(e);
+                juego_en_sala(e, |j| j.abierto = true);
+            },
+        ),
+        // Bruno lo abrió sin decir que estaba listo.
+        con(foto("95a3-otro-se-adelanto", "juego", calma), |e| {
+            portadas(e);
+            en_sala(e, |s| {
+                (s.gente.iter_mut().filter(|m| m.nombre == "Bruno")).for_each(|m| m.jugando = true);
+            });
         }),
         con(foto("95b-a-uno-le-falta-la-red", "sala", calma), sin_red),
         con(
@@ -123,6 +138,21 @@ pub fn todas() -> Vec<Pantalla> {
             t.correr(1.2);
             Ok(())
         }),
+        Pantalla {
+            version: Some(None),
+            ..foto("95v-hay-version", "casa", |t| {
+                t.correr(22.);
+                Ok(())
+            })
+        },
+        Pantalla {
+            version: Some(Some(48)),
+            ..foto("95v-bajando", "casa", actualizar)
+        },
+        Pantalla {
+            version: Some(None),
+            ..foto("95v-no-se-pudo", "casa", actualizar)
+        },
         Pantalla {
             instalada: false,
             ..foto("95g-quitar-lo-que-quedo", "casa", abre!(Hoja::Quitar))
@@ -178,8 +208,7 @@ pub fn todas() -> Vec<Pantalla> {
             }),
             |e| {
                 e.capsulas[0].resumen =
-                    "Carreras con poderes, por LAN. Sin probar todavía entre dos PC: los pasos \
-                     salen de fuentes de la comunidad."
+                    "Carreras con poderes, por LAN. Ya se jugó entre dos casas, con Blur Rebuilt."
                         .into();
             },
         ),
@@ -190,26 +219,99 @@ pub fn todas() -> Vec<Pantalla> {
             t.correr(0.5);
             Ok(())
         }),
-        con(
-            foto("99-ocultar-despues", "sala", |t| {
-                hoja(t, Hoja::Tu);
-                t.estudio.raton(590., 400.);
-                t.cuadro(1. / 60.);
-                rueda(t, -600.);
-                t.correr(0.8);
-                Ok(())
-            }),
-            |e| {
-                portadas(e);
-                e.ajustes.ocultar_ip = true;
-            },
-        ),
+        foto("99b-tu-versiones", "casa", |t| {
+            hoja(t, Hoja::Tu);
+            t.estudio.raton(590., 400.);
+            t.cuadro(1. / 60.);
+            rueda(t, -600.);
+            t.correr(0.8);
+            Ok(())
+        }),
+        foto("99-conexion-rapida", "casa", en_conexion),
+        con(foto("99b-conexion-oculta", "casa", en_conexion), |e| {
+            conexion(e, true, false);
+        }),
+        con(foto("99c-a-oculta-despues", "sala", en_conexion), |e| {
+            conexion(e, true, false);
+        }),
+        con(foto("99d-a-rapida-despues", "sala", en_conexion), |e| {
+            conexion(e, false, true);
+        }),
+        con(foto("99e-aviso-oculta", "casa", calma), |e| {
+            conexion(e, true, false);
+            e.ajustes.conoce_oculta = false;
+        }),
+        con(foto("99f-sala-oculta", "sala", calma), |e| {
+            conexion(e, true, true);
+        }),
+        con(foto("99g-faro-por-mi", "sala", con_marisol), |e| {
+            conexion(e, true, true);
+        }),
+        con(foto("99h-faro-por-su", "sala", con_marisol), |e| {
+            portadas(e);
+            en_sala(e, |s| {
+                (s.gente[0].camino, s.gente[0].oculta) = (Camino::Puente, true);
+            });
+        }),
+        con(foto("99i-faro-por-los-dos", "sala", con_marisol), |e| {
+            conexion(e, true, true);
+            en_sala(e, |s| s.gente[0].oculta = true);
+        }),
+        con(foto("99j-faro-por-modem", "sala", con_marisol), |e| {
+            portadas(e);
+            en_sala(e, |s| s.gente[0].camino = Camino::Puente);
+        }),
     ]
+}
+
+/// Cómo está la conexión en «Tú», y cómo nació la sala.
+fn conexion(e: &mut comun::api::Estado, oculta: bool, nacio_oculta: bool) {
+    portadas(e);
+    (e.ajustes.ocultar_ip, e.ajustes.conoce_oculta) = (oculta, true);
+    en_sala(e, |s| {
+        s.ocultando_ip = nacio_oculta;
+        for m in s.gente.iter_mut().filter(|_| nacio_oculta) {
+            m.camino = Camino::Puente;
+        }
+    });
+}
+
+/// «Tú», con la elección de la conexión a la vista.
+fn en_conexion(t: &mut Toma) -> anyhow::Result<()> {
+    hoja(t, Hoja::Tu);
+    let v = t.estudio.ctx().viewport_rect();
+    let opcion = Id::unique((
+        "elige",
+        textos::para(t.mentira.estado().ajustes.idioma).conexion,
+    ));
+    while t.donde(opcion.with(0usize)).context("no está")?.y > v.height() * 0.4 {
+        t.estudio.raton(v.center().x, 300.);
+        t.cuadro(1. / 60.);
+        rueda(t, -60.);
+        t.correr(0.4);
+    }
+    t.estudio.raton(5., 400.);
+    t.correr(0.5);
+    Ok(())
+}
+
+fn con_marisol(t: &mut Toma) -> anyhow::Result<()> {
+    let v = amigo(t, "Marisol")?;
+    hoja(t, Hoja::Persona(v));
+    Ok(())
 }
 
 fn quedan(e: &mut comun::api::Estado, gente: usize) {
     portadas(e);
     en_sala(e, |s| s.gente.truncate(gente));
+}
+
+fn actualizar(t: &mut Toma) -> anyhow::Result<()> {
+    t.correr(22.);
+    t.tocar(Id::unique(("aviso", 1u64)).with("si"))?;
+    t.estudio.raton(5., 400.);
+    t.correr(1.2);
+    Ok(())
 }
 
 /// Cuatro renglones, lo más que enseña un globo.

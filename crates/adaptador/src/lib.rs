@@ -14,6 +14,7 @@ mod cliente;
 mod linux_puro;
 mod mensaje;
 mod mentira;
+mod otras;
 #[cfg(not(windows))]
 #[path = "linux/mod.rs"]
 mod sistema;
@@ -27,11 +28,14 @@ use tokio::sync::mpsc::UnboundedSender;
 
 pub use mensaje::MAX_PAQUETE;
 pub use mentira::{Programas, de_mentira};
+pub use otras::es_de_casa;
 
 /// Primer argumento con el que el ejecutable se convierte en ayudante.
 pub const MODO: &str = "--adaptador";
 /// Cuántos grupos de multidifusión se pueden pedir.
 pub const MAX_GRUPOS: usize = 16;
+/// Cuántas direcciones de las otras tarjetas de los demás se pueden llevar a la burbuja.
+pub const MAX_OTRAS: usize = 64;
 
 /// Lo único que se le puede pedir a la tarjeta. La red siempre es /24.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -125,6 +129,9 @@ pub trait Tarjeta: Send + Sync {
     fn escribir(&self, paquete: Bytes) -> bool;
     /// Cambia los grupos de multidifusión que se vigilan.
     fn poner_grupos(&self, grupos: Vec<Ipv4Addr>) -> Result<(), Fallo>;
+    /// Lo que se le mande a estas direcciones sale por aquí, y lo que llegue de ellas entra. Es la lista completa. El ayudante deja fuera
+    /// las que le quitarían algo a esta PC, sin avisar: a esas se les sigue hablando por donde siempre.
+    fn poner_otras(&self, otras: Vec<Ipv4Addr>) -> Result<(), Fallo>;
     /// Quita la tarjeta y su rastro. Espera a que termine, con un límite de unos segundos.
     fn cerrar(&self) -> Futuro<'_, ()>;
 }
@@ -134,6 +141,11 @@ pub trait Tarjeta: Send + Sync {
 pub async fn abrir(config: Config, avisos: Avisos) -> Result<Arc<dyn Tarjeta>, Fallo> {
     config.comprobar()?;
     sistema::abrir(config, avisos).await
+}
+
+/// Las direcciones IPv4 de esta PC, con el largo de su red. No pide permisos.
+pub fn direcciones() -> Vec<(Ipv4Addr, u8)> {
+    sistema::direcciones()
 }
 
 /// Todo lo que hace el proceso con permisos. `argumentos` es lo que sigue a [`MODO`]. Devuelve con qué número salir.
@@ -169,6 +181,17 @@ pub fn hay_que_quitar() -> bool {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn direcciones_de_los_demas() {
+        use crate::otras::comprobar_otras;
+        let ip = |n: u32| Ipv4Addr::from((26 << 24) + n);
+        let muchas = |n| (0..n).map(ip).collect::<Vec<_>>();
+        assert!(comprobar_otras(&[]).is_ok());
+        assert!(comprobar_otras(&muchas(MAX_OTRAS as u32)).is_ok());
+        assert!(comprobar_otras(&muchas(MAX_OTRAS as u32 + 1)).is_err());
+        assert!(comprobar_otras(&[ip(1), Ipv4Addr::new(8, 8, 8, 8)]).is_err());
+    }
 
     #[test]
     fn solo_redes_de_burbuja() {

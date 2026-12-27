@@ -65,15 +65,53 @@ pub fn de_confianza(dueno: u32, grupo: u32, modo: u32, uid: u32, gid: u32) -> bo
 }
 
 /// Lo que se le permite entrar a esta PC. El escudo de la app decide lo fino; esto es lo mínimo que se exige aunque la
-/// app esté tomada: que venga de otra persona de la burbuja y sea para mí o para todos.
-pub fn puede_entrar(p: &[u8], yo: Ipv4Addr) -> bool {
+/// app esté tomada: que venga de otra persona de la burbuja y sea para mí o para todos. De sus otras direcciones, solo para mí.
+pub fn puede_entrar(p: &[u8], yo: Ipv4Addr, de_otra: impl Fn(Ipv4Addr) -> bool) -> bool {
     let Some(v) = Vista::leer(p) else {
         return false;
     };
     let ([a, b, c, _], de) = (yo.octets(), v.de.octets());
     let para_todos =
         v.para.is_broadcast() || v.para.is_multicast() || v.para == Ipv4Addr::new(a, b, c, 255);
-    de[..3] == [a, b, c] && !matches!(de[3], 0 | 255) && v.de != yo && (v.para == yo || para_todos)
+    if de[..3] != [a, b, c] {
+        return v.para == yo && de_otra(v.de);
+    }
+    !matches!(de[3], 0 | 255) && v.de != yo && (v.para == yo || para_todos)
+}
+
+/// Una línea de `/proc/net/route`.
+#[derive(Debug, PartialEq)]
+pub struct RutaDeProc {
+    pub tarjeta: String,
+    pub red: Ipv4Addr,
+    pub prefijo: u8,
+    /// Por qué puerta. `0.0.0.0` si la red está ahí mismo.
+    pub salto: Ipv4Addr,
+}
+/// Las direcciones van en hexadecimal, con los bytes en el orden de la memoria.
+pub fn rutas_de(texto: &str) -> Vec<RutaDeProc> {
+    let una = |renglon: &str| {
+        let c: Vec<&str> = renglon.split_whitespace().collect();
+        let ip = |i: usize| {
+            let n = u32::from_str_radix(c.get(i)?, 16).ok()?;
+            Some(Ipv4Addr::from(n.to_ne_bytes()))
+        };
+        Some(RutaDeProc {
+            tarjeta: c.first()?.to_string(),
+            red: ip(1)?,
+            prefijo: ip(7)?.to_bits().count_ones() as u8,
+            salto: ip(2)?,
+        })
+    };
+    texto.lines().skip(1).filter_map(una).collect()
+}
+/// Los servidores de un `resolv.conf`.
+pub fn dns_de(texto: &str) -> Vec<Ipv4Addr> {
+    let uno = |renglon: &str| {
+        let mut c = renglon.split_whitespace();
+        (c.next()? == "nameserver").then(|| c.next()?.parse().ok())?
+    };
+    texto.lines().filter_map(uno).collect()
 }
 
 /// Lo que se le pide al núcleo sobre la tarjeta por netlink (`man 7 rtnetlink`). Los números son parte de su interfaz
@@ -298,7 +336,8 @@ mod pruebas {
                 SocketAddrV4::new(de.into(), 1),
                 SocketAddrV4::new(para.into(), 2),
             );
-            puede_entrar(&nuevo_udp(de, para, b"x"), YO)
+            let radmin = |ip| ip == Ipv4Addr::new(26, 1, 2, 3);
+            puede_entrar(&nuevo_udp(de, para, b"x"), YO, radmin)
         };
         let otro = [192, 168, 213, 3];
         for para in [YO.octets(), [192, 168, 213, 255], [255; 4], [224, 0, 2, 60]] {
@@ -318,7 +357,34 @@ mod pruebas {
         ] {
             assert!(!entra(de, para), "{de:?} -> {para:?}");
         }
-        assert!(!puede_entrar(b"basura", YO));
+        let radmin = [26, 1, 2, 3];
+        assert!(entra(radmin, YO.octets()) && !entra([26, 1, 2, 4], YO.octets()));
+        assert!(!entra(radmin, [255; 4]) && !entra(radmin, [192, 168, 213, 255]));
+        assert!(!puede_entrar(b"basura", YO, |_| true));
+    }
+
+    #[test]
+    #[cfg(target_endian = "little")]
+    fn rutas_y_dns() {
+        let t = "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\tMTU\tWindow\tIRTT\n\
+                 wlan0\t00000000\t0101A8C0\t0003\t0\t0\t600\t00000000\t0\t0\t0\n\
+                 docker0\t000011AC\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0\nroto\tzz\n";
+        let ruta = |tarjeta: &str, red: &str, prefijo, salto: &str| RutaDeProc {
+            tarjeta: tarjeta.into(),
+            red: red.parse().unwrap(),
+            prefijo,
+            salto: salto.parse().unwrap(),
+        };
+        let esperadas = [
+            ruta("wlan0", "0.0.0.0", 0, "192.168.1.1"),
+            ruta("docker0", "172.17.0.0", 16, "0.0.0.0"),
+        ];
+        assert_eq!(rutas_de(t), esperadas);
+        let t = "# de prueba\nnameserver 192.168.1.1\nnameserver fe80::1\nsearch casa\nnameserver\n nameserver 10.0.0.53\n";
+        assert_eq!(
+            dns_de(t),
+            ["192.168.1.1", "10.0.0.53"].map(|s| s.parse::<Ipv4Addr>().unwrap())
+        );
     }
 
     /// Los mismos bytes que arma `ip` (visto en `include/uapi/linux/rtnetlink.h`), en una PC de orden chico.

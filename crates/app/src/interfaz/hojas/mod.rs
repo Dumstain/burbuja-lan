@@ -79,6 +79,8 @@ pub struct Memoria {
     pub por_entrar: Option<(Orden, Option<Id>)>,
     /// El enlace de mi burbuja que se pidió cambiar.
     pub enlace_viejo: Option<String>,
+    /// La versión nueva que espera es la que se bajó aquí, no una que la persona abrió.
+    pub la_baje: bool,
     /// Cuándo se vio por primera vez la hoja que está puesta. Las preguntas no contestan de inmediato, y con la ventana
     /// guardada nadie las lee.
     pub desde: Option<f64>,
@@ -193,6 +195,7 @@ impl Hoja {
             },
             Hoja::DejarBurbuja => t.enlace_burbuja_titulo.into(),
             Hoja::CerrarBurbuja => t.cerrar_burbuja_titulo.into(),
+            Hoja::VersionNueva if m.la_baje => t.ya_esta_lista.into(),
             Hoja::VersionNueva => t.version_nueva.into(),
             Hoja::QuitarAmigo(id) => t.quitar_amigo_titulo(&identidad::en_medio(v.e, *id, t)),
             Hoja::QuitarCapsula => m

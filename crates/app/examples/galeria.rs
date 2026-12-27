@@ -272,7 +272,7 @@ fn botones(ui: &mut Ui, _: &Fondo, m: &mut Memoria) {
         Icono::Copiar,
         Icono::Persona,
         Icono::Rayo,
-        Icono::Puente,
+        Icono::Faro,
         Icono::Radar,
         Icono::Luna,
         Icono::Sol,

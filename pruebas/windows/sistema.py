@@ -42,7 +42,7 @@ def ajena(ip):
 
 
 def tapar(texto):
-    texto = re.sub(r"(burbuja-lan\.pages\.dev/|burbuja://)([ua])([#/])[a-z2-7]{20,}[^\s\"'<>]*", r"\1\2\3(…)", str(texto))
+    texto = re.sub(r"(burbujalan\.com/(?:en/)?|burbuja-lan\.pages\.dev/(?:en/)?|burbuja://)([ua])([#/])[a-z2-7]{20,}[^\s\"'<>]*", r"\1\2\3(…)", str(texto))
     for forma in (V4, V6):
         texto = forma.sub(lambda m: "(ip)" if ajena(m.group(0)) else m.group(0), texto)
     return texto

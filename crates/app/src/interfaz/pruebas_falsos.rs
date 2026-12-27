@@ -28,6 +28,15 @@ pub struct Falsos {
     /// Quitar Burbuja pediría permiso, y la pregunta del sistema que sigue sin contestar.
     pub con_permiso: Rc<Cell<bool>>,
     pub pregunta: Rc<RefCell<Option<Sender<()>>>>,
+    /// Hay una versión nueva de la que avisar, cuántas veces se preguntó y cuántas solo se limpió.
+    pub hay_version: Rc<Cell<bool>>,
+    pub busco: Rc<Cell<u32>>,
+    pub limpio: Rc<Cell<u32>>,
+    /// La que no está en el menú Inicio no se cambia.
+    pub sin_bajar: Rc<Cell<bool>>,
+    /// Por dónde se dice cómo va, y si la que se abrió sigue en camino.
+    pub baja: Rc<RefCell<Option<Sender<Avance>>>>,
+    pub abre: Rc<RefCell<Option<Sender<()>>>>,
 }
 impl Servicios for Falsos {
     fn elegir(&self, que: QueArchivo, _: &str) -> Receiver<PathBuf> {
@@ -77,6 +86,34 @@ impl Servicios for Falsos {
         if let Some(n) = self.numero.borrow().clone() {
             let _ = dice.send(n);
         }
+        oye
+    }
+    fn buscar_version(&self, pregunta: bool) -> Receiver<()> {
+        let cuenta = if pregunta { &self.busco } else { &self.limpio };
+        cuenta.set(cuenta.get() + 1);
+        let (dice, oye) = channel();
+        if pregunta && self.hay_version.get() {
+            let _ = dice.send(());
+        }
+        oye
+    }
+    fn dejar_version(&self) {
+        self.hay_version.set(false);
+    }
+    fn bajar_version(&self) -> Option<Receiver<Avance>> {
+        if self.sin_bajar.get() {
+            return None;
+        }
+        let (dice, oye) = channel();
+        assert!(self.baja.replace(Some(dice)).is_none(), "se bajó dos veces");
+        Some(oye)
+    }
+    fn abrir_version(&self) -> Receiver<()> {
+        let (dice, oye) = channel();
+        assert!(
+            self.abre.replace(Some(dice)).is_none(),
+            "se abrió dos veces"
+        );
         oye
     }
 }

@@ -44,7 +44,7 @@ def mi_burbuja():
     # La invitación.
     a.abre("invitar", "invitar")
     foto("invitar", a)
-    forma, huellas = re.compile(r"(Entra a mi burbuja para jugar: https://burbuja-lan\.pages\.dev|Join my bubble to play: https://burbuja-lan\.pages\.dev/en)"
+    forma, huellas = re.compile(r"(Entra a mi burbuja para jugar: https://burbujalan\.com|Join my bubble to play: https://burbujalan\.com/en)"
                                 r"/u#[a-z2-7]{52}\.[a-z2-7]{26}(\.[^\s]*)?"), []
     while len(set(huellas)) < 2 and len(huellas) < 4:
         if huellas:

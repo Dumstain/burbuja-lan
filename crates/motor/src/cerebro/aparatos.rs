@@ -171,6 +171,7 @@ impl Cerebro {
                 self.restos = Some(false);
                 self.resuelto(&[Codigo::PermisoNegado, Codigo::TarjetaFallo]);
                 self.poner_grupos();
+                self.poner_otras();
                 self.poner_oreja(ip);
                 self.revisar_servidor();
             }

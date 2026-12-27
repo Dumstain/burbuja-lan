@@ -117,3 +117,24 @@ fn en_reposo_con_diez_amigos() {
         gasto / 11.0
     );
 }
+
+/// Mi burbuja abierta y sin juego elegido: lo que cuesta ver si abro alguno de los que de verdad hay en esta PC.
+#[test]
+#[ignore = "mide; se corre a mano"]
+#[cfg(windows)]
+fn en_la_sala_sin_juego() {
+    for (que, cada) in [("sin mirar", 3600), ("cada 2 s", 2)] {
+        let ana = Nodo::con("Ana", |o| {
+            o.tiempos.vigia = Duration::from_secs(cada);
+            o.ludoteca = Arc::new(crate::sistema::MisJuegos::default());
+        });
+        ana.bien(Orden::BuscarJuegos);
+        abrir(&ana);
+        thread::sleep(Duration::from_secs(5));
+        let ((_, t0), desde) = (uso(), Instant::now());
+        thread::sleep(Duration::from_secs(60));
+        let gasto = (uso().1 - t0).as_secs_f64() / desde.elapsed().as_secs_f64() * 100.0;
+        let cuantos = ana.estado().juegos.len();
+        eprintln!("{cuantos} juegos, {que}: {gasto:.3} % de un núcleo");
+    }
+}

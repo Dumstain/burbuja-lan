@@ -221,6 +221,15 @@ fn listo_se_dice_con_palabra_y_solo_si_hay_juego() {
     assert!(de(&r, "Marisol").listo && !de(&r, "Bruno").listo);
     assert_eq!(de(&r, "Marisol").detalle.as_deref(), Some("Listo"));
     let s = e.sala.as_mut().unwrap();
+    // Quien ya lo abrió también, y de quien abrió la burbuja no se dice.
+    s.gente.iter_mut().for_each(|m| m.jugando = true);
+    assert!(de(&armar(&e), "Bruno").listo);
+    let s = e.sala.as_mut().unwrap();
+    s.gente
+        .iter_mut()
+        .for_each(|m| m.anfitrion = m.nombre == "Bruno");
+    assert!(!de(&armar(&e), "Bruno").listo);
+    let s = e.sala.as_mut().unwrap();
     s.juego = None::<JuegoEnSala>;
     assert!(!de(&armar(&e), "Marisol").listo);
 }

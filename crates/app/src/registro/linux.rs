@@ -89,6 +89,11 @@ pub fn se_puede_quitar() -> bool {
     })
 }
 
+/// Aquí un programa abierto sí se puede borrar.
+pub fn borrar_al_terminar(carpeta: &Path) -> anyhow::Result<()> {
+    Ok(std::fs::remove_dir_all(carpeta)?)
+}
+
 /// Quita el esquema y el acceso. Si son de otra copia de Burbuja, los deja como están.
 pub fn quitar() -> anyhow::Result<()> {
     if se_puede_quitar() {

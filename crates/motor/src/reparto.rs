@@ -1,9 +1,9 @@
 //! Por dónde va cada paquete. No sabe nada de amigos ni de pantallas: mira una tabla que el cerebro cambia entera y de golpe.
-use crate::{cubeta::Cubeta, mensajes::ANFITRION};
+use crate::{charlas::Charlas, cubeta::Cubeta, mensajes::ANFITRION};
 use adaptador::Tarjeta;
 use comun::{
     Id,
-    paquete::{UDP, Vista, es_difusion},
+    paquete::{TCP, UDP, Vista, es_difusion, traducir},
 };
 use escudo::{Escudo, Veredicto};
 use red::{Enlace, Paquete};
@@ -11,7 +11,7 @@ use std::{
     collections::HashMap,
     net::Ipv4Addr,
     sync::{
-        Arc, Mutex, PoisonError, RwLock,
+        Arc, Mutex, MutexGuard, PoisonError, RwLock,
         atomic::{AtomicU64, Ordering::Relaxed},
     },
     time::Instant,
@@ -23,6 +23,9 @@ const AVISOS: (u32, u32) = (300, 600);
 const AVISOS_AJENOS: (u32, u32) = (400, 800);
 /// Paquetes para una sola persona que el anfitrión pasa de mano. Una partida usa unos cien; descargar un mundo, miles.
 const DE_PASO: (u32, u32) = (5000, 5000);
+/// Las páginas del módem, la impresora y demás aparatos de una casa. Por las otras direcciones de alguien no se va a ellas: nadie debe
+/// poder poner ahí una suya que pida la contraseña.
+const PAGINAS: [u16; 4] = [80, 443, 8080, 8443];
 
 /// Lo único que el reparto le pide a un enlace.
 pub(crate) trait Boca: Send + Sync {
@@ -51,6 +54,8 @@ pub(crate) struct Tabla {
     pub puertos_del_cable: Vec<u16>,
     pub escudo: Arc<Escudo>,
     pub tarjeta: Option<Arc<dyn Tarjeta>>,
+    /// Direcciones que alguien tiene en otras tarjetas, y su lugar: lo que se les mande es para esa persona.
+    pub otras: Arc<HashMap<Ipv4Addr, u8>>,
 }
 
 impl Tabla {
@@ -97,6 +102,7 @@ pub(crate) struct Reparto {
     tabla: RwLock<Option<Arc<Tabla>>>,
     /// Por origen y destino. Sobreviven a los cambios de tabla.
     topes: Mutex<HashMap<(u8, u8, bool), Cubeta>>,
+    charlas: Mutex<Charlas>,
     cuentas: [AtomicU64; FINES],
 }
 
@@ -105,6 +111,7 @@ impl Reparto {
         Reparto {
             tabla: RwLock::new(None),
             topes: Mutex::default(),
+            charlas: Mutex::default(),
             cuentas: std::array::from_fn(|_| AtomicU64::new(0)),
         }
     }
@@ -136,6 +143,10 @@ impl Reparto {
         .map(|(f, n)| format!("{f:?} {n}"))
         .collect::<Vec<_>>()
         .join(", ")
+    }
+
+    fn charlas(&self) -> MutexGuard<'_, Charlas> {
+        self.charlas.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn cabe(
@@ -173,6 +184,22 @@ impl Reparto {
         if v.proto == UDP && t.puertos_del_cable.contains(&v.puerto_de) {
             return Fin::Tunel;
         }
+        let otra = t.otras.get(&v.para).map(|lugar| (v.para, *lugar));
+        let traducido = match otra {
+            Some(_) if !matches!(v.proto, TCP | UDP) => return Fin::SinCamino,
+            Some(_) if PAGINAS.contains(&v.puerto_para) => return Fin::SinCamino,
+            Some((_, lugar)) => {
+                let mut p = p.to_vec();
+                traducir(&mut p, t.mi_ip, ip_en(t.mi_ip, lugar));
+                Some(p)
+            }
+            None => None,
+        };
+        let (p, v) = match traducido.as_deref().map(|p| (p, Vista::leer(p))) {
+            Some((p, Some(v))) => (p, v),
+            Some(_) => return Fin::Raro,
+            None => (p, v),
+        };
         let ahora = Instant::now();
         if t.escudo.sale(&v, ahora) != Veredicto::Pasa {
             return Fin::Escudo;
@@ -187,8 +214,12 @@ impl Reparto {
             }
             t.puestos.iter().filter(|a| mandar(a, true)).count() > 0
         } else {
-            t.puesto(v.para.octets()[3])
-                .is_some_and(|a| mandar(a, false))
+            let lugar = v.para.octets()[3];
+            if !t.otras.is_empty() {
+                let otra = otra.map(|(ip, _)| ip);
+                self.charlas().salio(&v, lugar, otra, ahora);
+            }
+            t.puesto(lugar).is_some_and(|a| mandar(a, false))
         };
         if salio { Fin::Salio } else { Fin::SinCamino }
     }
@@ -224,8 +255,20 @@ impl Reparto {
             if t.escudo.entra(&v, ahora) != Veredicto::Pasa {
                 return Fin::Escudo;
             }
+            let otra = (!t.otras.is_empty() && !p.difusion)
+                .then(|| self.charlas().entra(&v, origen, ahora))
+                .flatten()
+                .filter(|ip| t.otras.get(ip) == Some(&origen));
+            let datos = match otra {
+                Some(ip) => {
+                    let mut p = Vec::from(p.datos);
+                    traducir(&mut p, ip, t.mi_ip);
+                    p.into()
+                }
+                None => p.datos,
+            };
             return match &t.tarjeta {
-                Some(tarjeta) if tarjeta.escribir(p.datos) => Fin::Entro,
+                Some(tarjeta) if tarjeta.escribir(datos) => Fin::Entro,
                 _ => Fin::SinTarjeta,
             };
         }

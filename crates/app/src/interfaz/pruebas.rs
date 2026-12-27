@@ -14,7 +14,7 @@ use eframe::egui::{
 };
 use falsos::{Falsos, Titere};
 use mentira::Mentira;
-use servicios::QueArchivo;
+use servicios::{Avance, QueArchivo};
 use std::time::Duration;
 
 #[path = "pruebas_archivos.rs"]
@@ -43,6 +43,8 @@ mod guardada;
 mod horas;
 #[path = "pruebas_juegos.rs"]
 mod juegos;
+#[path = "pruebas_novedad.rs"]
+mod novedad;
 #[path = "pruebas_preguntas.rs"]
 mod preguntas;
 #[path = "pruebas_quitar.rs"]
@@ -80,6 +82,8 @@ struct Mesa {
     formas: Vec<Shape>,
     /// Pidió cerrar la ventana.
     cerro: bool,
+    /// La última página que se abrió.
+    pagina: String,
     /// Dibujar también el techo, y lo que se le pidió.
     con_techo: bool,
     al_techo: Option<Accion>,
@@ -120,6 +124,7 @@ impl Mesa {
             pintado: vec![],
             formas: vec![],
             cerro: false,
+            pagina: String::new(),
             con_techo: false,
             al_techo: None,
             medida: vec2(1180., 760.),
@@ -145,11 +150,12 @@ impl Mesa {
             focused: true,
             ..Default::default()
         };
+        let frase = self.i.frase();
         let mut sale = self.ctx.run_ui(entrada, |ui| {
             self.i.cuadro(ui, &self.fondo);
             if self.con_techo {
                 let t = Techo {
-                    frase: "",
+                    frase: &frase,
                     minimizar: "minimizar",
                     agrandar: "agrandar",
                     cerrar: "cerrar la ventana",
@@ -160,8 +166,10 @@ impl Mesa {
         });
         sale.textures_delta.clear();
         for c in &sale.platform_output.commands {
-            if let OutputCommand::CopyText(t) = c {
-                self.copiado.clone_from(t);
+            match c {
+                OutputCommand::CopyText(t) => self.copiado.clone_from(t),
+                OutputCommand::OpenUrl(u) => self.pagina.clone_from(&u.url),
+                _ => {}
             }
         }
         self.cerro |= sale

@@ -7,6 +7,7 @@ use crate::{
     imagenes::Huella,
     texto::{NOMBRE, NOMBRE_JUEGO, limpiar},
 };
+use adaptador::es_de_casa;
 use comun::{
     Id,
     api::{EstadoServidor, Foto, Paso, Presencia},
@@ -14,12 +15,17 @@ use comun::{
 };
 use red::Senas;
 use serde::{Deserialize, Serialize};
-use std::{collections::HashSet, net::Ipv4Addr};
+use std::{
+    collections::{HashMap, HashSet},
+    net::Ipv4Addr,
+};
 
 /// Sube solo si dos versiones ya no pueden entenderse.
 pub(crate) const PROTOCOLO: u16 = 1;
 /// Personas en una sala, contando a quien la abrió.
 pub(crate) const TOPE_GENTE: usize = 16;
+/// Direcciones de sus otras tarjetas que cuenta cada persona.
+pub(crate) const TOPE_OTRAS: usize = 8;
 /// Último número de la dirección de quien abre la burbuja.
 pub(crate) const ANFITRION: u8 = 1;
 
@@ -230,6 +236,29 @@ pub(crate) enum MsjSala {
         para: u8,
         firma: Firma,
     },
+    /// Al anfitrión: las direcciones que mi PC tiene en otras tarjetas. **Lleva IP**, siempre privadas.
+    TambienSoy(Vec<Ipv4Addr>),
+    /// Del anfitrión: las de todos, contando las suyas, por lugar.
+    Tambien(Vec<(u8, Vec<Ipv4Addr>)>),
+}
+
+/// Las otras direcciones que cuenta alguien. Con una mala no vale ninguna.
+pub(crate) fn otras_limpias(v: Vec<Ipv4Addr>) -> Option<Vec<Ipv4Addr>> {
+    let mut vistas = HashSet::new();
+    let bien = v.len() <= TOPE_OTRAS && v.iter().all(|ip| es_de_casa(*ip) && vistas.insert(*ip));
+    bien.then_some(v)
+}
+/// Lo mismo, con las de todos.
+pub(crate) fn todas_limpias(v: Vec<(u8, Vec<Ipv4Addr>)>) -> Option<HashMap<u8, Vec<Ipv4Addr>>> {
+    let n = v.len();
+    if n > TOPE_GENTE {
+        return None;
+    }
+    let m: HashMap<_, _> = v
+        .into_iter()
+        .map(|(lugar, v)| Some((lugar, otras_limpias(v)?)))
+        .collect::<Option<_>>()?;
+    (m.len() == n && !m.contains_key(&0) && !m.contains_key(&255)).then_some(m)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -478,6 +507,46 @@ mod pruebas {
                 juego: None
             }
         );
+    }
+
+    #[test]
+    fn direcciones_mentirosas() {
+        let ip = |s: &str| s.parse::<Ipv4Addr>().unwrap();
+        let buenas = vec![ip("26.224.160.59"), ip("172.29.240.1"), ip("192.168.1.40")];
+        assert_eq!(otras_limpias(buenas.clone()), Some(buenas.clone()));
+        for mala in [
+            "8.8.8.8",
+            "127.0.0.1",
+            "169.254.1.1",
+            "224.0.2.60",
+            "0.0.0.0",
+            "255.255.255.255",
+            "172.32.0.1",
+            "100.128.0.1",
+            "27.0.0.1",
+        ] {
+            let v = vec![buenas[0], ip(mala)];
+            assert_eq!(otras_limpias(v), None, "{mala}");
+        }
+        assert_eq!(otras_limpias(vec![buenas[0]; 2]), None, "repetida");
+        let muchas = |n: u32| (0..n).map(|n| Ipv4Addr::from((10 << 24) + n)).collect();
+        assert!(otras_limpias(muchas(8)).is_some());
+        assert!(otras_limpias(muchas(300)).is_none());
+
+        let todas = |v: Vec<u8>| todas_limpias(v.into_iter().map(|l| (l, muchas(2))).collect());
+        assert_eq!(todas(vec![1, 2, 9]).unwrap().len(), 3);
+        assert!(todas(vec![1, 2, 2]).is_none() && todas(vec![0]).is_none());
+        assert!(todas((1..=17).collect()).is_none());
+        assert!(todas_limpias(vec![(1, buenas), (2, vec![ip("8.8.8.8")])]).is_none());
+    }
+
+    /// Una versión anterior no los conoce, los pasa por alto y entiende todo lo demás.
+    #[test]
+    fn los_mensajes_nuevos_van_al_final() {
+        let numero = |m| postcard::to_allocvec(&m).unwrap()[0];
+        assert_eq!(numero(MsjSala::Imagen([0; 32], vec![])), 13);
+        assert_eq!(numero(MsjSala::TambienSoy(vec![])), 16);
+        assert_eq!(numero(MsjSala::Tambien(vec![])), 17);
     }
 
     /// Lo más grande que manda el anfitrión cabe de sobra en un mensaje entre conocidos (256 KB).

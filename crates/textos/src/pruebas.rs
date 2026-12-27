@@ -157,6 +157,43 @@ fn ninguna_queda_vacia_ni_con_huecos() {
     }
 }
 
+/// Lo que se ve dice «faro», siempre: con dos palabras para lo mismo nadie junta las dos cosas. Y «Ocultar mi IP» anunciaba el beneficio
+/// sin el costo.
+#[test]
+fn la_gente_lee_faro_y_nunca_puente() {
+    for (t, _) in idiomas() {
+        let frases = t.todas().into_iter().map(|(_, f)| f);
+        let problemas = CODIGOS.map(|c| t.problema(&Problema::nuevo(c)));
+        frases
+            .chain(problemas)
+            .for_each(|f| dice_faro("la app", &f));
+    }
+    for (donde, texto) in [
+        ("README.md", include_str!("../../../README.md")),
+        ("README.en.md", include_str!("../../../README.en.md")),
+        ("SECURITY.md", include_str!("../../../SECURITY.md")),
+        (
+            "LEEME.txt",
+            include_str!("../../../paquete/linux/LEEME.txt"),
+        ),
+        ("privacidad.md", include_str!("../../../docs/privacidad.md")),
+        ("es.js", include_str!("../../../pagina/src/textos/es.js")),
+        ("en.js", include_str!("../../../pagina/src/textos/en.js")),
+    ] {
+        // La guía conserva el nombre de su archivo.
+        let texto = texto.replace("puente-propio.md", "");
+        texto.lines().for_each(|l| dice_faro(donde, l));
+    }
+}
+
+#[track_caller]
+fn dice_faro(donde: &str, texto: &str) {
+    let texto = texto.to_lowercase();
+    for mala in ["ocultar mi ip", "hide my ip", "puente", "relay"] {
+        assert!(!texto.contains(mala), "{donde} dice «{mala}»: {texto}");
+    }
+}
+
 /// En los títulos se nota: el inglés lleva su apóstrofo y sus comillas, no los de la máquina de escribir.
 #[test]
 fn el_ingles_lleva_su_apostrofo_y_sus_comillas() {

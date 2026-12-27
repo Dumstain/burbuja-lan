@@ -412,6 +412,56 @@ fn tres_personas_de_principio_a_fin() {
     }
 }
 
+/// Los dos abren el juego desde Steam, como siempre, y Burbuja lo nota sin que toquen nada.
+#[test]
+fn el_juego_se_abre_por_fuera() {
+    if lienzo::se_salta() {
+        return;
+    }
+    const JUEGO: &str = "Rally de Arena";
+    let pcs = [(); 2].map(|()| Pc::con_juegos(&[(JUEGO, 7)]));
+    let [a, b] = pcs.clone();
+    let (_mundo, mut m) = Mundo::nuevo("fuera", vec![("Ana", a), ("Beto", b)]);
+    let t = m[ANA].t();
+    m.tocar(ANA, t.abrir_burbuja);
+    m.tocar(ANA, t.entendido);
+    m.lee(ANA, t.sala_lista);
+    m.tocar(ANA, t.invitar);
+    let enlace = m.copiar(ANA, t.copiar_invitacion);
+    m.cerrar_hoja(ANA);
+    m.llega_enlace(BETO, enlace);
+    m.tocar(BETO, t.entrar);
+    m.tocar(BETO, t.entendido);
+    m.en_la_misma_red(2);
+    m.tocar(ANA, t.elegir_juego);
+    m.tocar(ANA, JUEGO);
+    m.lee(BETO, t.estoy_listo);
+
+    // Beto se adelanta: está jugando, y para Ana ya está listo.
+    pcs[BETO].abrir_por_fuera(7);
+    m.lee(BETO, &t.jugando_a(JUEGO));
+    m.lee(ANA, &t.jugar(JUEGO));
+    m.lee(ANA, &t.listos(1, 1));
+    pcs[BETO].cerrar_juegos();
+    m.lee(BETO, t.estoy_listo);
+    m.lee(ANA, &t.listos(0, 1));
+
+    // Ana lo abre: a Beto le avisa como siempre.
+    pcs[ANA].abrir_por_fuera(7);
+    m.lee(ANA, &t.jugando_a(JUEGO));
+    m.lee(BETO, &t.abrir_juego(JUEGO));
+    assert!(m[BETO].sonidos.contains(&Sonido::Jugar));
+    pcs[BETO].abrir_por_fuera(7);
+    m.lee(BETO, &t.jugando_a(JUEGO));
+    m.todo_en_calma("con el juego abierto por fuera");
+    pcs[ANA].cerrar_juegos();
+    m.lee(ANA, &t.jugar(JUEGO));
+    m.lee(ANA, &t.listos(1, 1));
+    for m in &m.0 {
+        m.motor.apagar();
+    }
+}
+
 /// Cuando alguien dice que no, se arrepiente o le falla algo.
 #[test]
 fn cuando_algo_sale_mal() {

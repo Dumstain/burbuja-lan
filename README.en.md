@@ -39,8 +39,9 @@ The `.tar.gz` doesn't install dependencies: you need OpenGL/EGL, libxkbcommon, A
 Computers connect directly to each other. That's why it's fast, and why you should know this:
 
 - **The people in a bubble with you could find out your IP address.** Your other friends can't, and neither can someone who only has your number.
-  With "Hide my IP", which you turn on before you enter, the people in the bubble can't see it either. In exchange there's more lag and little room: enough for light games.
-- **A public relay introduces the computers.** It sees their addresses, never what they send: every connection is encrypted and the relay doesn't have the key. If
+- **Your connection can be Fast or Hidden.** Out of the box it's Fast: direct whenever possible. On "Hidden, slower" everything takes a detour through a lighthouse, a
+  public computer on the internet: nobody in the bubble sees your IP, but fast games won't play well. Choose it under **You**, before you enter.
+- **The lighthouse also introduces the computers.** It sees their addresses, never what they send: every connection is encrypted and the lighthouse doesn't have the key. If
   two computers can't connect directly, what they send goes through it, with more lag, or through the computer of whoever opened the bubble, who could read it.
 - **The Shield decides what can be reached on your PC.** Your games get through, and so does what you open once you're inside. Everything else stays closed:
   whatever was already open, shared folders, remote desktop, databases, services. You can see the whole list and open what's missing.
@@ -48,8 +49,8 @@ Computers connect directly to each other. That's why it's fast, and why you shou
   tools Burbuja knows, such as the most common databases; Java, Python, Node, .NET and Mono do get opened, because games run on them. Only install capsules
   from people you trust.
 
-There are no accounts, no analytics and no server of ours. So that friends can find you by your number, a public directory keeps your key and the relay you use;
-never your name or your IP. Like any internet service, the relay and the directory see the IP you connect from, even with "Hide my IP". Who gets your name,
+There are no accounts, no analytics and no server of ours. So that friends can find you by your number, a public directory keeps your key and the lighthouse you use;
+never your name or your IP. Like any internet service, the lighthouse and the directory see the IP you connect from, even with your connection on Hidden. Who gets your name,
 your avatar and your photo, and what else can be known about you: [privacy](docs/privacidad.md#in-english).
 
 ## Games
@@ -61,8 +62,8 @@ Does the game need something else? That's what **capsules** are for. The communi
 on the host's PC, or a way to start a server the host already has, if they approve it. Some take you straight into your friend's match with one tap.
 [How to make one](docs/capsulas.md) (in Spanish).
 
-This is a first release, and many real games haven't been tried between two homes yet. If the match doesn't show up, close the game and open it again with the
-bubble already open. If the game accepts an IP, click your friend and copy "Their address here". In the **Shield**, "Test the network" tells you who can hear you.
+This is a first release. Blur has already been played between two homes; many other real games haven't been tried that way yet. If the match doesn't show up,
+close the game and open it again with the bubble already open. If the game accepts an IP, click your friend and copy "Their address here". In the **Shield**, "Test the network" tells you who can hear you.
 Still nothing? [Tell us](https://github.com/Dumstain/burbuja-lan/issues).
 
 ## Windows says it doesn't recognize the app
@@ -75,6 +76,11 @@ gh attestation verify Burbuja-LAN.exe --repo Dumstain/burbuja-lan
 ```
 
 If Smart App Control is on in Windows 11, it won't let the app open.
+
+## New versions
+
+When there is one, Burbuja tells you. If you choose "Update", it downloads it, checks that it's the one we published, and switches to it by itself. On
+Linux, or if you didn't keep it in the Start menu, that button takes you to the website. You can turn the notice off in **You**.
 
 ## Removing it
 

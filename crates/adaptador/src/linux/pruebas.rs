@@ -104,6 +104,12 @@ impl Aparato for Eco {
         self.entra.send(&p).unwrap();
         vec![]
     }
+    fn poner_otras(&mut self, v: Vec<Ipv4Addr>) {
+        self.poner_grupos(v);
+    }
+    fn notas(&mut self) -> Vec<String> {
+        vec![]
+    }
 }
 
 /// No es una prueba: es lo que corre el proceso hijo.
@@ -205,6 +211,8 @@ async fn de_principio_a_fin() {
     }
     t.poner_grupos(vec![Ipv4Addr::new(239, 1, 1, 1)]).unwrap();
     assert_eq!(datos(&sale(&t).await), b"[239.1.1.1]");
+    t.poner_otras(vec![Ipv4Addr::new(26, 1, 2, 3)]).unwrap();
+    assert_eq!(datos(&sale(&t).await), b"[26.1.2.3]");
 
     assert!(dice(&d, "encendida").await);
     t.cerrar().await;
@@ -509,6 +517,35 @@ fn proceso_con_tarjeta() {
         s.recv_from(&mut b).is_err(),
         "entró algo de fuera de la burbuja"
     );
+
+    // Una dirección que alguien tiene en otra tarjeta: con su ruta sale por aquí, y lo que venga de ella entra.
+    let radmin = Ipv4Addr::new(26, 1, 2, 3);
+    let de_radmin = nuevo_udp(
+        SocketAddrV4::new(radmin, 6000),
+        SocketAddrV4::new(YO, puerto),
+        b"de lejos",
+    );
+    red.otras.pedir(vec![radmin, Ipv4Addr::new(8, 8, 8, 8)]);
+    let desde = Instant::now();
+    while !red.otras.puestas.tiene(radmin) {
+        let notas = red.otras.notas();
+        assert!(desde.elapsed() < PACIENCIA, "nunca se puso: {notas:?}");
+        std::thread::sleep(poco / 4);
+    }
+    assert_eq!(salio(&mut red, radmin, b"a otra"), [(YO, radmin)]);
+    red.escribir(&de_radmin);
+    let (n, de) = s.recv_from(&mut b).unwrap();
+    assert_eq!((&b[..n], de.ip()), (&b"de lejos"[..], radmin.into()));
+    assert!(s.send_to(b"x", ("8.8.8.8", 1)).is_err(), "esa no se pone");
+    red.otras.pedir(vec![]);
+    while red.otras.puestas.tiene(radmin) {
+        assert!(desde.elapsed() < PACIENCIA, "nunca se quitó");
+        std::thread::sleep(poco / 4);
+    }
+    std::thread::sleep(poco);
+    assert!(s.send_to(b"x", (radmin, 1)).is_err(), "quedó su ruta");
+    red.escribir(&de_radmin);
+    assert!(s.recv_from(&mut b).is_err(), "ya no es de nadie");
 
     // Al quitar el grupo ya no hay por dónde mandarle: esta red no tiene más salidas.
     assert_eq!(red.poner_grupos(vec![]), [""; 0]);

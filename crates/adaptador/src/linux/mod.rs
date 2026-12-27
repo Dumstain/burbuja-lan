@@ -12,6 +12,7 @@
 //! Lo que esto no puede evitar: un programa de la misma persona puede meterse dentro de la app, o cambiar el ejecutable si
 //! no se instaló con un paquete. Por eso el ayudante no se fía de la app.
 mod ayudante;
+mod caminos;
 mod cortafuegos;
 mod puro;
 mod quien;
@@ -25,6 +26,7 @@ use crate::{Aviso, Avisos, Config, Fallo, Tarjeta, cliente};
 use puro::{Codigo, por_que_salio};
 use std::{
     io::{self, Read},
+    net::Ipv4Addr,
     os::{fd::OwnedFd, unix::net::UnixStream},
     process::{Child, Stdio},
     sync::Arc,
@@ -51,6 +53,11 @@ pub fn ayudante(argumentos: &[String]) -> i32 {
         _ => Codigo::MalLlamado,
     };
     codigo as i32
+}
+
+pub fn direcciones() -> Vec<(Ipv4Addr, u8)> {
+    let todas = red::direcciones(true).unwrap_or_default().into_iter();
+    todas.map(|(_, ip, prefijo)| (ip, prefijo)).collect()
 }
 
 pub async fn abrir(config: Config, avisos: Avisos) -> Result<Arc<dyn Tarjeta>, Fallo> {

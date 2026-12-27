@@ -7,8 +7,8 @@ licencia = "MIT"
 clase = "receta"
 
 [resumen]
-es = "Campañas contra infectados, en la PC de quien abre la partida. Sin probar todavía entre dos PC. A los demás el juego se les abre ya conectado."
-en = "Campaigns against the infected, on the PC of whoever opens the match. Not yet tested between two PCs. For everyone else, the game opens already connected."
+es = "Campañas contra infectados. Sin probar todavía entre dos PC. A los demás el juego se les abre ya conectado."
+en = "Campaigns against the infected. Not yet tested between two PCs. For everyone else, the game opens already connected."
 
 [juego]
 ejecutables = ["left4dead2.exe"]

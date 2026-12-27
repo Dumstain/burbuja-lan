@@ -13,7 +13,7 @@ use crate::{
 };
 use comun::{
     Id,
-    api::{Camino, Miembro, Orden, Presencia},
+    api::{Camino, Miembro, Orden, Presencia, Sala},
     enlace,
 };
 use eframe::egui::{Align2, Color32, Role, Sense, Ui, WidgetInfo, pos2, vec2};
@@ -37,7 +37,7 @@ pub fn hoja(ui: &mut Ui, v: &mut Vista, id: Id) {
         lineas.push(camino(&anfitrion, m, t, c.bien, c.ojo, c.suave));
         if palabras::le_falta_red(m) {
             lineas.push((Icono::Atencion, t.pidele_red.into(), c.ojo));
-        } else if m.listo && s.juego.is_some() {
+        } else if palabras::esta_listo(m) && s.juego.is_some() {
             lineas.push((Icono::Palomita, t.listo.into(), c.bien));
         }
     } else if duerme {
@@ -49,25 +49,37 @@ pub fn hoja(ui: &mut Ui, v: &mut Vista, id: Id) {
             lineas.push((Icono::Mando, t.jugando_a(j), c.suave));
         }
     }
+    let por_que = miembro.and_then(|(s, m)| por_que_faro(s, m, t));
     entrada(ui, 0, |ui| {
         const LADO: f32 = 84.;
         let ancho = ui.available_width();
         let (caja, r) = ui.allocate_exact_size(vec2(ancho, LADO + 4.), Sense::hover());
-        let dice: Vec<&str> = lineas.iter().map(|l| l.1.as_str()).collect();
+        let mut dice: Vec<&str> = lineas.iter().map(|l| l.1.as_str()).collect();
+        if let Some(d) = por_que {
+            dice.insert(1, d.trim_end_matches('.'));
+        }
         r.widget_info(|| WidgetInfo::labeled(Role::Label, true, dice.join(". ")));
         let p = ui.painter();
         let centro = pos2(caja.left() + LADO / 2., caja.center().y);
         cara(p, centro, LADO, retrato);
         let x = caja.left() + LADO + 22.;
         let alto = 32.;
-        let arriba = caja.center().y - alto * (lineas.len() as f32 - 1.) / 2.;
+        // Lo que ocupa el porqué, debajo del primer renglón.
+        let extra = if por_que.is_some() { 20. } else { 0. };
+        let arriba = caja.center().y - (alto * (lineas.len() as f32 - 1.) + extra) / 2.;
         for (i, (icono, texto, color)) in lineas.iter().enumerate() {
-            let y = arriba + alto * i as f32;
+            let y = arriba + alto * i as f32 + if i > 0 { extra } else { 0. };
             iconos::pintar(p, *icono, pos2(x + 11., y), 24., TRAZO, *color);
             let hueco = caja.right() - x - 34.;
             let g = renglon_de(p, texto, Peso::Normal, letra::NOMBRE, *color, hueco);
             let donde = pos2(x + 34., y);
             poner(p, donde, Align2::LEFT_CENTER, g, letra::NOMBRE, *color);
+        }
+        if let Some(d) = por_que {
+            let hueco = caja.right() - x - 34.;
+            let g = renglon_de(p, d, Peso::Normal, letra::DETALLE, c.suave, hueco);
+            let donde = pos2(x + 34., arriba + 23.);
+            poner(p, donde, Align2::LEFT_CENTER, g, letra::DETALLE, c.suave);
         }
     });
     entrada(ui, 1, |ui| {
@@ -143,11 +155,24 @@ fn camino(
     // Sin medida todavía no se inventa un número.
     match (m.camino, m.ms) {
         (Camino::Directo, Some(ms)) => (Icono::Rayo, t.directo(ms), bien),
-        (Camino::Puente, Some(ms)) => (Icono::Puente, t.por_puente(ms), ojo),
+        (Camino::Puente, Some(ms)) => (Icono::Faro, t.por_faro(ms), ojo),
         (Camino::Anfitrion, Some(ms)) => (Icono::Persona, t.a_traves(anfitrion, ms), ojo),
         (Camino::Perdido, _) => (Icono::Atencion, t.sin_conexion.into(), suave),
         _ => (Icono::Radar, t.conectando.into(), suave),
     }
+}
+
+/// Por qué se va por un faro: así se sabe qué se puede cambiar, y quién. Va bajo el primer renglón.
+fn por_que_faro(s: &Sala, m: &Miembro, t: &Frases) -> Option<&'static str> {
+    if m.camino != Camino::Puente || m.ms.is_none() {
+        return None;
+    }
+    Some(match (s.ocultando_ip, m.oculta) {
+        (true, true) => t.faro_por_los_dos,
+        (true, false) => t.faro_por_mi,
+        (false, true) => t.faro_por_su,
+        (false, false) => t.faro_por_modem,
+    })
 }
 
 /// Los amigos que no cupieron en el mar.

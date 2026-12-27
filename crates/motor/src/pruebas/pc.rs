@@ -3,7 +3,7 @@ use crate::{Equipo, Ludoteca, Oreja, Red, sistema::PUERTO_SALUDO};
 use ::juegos::{Abrir, ErrorAbrir, ErrorAgregar, Juego, Origen};
 use adaptador::{Avisos, Config, Fallo, Futuro, Programas, Tarjeta, de_mentira};
 use bytes::Bytes;
-use comun::paquete::{TCP, UDP, Vista, arreglar_sumas, nuevo_udp};
+use comun::paquete::{TCP, UDP, Vista, arreglar_sumas, es_difusion, nuevo_udp};
 use escudo::{Dueno, Escucha, Escudo, Programa};
 use std::{
     collections::{HashSet, VecDeque},
@@ -35,6 +35,7 @@ struct Dentro {
     /// Lo que falla al abrir la tarjeta, en orden.
     fallos: Mutex<VecDeque<Fallo>>,
     ocupadas: Mutex<Vec<Red>>,
+    direcciones: Mutex<Vec<Red>>,
     /// Lo que tarda la persona en contestar la ventana de permiso.
     permiso: Mutex<Duration>,
     pedidas: Mutex<Vec<Config>>,
@@ -61,6 +62,7 @@ impl Default for Pc {
             escuchas: Arc::default(),
             fallos: Mutex::default(),
             ocupadas: Mutex::default(),
+            direcciones: Mutex::default(),
             permiso: Mutex::default(),
             pedidas: Mutex::default(),
             restos: Mutex::default(),
@@ -140,6 +142,21 @@ impl Pc {
     pub fn ocupar(&self, r: Red) {
         self.0.ocupadas.lock().unwrap().push(r);
     }
+    /// Le pone otra tarjeta con esa dirección.
+    pub fn con_direccion(&self, ip: &str, prefijo: u8) {
+        let ip = ip.parse().unwrap();
+        self.0.direcciones.lock().unwrap().push((ip, prefijo));
+    }
+    /// Un programa manda algo sin elegir tarjeta. Falso si el sistema lo saca por otra: a la burbuja solo va lo que es para ella, para
+    /// todos o para una de las direcciones que pidió el motor.
+    pub fn mandar(&self, p: Vec<u8>) -> bool {
+        let v = Vista::leer(&p).unwrap();
+        let programas = self.programas();
+        let es_suyo = v.para.octets()[..3] == v.de.octets()[..3]
+            || es_difusion(v.para)
+            || programas.otras().contains(&v.para);
+        es_suyo && programas.mandar(p)
+    }
     pub fn permiso_tarda(&self, d: Duration) {
         *self.0.permiso.lock().unwrap() = d;
     }
@@ -213,6 +230,9 @@ impl Equipo for Pc {
     }
     fn redes(&self) -> Vec<Red> {
         self.0.ocupadas.lock().unwrap().clone()
+    }
+    fn direcciones(&self) -> Vec<Red> {
+        self.0.direcciones.lock().unwrap().clone()
     }
     fn escudo(&self, ip: Ipv4Addr) -> Escudo {
         self.escudo_de(ip)
@@ -345,6 +365,8 @@ pub(crate) struct EstanteFalso {
     pub sin_permiso: Mutex<bool>,
     /// Lo que se queda abierta la pregunta del permiso.
     pub pregunta: Mutex<Duration>,
+    /// Cuántas veces se preguntó si uno está abierto.
+    pub miradas: Mutex<usize>,
     /// El siguiente que se abra se muere en el acto.
     pub se_muere: Mutex<bool>,
 }
@@ -420,6 +442,7 @@ impl Ludoteca for Juegos {
         Ok(Some(4_000_000_000))
     }
     fn abierto(&self, juego: &Juego) -> bool {
+        *self.0.miradas.lock().unwrap() += 1;
         self.0.abiertos.lock().unwrap().contains(&juego.id)
     }
     fn icono(&self, _: &Path, destino: &Path) -> bool {

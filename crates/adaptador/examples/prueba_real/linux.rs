@@ -22,6 +22,9 @@ const FIN_DE_RED: Ipv4Addr = Ipv4Addr::new(192, 168, 213, 255);
 const GRUPO: Ipv4Addr = Ipv4Addr::new(224, 0, 2, 60);
 const OTRO_GRUPO: Ipv4Addr = Ipv4Addr::new(239, 7, 7, 7);
 const MTU: u16 = 1400;
+/// La de otra persona en Radmin VPN, y la de su casa.
+const RADMIN: Ipv4Addr = Ipv4Addr::new(26, 224, 160, 59);
+const SU_CASA: Ipv4Addr = Ipv4Addr::new(192, 168, 77, 9);
 /// Modo del proceso que hace de app y se deja matar.
 const APP: &str = "--app-que-muere";
 const NOMBRE: &str = "burbuja0";
@@ -114,6 +117,102 @@ fn abrir_puertos() {
         &["-D", "INPUT", "-p", "udp", "--dport", &p, "-j", "DROP"],
     );
     sistema("nft", &["delete table inet prueba_burbuja"]);
+}
+
+/// Otra tarjeta con una red como la de Radmin VPN, en la que no contesta nadie.
+fn poner_rival() -> bool {
+    [
+        &["link", "add", "rival0", "type", "dummy"][..],
+        &["address", "add", "26.0.0.5/8", "dev", "rival0"],
+        &["link", "set", "rival0", "up"],
+    ]
+    .iter()
+    .all(|args| sistema("ip", args).0)
+}
+fn sale_por(para: Ipv4Addr) -> String {
+    let v = ip_json(&["route", "get", &para.to_string()]);
+    v[0]["dev"].as_str().unwrap_or("ninguna").into()
+}
+/// Espera a que lo que va a `para` salga por la burbuja, o deje de hacerlo.
+async fn hasta_que(para: Ipv4Addr, por_la_burbuja: bool) -> Result<Value, String> {
+    let t0 = Instant::now();
+    loop {
+        let por = sale_por(para);
+        if (por == NOMBRE) == por_la_burbuja {
+            return Ok(json!({ "milisegundos": t0.elapsed().as_millis() as u64 }));
+        }
+        if t0.elapsed() > Duration::from_secs(20) {
+            return Err(format!("sigue saliendo por {por}"));
+        }
+        sleep(Duration::from_millis(50)).await;
+    }
+}
+/// Las direcciones que la gente de la sala tiene en otras tarjetas.
+async fn probar_otras(i: &mut Informe, t: &Arc<dyn Tarjeta>) {
+    i.paso(
+        "una rival como la de Radmin",
+        que(poner_rival(), sale_por(RADMIN)),
+    );
+    let rival = Ipv4Addr::new(26, 0, 0, 5);
+    // La mía, mi puerta de enlace y una de una red en la que ya estoy, que en Linux nunca se toca.
+    let v = ip_json(&["route", "show", "default"]);
+    let puerta = v[0]["gateway"].as_str().and_then(|s| s.parse().ok());
+    let vecina = fisica().map(|ip| Ipv4Addr::from(ip.to_bits() ^ 2));
+    let ajenas = [Some(rival), fisica(), puerta, vecina]
+        .into_iter()
+        .flatten();
+    let ajenas: Vec<_> = ajenas
+        .filter(|ip| ip.is_private() || *ip == rival)
+        .collect();
+    let pedido = t.poner_otras([vec![RADMIN, SU_CASA], ajenas.clone()].concat());
+    i.paso(
+        "se piden las de los demás",
+        pedido
+            .map(|()| json!(ajenas.len()))
+            .map_err(|f| f.to_string()),
+    );
+    for (nombre, ip) in [("de Radmin", RADMIN), ("de su casa", SU_CASA)] {
+        let r = hasta_que(ip, true).await;
+        i.paso(
+            &format!("lo que va a su dirección {nombre} sale por la burbuja"),
+            r,
+        );
+    }
+    let mal = ajenas.iter().filter(|ip| sale_por(**ip) == NOMBRE).count();
+    i.paso(
+        "las de esta PC, su puerta y sus vecinas no se tocan",
+        que(
+            mal == 0 && ajenas.len() > 1,
+            json!({ "probadas": ajenas.len(), "mal": mal }),
+        ),
+    );
+
+    let s = enchufe(Ipv4Addr::UNSPECIFIED, 0).await;
+    let puerto = s.local_addr().unwrap().port();
+    let _ = s.send_to(b"quiero entrar", (RADMIN, 6000)).await;
+    let v = oir(t, b"quiero entrar", Duration::from_millis(500)).await;
+    let vistos: Vec<_> = v.iter().filter_map(|p| Vista::leer(p)).collect();
+    let bien = vistos.len() == 1 && (vistos[0].de, vistos[0].para) == (YO, RADMIN);
+    i.paso("un juego le habla a esa dirección", que(bien, vistos.len()));
+    let (de, para) = (
+        SocketAddrV4::new(RADMIN, 6000),
+        SocketAddrV4::new(YO, puerto),
+    );
+    t.escribir(nuevo_udp(de, para, b"pasa").into());
+    let mut b = [0; 100];
+    let r = timeout(Duration::from_secs(3), s.recv_from(&mut b)).await;
+    let bien = matches!(&r, Ok(Ok((4, quien))) if *quien == de.into());
+    i.paso("y le contestan desde ahí", que(bien, format!("{r:?}")));
+
+    let _ = t.poner_otras(vec![SU_CASA]);
+    i.paso(
+        "se quita la que ya no se pide",
+        hasta_que(RADMIN, false).await,
+    );
+    i.paso(
+        "y las demás se quedan",
+        que(sale_por(SU_CASA) == NOMBRE, sale_por(SU_CASA)),
+    );
 }
 
 #[derive(Default)]
@@ -388,6 +487,7 @@ async fn todo() {
     i.paso("crear la tarjeta", Ok(json!({ "milisegundos": tardo })));
     revisar_tarjeta(&mut i);
     probar_paquetes(&mut i, &t, cerro).await;
+    probar_otras(&mut i, &t).await;
 
     let (_otra, r) = app().await;
     i.paso(

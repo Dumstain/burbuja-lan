@@ -345,6 +345,7 @@ fn meter(e: &mut Estado, s: &mut Vec<Suceso>, id: Persona) {
         ip: Ipv4Addr::new(192, 168, 77, sala.gente.len() as u8 + 2),
         anfitrion: false,
         camino: Camino::Buscando,
+        oculta: false,
         ms: Some(ms),
         trafico: 0.,
         con_tarjeta: true,

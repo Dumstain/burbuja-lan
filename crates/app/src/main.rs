@@ -109,12 +109,14 @@ fn main() -> ExitCode {
     }
 }
 
-/// Las dos partes se intentan aunque una falle.
+/// Todas las partes se intentan aunque una falle.
 fn cumplir(que: AlCerrar, datos: &Path) -> anyhow::Result<()> {
     let programa = match que {
         AlCerrar::Quitar { .. } => registro::quitar(),
         AlCerrar::BorrarPerfil => Ok(()),
     };
+    #[cfg(feature = "completa")]
+    let programa = programa.and(quitar_bajadas(datos));
     #[cfg(feature = "completa")]
     if que != (AlCerrar::Quitar { perfil: false }) {
         app::perfil::borrar(datos)?;
@@ -122,6 +124,13 @@ fn cumplir(que: AlCerrar, datos: &Path) -> anyhow::Result<()> {
     #[cfg(not(feature = "completa"))]
     let _ = datos;
     programa
+}
+
+/// Lo que se bajó para ponerse al día.
+#[cfg(feature = "completa")]
+fn quitar_bajadas(datos: &Path) -> anyhow::Result<()> {
+    let queda = app::novedad::quitar(datos, &std::env::current_exe()?)?;
+    queda.map_or(Ok(()), |c| registro::borrar_al_terminar(&c))
 }
 
 /// El motor de mentira no toca los datos de verdad.

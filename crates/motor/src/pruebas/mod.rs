@@ -10,6 +10,7 @@ mod escudo;
 mod intruso;
 mod juegos;
 mod medidas;
+mod otras;
 mod paquetes;
 mod pc;
 mod presencia;
@@ -18,7 +19,7 @@ mod salas;
 mod tramposos;
 mod varios;
 
-pub(crate) use pc::{PUERTO_JUEGO, Pc};
+pub(crate) use pc::{PUERTO_JUEGO, Pc, tcp};
 
 use crate::{Opciones, Tiempos, motor::MotorReal};
 use comun::{
@@ -106,6 +107,7 @@ fn tiempos() -> Tiempos {
         respuesta: ms(8000),
         sin_enlace: ms(2000),
         rescate: ms(2000),
+        asentar: ms(300),
         entre_caminos: ms(500),
         lugar: ms(30_000),
         sin_anfitrion: ms(4000),

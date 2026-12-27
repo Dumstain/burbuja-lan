@@ -7,8 +7,8 @@ licencia = "MIT"
 clase = "receta"
 
 [resumen]
-es = "Carreras con poderes, por LAN. Sin probar todavía entre dos PC: los pasos salen de fuentes de la comunidad."
-en = "Racing with power-ups, over LAN. Not yet tested between two PCs: the steps come from community sources."
+es = "Carreras con poderes, por LAN. Ya se jugó entre dos casas, con Blur Rebuilt."
+en = "Racing with power-ups, over LAN. Already played between two homes, with Blur Rebuilt."
 
 [juego]
 ejecutables = ["Blur.exe", "BlurRebuilt.exe"]

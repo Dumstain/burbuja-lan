@@ -1,7 +1,7 @@
 //! El Escudo de la sala, con lo que ya corría en esta PC al entrar.
 use super::*;
 use crate::sistema::PUERTO_SALUDO;
-use comun::api::{Motivo, Puerta, Respuesta};
+use comun::api::{Camino, Motivo, Puerta, Respuesta};
 
 fn puerta(n: &Nodo, puerto: u16) -> Option<Puerta> {
     let e = n.estado();
@@ -128,4 +128,41 @@ fn ocultar_mi_ip_se_dice_como_nacio_la_sala() {
     ana.bien(Orden::Salir);
     abrir(&ana);
     assert!(!oculta());
+}
+
+/// Tres en una burbuja y solo Beto va oculto: cada quien sabe con quién va por un faro y de quién es la conexión que lo pide.
+#[test]
+fn se_sabe_quien_va_oculto_y_quien_no() {
+    let todos = ["Ana", "Beto", "Caro"].map(Nodo::nuevo);
+    let [ana, beto, caro] = &todos;
+    beto.bien(Orden::Ajustar(comun::api::Ajustes {
+        ocultar_ip: true,
+        ..beto.estado().ajustes.clone()
+    }));
+    let enlace = abrir(ana);
+    for n in [beto, caro] {
+        n.bien(Orden::AbrirEnlace(enlace.clone()));
+    }
+    for (de, a, camino, oculta) in [
+        (ana, beto, Camino::Puente, true),
+        (caro, beto, Camino::Puente, true),
+        (beto, ana, Camino::Puente, false),
+        (beto, caro, Camino::Puente, false),
+        (ana, caro, Camino::Directo, false),
+        (caro, ana, Camino::Directo, false),
+    ] {
+        de.espera("saber por dónde va", |_| {
+            de.miembro(a.id())
+                .is_some_and(|m| m.camino == camino && m.oculta == oculta)
+        });
+    }
+    let naci = |n: &Nodo| n.estado().sala.as_ref().unwrap().ocultando_ip;
+    assert_eq!([ana, beto, caro].map(naci), [false, true, false]);
+    let registro = std::fs::read_to_string(carpeta_del_registro().join("registro.txt")).unwrap();
+    let dice = |yo: &str, suya: &str| {
+        let x = format!("Puente; mi conexión, {yo}; la suya, {suya}");
+        assert!(registro.contains(&x), "falta «{x}»");
+    };
+    dice("rápida", "oculta");
+    dice("oculta", "rápida");
 }

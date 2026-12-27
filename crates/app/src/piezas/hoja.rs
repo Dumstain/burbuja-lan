@@ -18,6 +18,8 @@ use eframe::egui::{
 };
 
 const SALE: f32 = 0.16;
+/// Lo que tarda en verse una página que toma el lugar de otra.
+const RELEVO: f32 = 0.14;
 const CABEZA: f32 = 28.;
 const PIE: f32 = 30.;
 
@@ -133,14 +135,12 @@ impl<P: Clone + PartialEq> Hojas<P> {
 
     /// Cambia de página sin cerrar: el contenido se releva en la misma hoja y el alto se acomoda.
     pub fn pasar(&mut self, ctx: &Context, pagina: P) {
-        let ahora = ctx.time();
         if let Some(h) = self.lista.iter_mut().find(|h| h.cerrando.is_none()) {
             // El foco pasa al título de la nueva: si se quedara, otro `Enter` apretaría lo que cayó en el lugar del botón.
             if h.pagina != pagina {
                 ctx.data_mut(|d| d.remove::<bool>(enfocada(h.id)));
             }
             h.pagina = pagina;
-            h.desde = ahora - 0.1;
             (h.detras, h.regreso) = (None, None);
             (h.relevo, h.vista) = (true, None);
             otro_cuadro(ctx);
@@ -322,6 +322,15 @@ fn dibujar<P>(
         }
     };
 
+    // Una página que toma el lugar de otra no mueve la hoja ni la trasluce: solo lo de adentro llega suave.
+    let llega = match h.vista {
+        Some(t) if h.relevo && !e.quieto => entra((ctx.time() - t) as f32 / RELEVO),
+        _ => 1.,
+    };
+    if llega < 1. {
+        otro_cuadro(ctx);
+    }
+
     let (mut salida, mut bajada) = (None, h.bajada);
     let area = Area::new(h.id)
         .order(ORDEN)
@@ -387,8 +396,10 @@ fn dibujar<P>(
             ctx.data_mut(|d| d.insert_temp(ya, true));
             cabeza.request_focus();
         }
+        let mut pincel = ui.painter().clone();
+        pincel.multiply_opacity(llega);
         poner(
-            ui.painter(),
+            &pincel,
             centro,
             Align2::LEFT_CENTER,
             g,
@@ -405,6 +416,7 @@ fn dibujar<P>(
         const BARRA: f32 = 20.;
         let con_barra = Rect::from_min_max(hueco.min, hueco.max + vec2(BARRA, 0.));
         let mut hijo = ui.new_child(UiBuilder::new().max_rect(con_barra));
+        hijo.multiply_opacity(llega);
         hijo.spacing_mut().item_spacing = vec2(12., 10.);
         // El foco y las sombras de las piezas se salen un poco de su caja: el recorte les deja ese margen a los lados.
         let recorte = Rect::from_min_max(

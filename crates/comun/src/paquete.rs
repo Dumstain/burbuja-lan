@@ -154,6 +154,37 @@ pub fn cambiar(p: &mut [u8], de: Ipv4Addr, para: Ipv4Addr) {
     arreglar_sumas(p);
 }
 
+/// Lo mismo, corrigiendo las sumas con la diferencia en vez de hacerlas de nuevo: sirve también con un paquete partido, donde la de UDP
+/// viene en el primer trozo y cuenta los datos de todos. Una suma que ya venía mal sigue mal.
+pub fn traducir(p: &mut [u8], de: Ipv4Addr, para: Ipv4Addr) {
+    let direcciones = |p: &[u8]| suma(&p[12..20], 0);
+    let antes = direcciones(p);
+    p[12..16].copy_from_slice(&de.octets());
+    p[16..20].copy_from_slice(&para.octets());
+    // Restar en complemento a uno es sumar el contrario: son cuatro pares de bytes.
+    let cambio = 4 * 0xffff - antes + direcciones(p);
+    let corregir = |p: &mut [u8], i: usize| {
+        let s = cierra(cambio + u32::from(!u16a(p, i)));
+        p[i..i + 2].copy_from_slice(&s.to_be_bytes());
+        s
+    };
+    corregir(p, 10);
+    if u16a(p, 6) & 0x1fff != 0 {
+        return;
+    }
+    let h = (p[0] & 15) as usize * 4;
+    match p[9] {
+        TCP => _ = corregir(p, h + 16),
+        // En UDP un cero significa «sin suma».
+        UDP if u16a(p, h + 6) != 0 => {
+            if corregir(p, h + 6) == 0 {
+                p[h + 6..h + 8].fill(0xff);
+            }
+        }
+        _ => {}
+    }
+}
+
 /// Arma un paquete UDP completo. `datos` no puede pasar de 65 507 bytes.
 pub fn nuevo_udp(de: SocketAddrV4, para: SocketAddrV4, datos: &[u8]) -> Vec<u8> {
     let largo = 28 + datos.len();
@@ -212,6 +243,42 @@ mod pruebas {
             );
             assert_eq!(Vista::leer(&p).unwrap().de, Ipv4Addr::new(10, 1, 2, 3));
         }
+    }
+
+    #[test]
+    fn traducir_deja_las_mismas_sumas_que_hacerlas_de_nuevo() {
+        let mut s = 7u64;
+        let mut azar = move || {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            s
+        };
+        for i in 0..100_000u32 {
+            let largo = (azar() % 40) as usize + 20;
+            let datos: Vec<u8> = (0..largo).map(|_| azar() as u8).collect();
+            let ip = |n: u64| Ipv4Addr::from(n as u32);
+            let mut p = nuevo_udp(
+                SocketAddrV4::new(ip(azar()), 7),
+                SocketAddrV4::new(ip(azar()), 9),
+                &datos,
+            );
+            if i % 2 == 0 {
+                (p[9], p[32]) = (TCP, 0x50);
+                arreglar_sumas(&mut p);
+            }
+            let (de, para) = (ip(azar()), ip(azar()));
+            let mut otra = p.clone();
+            cambiar(&mut otra, de, para);
+            traducir(&mut p, de, para);
+            assert_eq!(p, otra);
+        }
+        // Sin suma, sigue sin ella.
+        let (a, b) = ("10.0.0.1:1".parse().unwrap(), "10.0.0.2:2".parse().unwrap());
+        let mut p = nuevo_udp(a, b, b"x");
+        p[26..28].fill(0);
+        traducir(&mut p, *b.ip(), *a.ip());
+        assert_eq!(p[26..28], [0, 0]);
     }
 
     #[test]

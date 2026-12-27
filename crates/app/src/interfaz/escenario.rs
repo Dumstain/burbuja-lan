@@ -1,6 +1,9 @@
 //! Del estado a la escena: quién se ve, dónde, cómo y con qué palabras. Es cálculo puro; `mundo.rs` lo lleva a la gráfica.
 use super::sitios::{DESPIERTOS, DORMIDOS, FUERA, Fila, RADIO_MAS, Sitio};
-use super::{identidad, palabras::le_falta_red};
+use super::{
+    identidad,
+    palabras::{esta_listo, le_falta_red},
+};
 use crate::piezas::Rotulo;
 use comun::{
     Id,
@@ -233,7 +236,7 @@ impl Reparto {
         for (i, m) in s.gente.iter().enumerate() {
             let mut p = persona(Quien::Persona(m.id), arco(i, s.gente.len(), m, con_mas));
             p.foto = Some(m.foto.clone());
-            p.listo = m.listo && s.juego.is_some();
+            p.listo = esta_listo(m) && s.juego.is_some();
             p.detalle = match m.camino {
                 Camino::Perdido => Some(t.sin_conexion.into()),
                 Camino::Buscando => Some(t.conectando.into()),

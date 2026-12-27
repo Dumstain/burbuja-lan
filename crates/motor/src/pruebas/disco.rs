@@ -117,3 +117,23 @@ fn sala_de_una(n: &Nodo) {
     abrir(n);
     n.bien(Orden::Salir);
 }
+
+/// La 0.1.0 no guardaba si la persona leyó que oculta es más lenta: se conserva lo que eligió y se le puede preguntar. Lo que conteste
+/// queda para otro día.
+#[test]
+fn un_perfil_de_la_0_1_0_no_sabe_si_leyo_el_costo_de_ir_oculto() {
+    let carpeta = Arc::new(Carpeta::nueva("de-antes"));
+    let de_antes = r#"{"version":1,"datos":{"sonido":false,"ocultar_ip":true}}"#;
+    std::fs::write(carpeta.ruta().join("ajustes.json"), de_antes).unwrap();
+    let ana = Nodo::en(carpeta.clone(), |_| {});
+    let ajustes = ana.estado().ajustes.clone();
+    assert!(ajustes.ocultar_ip && !ajustes.conoce_oculta && !ajustes.sonido);
+    ana.bien(Orden::Ajustar(comun::api::Ajustes {
+        conoce_oculta: true,
+        ..ajustes
+    }));
+    ana.apagar();
+    let ana = Nodo::en(carpeta, |_| {});
+    let ajustes = ana.estado().ajustes.clone();
+    assert!(ajustes.ocultar_ip && ajustes.conoce_oculta);
+}

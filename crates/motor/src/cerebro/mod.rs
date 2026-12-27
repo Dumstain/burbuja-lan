@@ -5,6 +5,7 @@ mod aparatos;
 mod caminos;
 mod capsulas;
 mod dentro;
+mod direcciones;
 mod entrada;
 mod estado;
 mod fotos;

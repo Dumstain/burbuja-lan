@@ -27,6 +27,12 @@ pub trait Aparato: Sync {
     /// Le entrega un paquete a esta PC. Si no cabe, se pierde.
     fn escribir(&self, paquete: &[u8]);
     fn poner_grupos(&self, grupos: Vec<Ipv4Addr>);
+    /// Las direcciones que la gente de la sala tiene en otras tarjetas. No espera: las atiende [`Aparato::cuidar_otras`].
+    fn poner_otras(&self, otras: Vec<Ipv4Addr>);
+    /// Si es una de esas, y se pudo llevar a la burbuja.
+    fn es_de_otra(&self, ip: Ipv4Addr) -> bool;
+    /// Corre en su propio hilo hasta `fin`: pone y quita sus rutas, y cuenta por qué se quedó alguna fuera.
+    fn cuidar_otras(&self, fin: &Evento, nota: &mut dyn FnMut(String));
     /// Corre en su propio hilo hasta `fin`, y entrega en tramas los avisos que salieron por otras tarjetas.
     fn vigilar(&self, fin: &Evento, sale: &mut dyn FnMut(&[u8]));
     /// Lo que salió mal al prepararla sin impedir que sirva.
@@ -34,15 +40,18 @@ pub trait Aparato: Sync {
 }
 
 /// Lo que se le permite entrar a esta PC. El escudo de la app decide lo fino; esto es lo mínimo que se exige aunque la
-/// app esté tomada: que venga de otra persona de la burbuja y sea para mí o para todos.
-fn puede_entrar(p: &[u8], yo: Ipv4Addr) -> bool {
+/// app esté tomada: que venga de otra persona de la burbuja y sea para mí o para todos. De sus otras direcciones, solo para mí.
+fn puede_entrar(p: &[u8], yo: Ipv4Addr, de_otra: impl Fn(Ipv4Addr) -> bool) -> bool {
     let Some(v) = Vista::leer(p) else {
         return false;
     };
     let ([a, b, c, _], de) = (yo.octets(), v.de.octets());
     let para_todos =
         v.para.is_broadcast() || v.para.is_multicast() || v.para == Ipv4Addr::new(a, b, c, 255);
-    de[..3] == [a, b, c] && !matches!(de[3], 0 | 255) && v.de != yo && (v.para == yo || para_todos)
+    if de[..3] != [a, b, c] {
+        return v.para == yo && de_otra(v.de);
+    }
+    !matches!(de[3], 0 | 255) && v.de != yo && (v.para == yo || para_todos)
 }
 
 /// Todo lo que hace el proceso con permisos. Devuelve con qué número salir.
@@ -152,6 +161,9 @@ fn sesion<A: Aparato>(
         s.spawn(move || {
             aparato.vigilar(fin, &mut |t| _ = salida.mandar(t));
         });
+        s.spawn(move || {
+            aparato.cuidar_otras(fin, &mut |n| salida.decir(Noticia::Nota(n)));
+        });
         let meter = {
             let _avisa = AlSoltar(fin);
             obedecer(leer, &mut cortador, aparato, config.ip)
@@ -180,9 +192,12 @@ fn obedecer(
     loop {
         while let Some((t, c)) = cortador.trama()? {
             match Orden::leer(t, c)? {
-                Orden::Paquete(p) if puede_entrar(p, yo) => aparato.escribir(p),
+                Orden::Paquete(p) if puede_entrar(p, yo, |ip| aparato.es_de_otra(ip)) => {
+                    aparato.escribir(p)
+                }
                 Orden::Paquete(_) => {}
                 Orden::Grupos(g) => aparato.poner_grupos(g),
+                Orden::Otras(v) => aparato.poner_otras(v),
                 Orden::Cerrar => return Ok(()),
                 Orden::Configurar { .. } => {
                     return Err(Fallo::Sistema("la tarjeta ya estaba configurada".into()));
@@ -213,6 +228,7 @@ mod pruebas {
                     b"x",
                 ),
                 yo,
+                |ip| ip == Ipv4Addr::new(26, 1, 2, 3),
             )
         };
         let otro = [192, 168, 213, 3];
@@ -233,6 +249,9 @@ mod pruebas {
         ] {
             assert!(!entra(de, para), "{de:?} -> {para:?}");
         }
-        assert!(!puede_entrar(b"basura", yo));
+        let radmin = [26, 1, 2, 3];
+        assert!(entra(radmin, yo.octets()) && !entra([26, 1, 2, 4], yo.octets()));
+        assert!(!entra(radmin, [255; 4]) && !entra(radmin, [192, 168, 213, 255]));
+        assert!(!puede_entrar(b"basura", yo, |_| true));
     }
 }

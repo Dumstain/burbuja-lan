@@ -110,7 +110,7 @@ fn cadenas() -> Vec<Cadena> {
 }
 
 /// Corre un programa del sistema sin nada del entorno. Devuelve si dijo que sí, y lo que escribió.
-fn correr(programa: &str, args: &[impl AsRef<OsStr>]) -> io::Result<(bool, String)> {
+pub fn correr(programa: &str, args: &[impl AsRef<OsStr>]) -> io::Result<(bool, String)> {
     let ruta = CARPETAS
         .iter()
         .map(|c| PathBuf::from(c).join(programa))

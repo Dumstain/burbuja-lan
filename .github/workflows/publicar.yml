@@ -1,5 +1,6 @@
 # Al empujar una etiqueta vX.Y.Z: compila y empaqueta en Windows y Linux y deja un release en BORRADOR, que se revisa y se
-# publica a mano. Después se copia su release.json a pagina/src/datos/.
+# publica a mano, ya con la firma de release.json: la llave no está en GitHub (CONTRIBUTING.md). Después se copia su release.json a
+# pagina/src/datos/.
 # Sin cachés a propósito: lo que se publica se compila de cero.
 name: Publicar
 on:

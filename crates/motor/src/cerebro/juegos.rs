@@ -2,6 +2,7 @@
 use super::{
     Cerebro, HECHO, falla, hora, interno,
     reconocer::{PARA_TODO, con_imagen, ficha_de, reconocer},
+    sala::SalaViva,
 };
 use crate::{
     avisos::{Aviso, DeSala, Responde},
@@ -12,7 +13,12 @@ use crate::{
 use ::juegos::{ErrorAbrir, ErrorAgregar, Juego, Origen};
 use comun::api::{Codigo, Hora, Problema, Respuesta, Resultado, Suceso};
 use escudo::Marca;
-use std::{path::PathBuf, time::Instant};
+use std::{
+    cmp::Reverse,
+    collections::HashSet,
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 /// El juego de la sala.
 pub(super) struct JuegoPuesto {
@@ -26,8 +32,6 @@ pub(super) struct JuegoPuesto {
     proceso: Option<u32>,
     /// Cuándo se mandó abrir, mientras no se le haya visto abierto.
     abriendo: Option<Instant>,
-    /// Tardó más de lo que se le espera y la partida se dio por terminada: si aparece, se vuelve a anunciar.
-    tarda: bool,
     /// Ya se cerró: hasta que se abra otra vez, el Escudo no tiene nada que dejar pasar.
     termino: bool,
     mirado: Option<Instant>,
@@ -41,7 +45,6 @@ impl JuegoPuesto {
             abierto: false,
             proceso: None,
             abriendo: None,
-            tarda: false,
             termino: false,
             mirado: None,
         }
@@ -49,6 +52,24 @@ impl JuegoPuesto {
     pub fn abriendo(&self) -> bool {
         self.abriendo.is_some()
     }
+}
+
+/// Mis juegos mientras nadie ha elegido el de mi burbuja: el que abra será ese.
+#[derive(Default)]
+pub(super) struct SinElegir {
+    mirado: Option<Instant>,
+    /// Los que se han visto cerrados desde que la burbuja no tiene juego. Lo que ya corría, o se quitó sin cerrarlo, no lo acaba de
+    /// abrir la persona.
+    cerrados: HashSet<String>,
+}
+
+/// Ya pasó el rato entre dos miradas.
+fn toca_mirar(mirado: &mut Option<Instant>, cada: Duration) -> bool {
+    let toca = mirado.is_none_or(|m| m.elapsed() + Duration::from_millis(100) >= cada);
+    if toca {
+        *mirado = Some(Instant::now());
+    }
+    toca
 }
 
 impl Cerebro {
@@ -247,6 +268,7 @@ impl Cerebro {
         s.juego = None;
         self.cambio_el_juego();
         self.soltar_capsula();
+        self.vigilar_juego();
         HECHO
     }
 
@@ -381,9 +403,12 @@ impl Cerebro {
             Err(e) => {
                 tracing::warn!("el juego no abrió: {e}");
                 if let Some(j) = self.puesto_mio(id) {
-                    (j.abriendo, j.tarda) = (None, false);
+                    j.abriendo = None;
+                    // Pudo abrirlo por fuera mientras Windows preguntaba.
+                    if !j.abierto {
+                        self.se_acabo_la_partida(id);
+                    }
                 }
-                self.se_acabo_la_partida(id);
                 let nombre = self.mi_juego(id).map(|j| j.nombre.clone());
                 let codigo = match e {
                     ErrorAbrir::NoEsta => Codigo::JuegoNoEsta,
@@ -430,18 +455,16 @@ impl Cerebro {
     }
 
     pub(super) fn vigilar_juego(&mut self) {
-        let Some(juego) = self.mio_en_sala().cloned() else {
-            return;
-        };
+        let mio = self.mio_en_sala().cloned();
         let cada = self.o.tiempos.vigia;
         let Some(s) = &mut self.sala else { return };
-        let Some(j) = &mut s.juego else { return };
-        if j.mirado
-            .is_some_and(|m| m.elapsed() + std::time::Duration::from_millis(100) < cada)
-        {
+        let Some(j) = &mut s.juego else {
+            return self.vigilar_los_mios();
+        };
+        s.sin_elegir = SinElegir::default();
+        let Some(juego) = mio.filter(|_| toca_mirar(&mut j.mirado, cada)) else {
             return;
-        }
-        j.mirado = Some(Instant::now());
+        };
         let (n, l) = (s.n, self.o.ludoteca.clone());
         self.lanzar_pesado(move || {
             let abierto = l.abierto(&juego);
@@ -455,6 +478,51 @@ impl Cerebro {
         });
     }
 
+    /// Un invitado no elige: lo que abra no es asunto de la sala, y no se mira.
+    fn vigilar_los_mios(&mut self) {
+        let cada = self.o.tiempos.vigia;
+        let Some(s) = self.sala.as_mut().filter(|s| s.soy_anfitrion) else {
+            return;
+        };
+        if self.juegos.juegos.is_empty() || !toca_mirar(&mut s.sin_elegir.mirado, cada) {
+            return;
+        }
+        let (n, l) = (s.n, self.o.ludoteca.clone());
+        let mios = self.juegos.juegos.iter().map(|g| g.juego.clone());
+        let mios: Vec<Juego> = mios.collect();
+        self.lanzar_pesado(move || {
+            let abiertos = l.abiertos(&mios);
+            let como = |j: Juego| {
+                let abierto = abiertos.contains(&j.id);
+                (j.id, abierto)
+            };
+            let v = mios.into_iter().map(como).collect();
+            Some(Aviso::Sala(n, DeSala::Mirados(v)))
+        });
+    }
+
+    /// El que se acaba de abrir es el de la sala, como si la persona lo hubiera elegido. Si son varios, el último que jugó.
+    pub(super) fn mis_juegos_mirados(&mut self, v: Vec<(String, bool)>) {
+        let sin_elegir = |s: &&mut SalaViva| s.soy_anfitrion && s.juego.is_none();
+        let Some(s) = self.sala.as_mut().filter(sin_elegir) else {
+            return;
+        };
+        let (abiertos, cerrados): (Vec<_>, Vec<_>) =
+            v.into_iter().partition(|(_, abierto)| *abierto);
+        let cerrados = cerrados.into_iter().map(|(id, _)| id).collect();
+        let antes = std::mem::replace(&mut s.sin_elegir.cerrados, cerrados);
+        let recien = |g: &&JuegoGuardado| {
+            antes.contains(&g.juego.id) && abiertos.iter().any(|(id, _)| *id == g.juego.id)
+        };
+        let recientes = self.juegos.juegos.iter().filter(recien);
+        let Some(g) = recientes.min_by_key(|g| Reverse(g.usado)) else {
+            return;
+        };
+        let id = g.juego.id.clone();
+        let _ = self.elegir_juego(&id);
+        self.juego_abierto(&id, true);
+    }
+
     pub(super) fn juego_abierto(&mut self, id: &str, abierto: bool) {
         let paciencia = self.o.tiempos.arranque;
         let Some(j) = self.puesto_mio(id) else { return };
@@ -462,19 +530,18 @@ impl Cerebro {
             // Se murió antes de que nadie lo viera, o le falta mucho.
             if !abierto && j.abriendo.is_some_and(|t| t.elapsed() >= paciencia) {
                 (j.proceso, j.abriendo, j.termino) = (None, None, true);
-                j.tarda = j.ficha.en_marcha;
                 self.se_acabo_la_partida(id);
                 self.trabajar_escudo();
             }
             return;
         }
         (j.abierto, j.abriendo, j.termino) = (abierto, None, !abierto);
-        let tardo = std::mem::take(&mut j.tarda);
-        if !abierto {
+        if abierto {
+            // Lo haya abierto Burbuja, la tienda o la persona.
+            self.anunciar_la_partida();
+        } else {
             j.proceso = None;
             self.se_acabo_la_partida(id);
-        } else if tardo {
-            self.anunciar_la_partida();
         }
         self.contar_como_estoy();
         self.trabajar_escudo();

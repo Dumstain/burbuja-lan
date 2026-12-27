@@ -124,6 +124,9 @@ frases! {
         pidiendo_permiso_linux: "Escribe tu contraseña para crear la red.", "Type your password to create the network.";
         sala_lista: "Tu burbuja está lista. Invita a alguien.", "Your bubble is ready. Invite someone.";
         misma_red: "Están en la misma red.", "You’re all on the same network.";
+        misma_red_oculta:
+            "Están en la misma red. Tu conexión está oculta y va más lenta.",
+            "You share a network. Your connection is hidden, so it’s slower.";
         // Solo cuando nadie se ve con nadie: si alguien sí, se dice quién falta
         no_se_ven: "Los juegos todavía no se ven entre sí.", "Games can’t see each other yet.";
         reconectando: "Se cortó la conexión. Volviendo…", "Connection lost. Getting back…";
@@ -153,6 +156,11 @@ frases! {
         invitado: "Invitado", "Invited";
         // Hoja de una persona
         sin_conexion: "Sin conexión", "Not connected";
+        // Van bajo `por_faro`
+        faro_por_mi: "Porque en esta burbuja tu conexión está en Oculta.", "Because your connection is on Hidden in this bubble.";
+        faro_por_su: "Porque su conexión está en Oculta.", "Because their connection is on Hidden.";
+        faro_por_los_dos: "Porque tu conexión y la suya están en Oculta.", "Because your connection and theirs are on Hidden.";
+        faro_por_modem: "No se pudo ir directo: suele ser por un módem.", "No direct path: it’s usually a router.";
         pidele_red: "Pídele que toque Activar la red.", "Ask them to choose Turn on the network.";
         su_direccion: "Su dirección aquí", "Their address here";
         su_numero: "Su número", "Their number";
@@ -242,22 +250,42 @@ frases! {
         dia: "Día", "Day";
         noche: "Noche", "Night";
         idioma: "Idioma", "Language";
-        ocultar_ip: "Ocultar mi IP", "Hide my IP";
-        ocultar_ip_explicado:
-            "Todo pasa por un puente: nadie de la sala ve tu conexión, pero los juegos rápidos se van a sentir lentos.",
-            "Everything goes through a relay: nobody in the room sees your connection, but fast games will feel slow.";
+        conexion: "Conexión", "Connection";
+        rapida: "Rápida", "Fast";
+        // El costo va en el nombre: se lee antes de elegirla
+        oculta: "Oculta, más lenta", "Hidden, slower";
+        rapida_explicada:
+            "Directa entre ustedes siempre que se puede. En la burbuja podrían averiguar tu dirección de internet (IP).",
+            "Direct between you whenever possible. People in the bubble could find out your internet address (IP).";
+        oculta_explicada:
+            "Todo da la vuelta por un faro, una computadora de internet: en la burbuja nadie ve tu dirección (IP), pero los juegos rápidos se sienten mal.",
+            "Everything takes a detour through a lighthouse, a computer on the internet: nobody in the bubble sees your address (IP), but fast games won’t play well.";
         ocultar_ip_despues:
             "Vale desde tu próxima burbuja: quienes están aquí ya pueden ver tu conexión.",
             "It applies from your next bubble: the people here can already see your connection.";
+        avisar_versiones: "Avisarme de versiones nuevas", "Tell me about new versions";
+        avisar_versiones_explicado:
+            "Una vez al día, Burbuja le pregunta a GitHub si hay una.",
+            "Once a day, Burbuja asks GitHub if there is one.";
+        rapida_despues:
+            "Vale desde tu próxima burbuja: en esta tu conexión sigue oculta.",
+            "It applies from your next bubble: in this one your connection stays hidden.";
         mas_ajustes: "Más ajustes", "More settings";
         calidad: "Calidad de imagen", "Image quality";
         alta: "Alta", "High";
         media: "Media", "Medium";
         baja: "Baja", "Low";
-        puente_propio: "Puente propio", "Your own relay";
+        faro_propio: "Faro propio", "Your own lighthouse";
         puerto_fijo: "Puerto fijo", "Fixed port";
         copia_vieja: "Esta Burbuja es más nueva que la de tu menú Inicio.", "This Burbuja is newer than the one in your Start menu.";
         actualizar_copia: "Actualizarla", "Update it";
+        // Se publicó una más nueva
+        hay_version: "Hay una versión nueva de Burbuja.", "There’s a new version of Burbuja.";
+        actualizar: "Actualizar", "Update";
+        abriendo_la_nueva: "Abriendo la versión nueva…", "Opening the new version…";
+        no_se_actualizo: "No se pudo actualizar.", "Couldn’t update.";
+        abrir_la_pagina: "Abrir la página", "Open the website";
+        ya_esta_lista: "La versión nueva ya está lista.", "The new version is ready.";
         // Con esta abierta, alguien abrió una más nueva
         version_nueva: "Abriste una versión más nueva.", "You opened a newer version.";
         pasar_a_ella: "¿Cerrar esta y pasar a ella?", "Close this one and switch to it?";
@@ -293,6 +321,9 @@ frases! {
         // Lo que dejó un corte
         restos: "Burbuja se cerró de golpe y dejó su regla en el firewall.", "Burbuja closed unexpectedly and left its firewall rule behind.";
         quitar_restos: "Quitarla", "Remove it";
+        // La 0.1.0 dejaba ir oculto sin decir que es más lento
+        vas_oculta: "Tu conexión está oculta, y por eso va más lenta.", "Your connection is hidden, and that makes it slower.";
+        pasar_a_rapida: "Pasar a rápida", "Switch to fast";
         // Decir y fin
         di_algo: "Di algo…", "Say something…";
         reventada: "La burbuja se reventó.", "The bubble popped.";
@@ -333,9 +364,10 @@ frases! {
         con_la_capsula(nombre: &str, anfitrion: &str):
             "Con la cápsula {nombre} entrarías directo. Pídesela a {anfitrion}.",
             "With the {nombre} capsule you’d go straight in. Ask {anfitrion} for it.";
+        bajando(n: u32): "Bajando… {n} %", "Downloading… {n}%";
         listos(a: u32, b: u32): "{a} de {b} listos", "{a} of {b} ready";
         directo(ms: u32): "Directo, {ms} ms", "Direct, {ms} ms";
-        por_puente(ms: u32): "Por un puente, {ms} ms", "Through a relay, {ms} ms";
+        por_faro(ms: u32): "Por un faro, {ms} ms", "Through a lighthouse, {ms} ms";
         a_traves(nombre: &str, ms: u32): "A través de {nombre}, {ms} ms", "Through {nombre}, {ms} ms";
         // Lo que se manda por mensaje
         ven_a_mi_burbuja(enlace: &str): "Entra a mi burbuja para jugar: {enlace}", "Join my bubble to play: {enlace}";

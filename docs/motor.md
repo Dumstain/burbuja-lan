@@ -109,8 +109,9 @@ qué sala vengo; él guarda mi lugar 3 minutos. Si yo tengo internet y él no vu
 
 **Sacar.** Se renueva el enlace, se bloquea esa llave en esta sala, y la lista nueva hace que todos corten con esa persona.
 
-**Ajustes.** «Ocultar mi IP», el puente propio y el puerto fijo se leen al crear el cable: cambiarlos con una sala abierta vale desde la siguiente. La foto dice cómo
-nació el cable de esta sala, para que la pantalla no afirme lo que no es.
+**Ajustes.** La conexión (Rápida u Oculta, que aquí es `ocultar_ip`), el puente propio y el puerto fijo se leen al crear el cable: cambiarlos con una sala abierta vale desde la siguiente. La foto dice cómo
+nació el cable de esta sala, para que la pantalla no afirme lo que no es. Quién más va oculto se sabe por sus señas: traen su puente y ninguna dirección directa. El
+registro lo dice con cada cambio de camino, sin direcciones: «Puente; mi conexión, rápida; la suya, oculta».
 
 **Topes.** 16 personas, 32 toques pendientes, nombres de juego de 60 caracteres, dichos de 200, uno por segundo por persona con ráfaga de 5. Lo que se
 escribe más rápido espera su turno (hasta 10); con la fila llena, `Decir` contesta `EsperaUnPoco`.
@@ -125,6 +126,16 @@ reenvía por enlace directo, con el mismo tope → si es para mí o para todos, 
 
 Cada paso cuenta lo que tira y por qué. Un paquete no reserva memoria más de una vez.
 
+**A otra dirección de alguien.** Un juego puede mandar a la dirección que otra PC tiene en otra tarjeta (el porqué está en `arquitectura.md`). Al leerlo de la
+mía se cambia el destino por la dirección de esa persona en la burbuja, y lo que ella conteste entra como si viniera de la que usó el programa. Se
+recuerda por conversación (quién, protocolo y los dos puertos; hasta 1024, 5 minutos sin uso o 2 horas en TCP) y manda la última que usó el programa. El Escudo y el
+camino ven siempre las direcciones de la burbuja: por aquí no se abre nada que estuviera cerrado. Solo TCP y UDP, sin los puertos de páginas web.
+
+Cada quien lee las suyas cada 5 s y se las dice al anfitrión (`TambienSoy`), que reparte las de todos (`Tambien`) cuando cambian, como mucho una vez por
+segundo. Un invitado solo puede decir las suyas: el anfitrión mira por qué enlace llegaron. En lo que cuenta el anfitrión se confía, como en la lista. Si dos dicen la misma, es del lugar menor. Las de alguien se empiezan a usar a los 5 s
+de tener enlace con él, cuando ya se sabe por dónde va el cable: esas direcciones no se tocan. Una versión anterior tira estos dos mensajes y con ella todo sigue
+como antes.
+
 ## Juegos
 
 El anfitrión propone uno de los suyos. A los demás solo les llegan **datos para reconocerlo**: nombre, número de Steam y nombre del ejecutable. Cada quien lo
@@ -132,9 +143,15 @@ busca en sus propios juegos (Steam, luego ejecutable, luego nombre parecido). Na
 `Jugar` del anfitrión avisa a todos (`AJugar`) y abre solo el suyo; cada invitado abre el propio con su botón. El programa del juego se marca «de la sala» en el
 Escudo mientras esté elegido.
 
+Cada 2 s se mira si está abierto, lo haya abierto Burbuja o no. En cuanto se ve en la PC del anfitrión, la partida se anuncia sola; al cerrarse, deja de anunciarse.
+
+Mientras el anfitrión no tiene juego puesto se miran así todos los suyos, y el que pasa de cerrado a abierto se elige solo. Ante la duda no cuenta ninguno: de uno
+agregado a mano solo vale su ejecutable, no lo que haya en su carpeta; uno que corre en un intérprete («javaw.exe») no se distingue de otros programas; y lo que
+Steam vende sin ser un juego (Wallpaper Engine, OBS Studio…) ni siquiera está en la lista. Si se abren varios a la vez gana el último que se jugó desde Burbuja.
+A un invitado sin juego en la sala, y a quien no está en una, no se le mira nada.
+
 `abriendo` es verdadero desde que se manda abrir hasta que se ve abierto, falla o pasan 60 s; mientras tanto, otro `Jugar` no lo lanza de nuevo. Si a la PC del
-anfitrión se le acaba esa paciencia, la partida deja de anunciarse; si el juego aparece después, sin que él cambiara de juego, se anuncia otra vez. Decir que no al
-permiso que pide el juego es `JuegoSinPermiso`.
+anfitrión se le acaba esa paciencia, la partida deja de anunciarse. Decir que no al permiso que pide el juego es `JuegoSinPermiso`.
 
 Hay un Escudo por sala. Al abrirla, y cada vez que cambia mi lista, se le dice cuáles son mis juegos (`mis_juegos`): así pasan aunque ya estuvieran abiertos.
 `PasarPrograma` deja pasar a uno que ya corría y no es de la lista; tocar dos veces no es un error. Se pide con el nombre de la puerta, que no se repite: si dos

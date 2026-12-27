@@ -147,7 +147,7 @@ pub struct Sala {
     pub listo: bool,
     pub escudo: Escudo,
     pub capsula: Option<CapsulaEnSala>,
-    /// El cable de esta sala nació con «Ocultar mi IP». Cambiar el ajuste ya no la toca: vale desde la siguiente.
+    /// El cable de esta sala nació con la conexión en Oculta. Cambiar el ajuste ya no la toca: vale desde la siguiente.
     pub ocultando_ip: bool,
 }
 
@@ -179,6 +179,8 @@ pub struct Miembro {
     pub ip: Ipv4Addr,
     pub anfitrion: bool,
     pub camino: Camino,
+    /// Su conexión está en Oculta: para llegarle solo dio su puente, ninguna dirección.
+    pub oculta: bool,
     /// Ida y vuelta en milisegundos, si ya se midió.
     pub ms: Option<u32>,
     /// De 0 a 1: cuánto tráfico hay ahora mismo. Solo para dibujar.

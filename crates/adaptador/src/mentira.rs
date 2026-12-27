@@ -1,5 +1,5 @@
 //! Una tarjeta en memoria, para probar el motor sin permisos ni red.
-use crate::{Fallo, Futuro, MAX_PAQUETE, Tarjeta, comprobar_grupos};
+use crate::{Fallo, Futuro, MAX_PAQUETE, Tarjeta, comprobar_grupos, otras::comprobar_otras};
 use bytes::Bytes;
 use comun::paquete::Vista;
 use std::{
@@ -10,6 +10,13 @@ use tokio::sync::{Mutex, mpsc};
 
 const COLA: usize = 1024;
 
+type Lista = Arc<Candado<Vec<Ipv4Addr>>>;
+fn ver(l: &Lista) -> Vec<Ipv4Addr> {
+    l.lock().unwrap_or_else(PoisonError::into_inner).clone()
+}
+fn cambiar(l: &Lista, v: Vec<Ipv4Addr>) {
+    *l.lock().unwrap_or_else(PoisonError::into_inner) = v;
+}
 type Boca = Arc<Candado<Option<mpsc::Sender<Bytes>>>>;
 fn mandar(b: &Boca, p: Bytes) -> bool {
     let bien = p.len() <= MAX_PAQUETE && Vista::leer(&p).is_some();
@@ -29,27 +36,31 @@ struct DeMentira {
     a_programas: Boca,
     /// Para que, al cerrar, `siguiente` termine.
     boca_de_programas: Boca,
-    grupos: Arc<Candado<Vec<Ipv4Addr>>>,
+    grupos: Lista,
+    otras: Lista,
 }
 /// El otro lado de la tarjeta de mentira: los programas de esta PC.
 pub struct Programas {
     a_tarjeta: Boca,
     boca_de_tarjeta: Boca,
     de_tarjeta: Mutex<mpsc::Receiver<Bytes>>,
-    grupos: Arc<Candado<Vec<Ipv4Addr>>>,
+    grupos: Lista,
+    otras: Lista,
 }
 
 /// Crea la tarjeta y su otro extremo. Se comporta como la de verdad: rechaza lo mal formado y tira lo que no cabe.
 pub fn de_mentira(ip: Ipv4Addr) -> (Arc<dyn Tarjeta>, Programas) {
     let ((a1, b1), (a2, b2)) = (mpsc::channel(COLA), mpsc::channel(COLA));
     let boca = |b| Arc::new(Candado::new(Some(b)));
-    let (sale, entra, grupos) = (boca(a1), boca(a2), Arc::new(Candado::new(vec![])));
+    let (sale, entra) = (boca(a1), boca(a2));
+    let (grupos, otras) = (Lista::default(), Lista::default());
     let t = DeMentira {
         ip,
         de_programas: Mutex::new(b1),
         a_programas: entra.clone(),
         boca_de_programas: sale.clone(),
         grupos: grupos.clone(),
+        otras: otras.clone(),
     };
     (
         Arc::new(t),
@@ -58,6 +69,7 @@ pub fn de_mentira(ip: Ipv4Addr) -> (Arc<dyn Tarjeta>, Programas) {
             boca_de_tarjeta: entra,
             de_tarjeta: Mutex::new(b2),
             grupos,
+            otras,
         },
     )
 }
@@ -73,10 +85,11 @@ impl Programas {
     }
     /// Los últimos grupos que pidió el motor.
     pub fn grupos(&self) -> Vec<Ipv4Addr> {
-        self.grupos
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        ver(&self.grupos)
+    }
+    /// Las direcciones de otras tarjetas que pidió el motor. La de verdad solo recibe lo que va a estas, a la burbuja o a todos.
+    pub fn otras(&self) -> Vec<Ipv4Addr> {
+        ver(&self.otras)
     }
     /// Como si el ayudante se hubiera muerto.
     pub fn matar(&self) {
@@ -97,7 +110,12 @@ impl Tarjeta for DeMentira {
     }
     fn poner_grupos(&self, grupos: Vec<Ipv4Addr>) -> Result<(), Fallo> {
         comprobar_grupos(&grupos)?;
-        *self.grupos.lock().unwrap_or_else(PoisonError::into_inner) = grupos;
+        cambiar(&self.grupos, grupos);
+        Ok(())
+    }
+    fn poner_otras(&self, otras: Vec<Ipv4Addr>) -> Result<(), Fallo> {
+        comprobar_otras(&otras)?;
+        cambiar(&self.otras, otras);
         Ok(())
     }
     fn cerrar(&self) -> Futuro<'_, ()> {

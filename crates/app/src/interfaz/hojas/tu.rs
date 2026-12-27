@@ -20,7 +20,7 @@ pub struct Memo {
     nombre: Option<String>,
     /// Los ajustes de abajo, a la vista.
     pub mas: bool,
-    puente: Option<String>,
+    faro: Option<String>,
     puerto: Option<String>,
 }
 
@@ -94,20 +94,45 @@ pub fn hoja(ui: &mut Ui, v: &mut Vista, m: &mut Memo, quedo: bool) {
         elige(ui, t.idioma, &mut a.idioma, idiomas, nombres);
     });
     entrada(ui, 3, |ui| {
-        ajuste(ui, t.ocultar_ip, None, |ui| {
-            ui.add(Interruptor::nuevo(&mut a.ocultar_ip, t.ocultar_ip))
-        });
+        let mut oculta = a.ocultar_ip;
+        elige(
+            ui,
+            t.conexion,
+            &mut oculta,
+            [false, true],
+            [t.rapida, t.oculta],
+        );
+        if oculta != a.ocultar_ip {
+            a.ocultar_ip = oculta;
+            // Para elegirla hubo que leer que es más lenta.
+            a.conoce_oculta |= oculta;
+        }
         let c = colores(ui);
-        let ancho = ui.available_width() - 76.;
-        ui.allocate_ui(vec2(ancho, 0.), |ui| {
-            let dice = t.ocultar_ip_explicado;
+        let (dice, color) = if oculta {
+            (t.oculta_explicada, c.ojo)
+        } else {
+            (t.rapida_explicada, c.suave)
+        };
+        parrafo(ui, dice, Peso::Normal, letra::DETALLE, color);
+        // El cable de esta sala ya nació de una de las dos formas.
+        let sala = v.e.sala.as_ref().filter(|s| adentro(s));
+        if sala.is_some_and(|s| s.ocultando_ip != oculta) {
+            let dice = if oculta {
+                t.ocultar_ip_despues
+            } else {
+                t.rapida_despues
+            };
+            parrafo(ui, dice, Peso::Normal, letra::DETALLE, c.ojo);
+        }
+        ajuste(ui, t.avisar_versiones, None, |ui| {
+            ui.add(Interruptor::nuevo(
+                &mut a.avisar_versiones,
+                t.avisar_versiones,
+            ))
+        });
+        bajo_su_ajuste(ui, |ui| {
+            let (dice, c) = (t.avisar_versiones_explicado, colores(ui));
             parrafo(ui, dice, Peso::Normal, letra::DETALLE, c.suave);
-            // El cable de esta sala ya nació sin ocultarla.
-            let sala = v.e.sala.as_ref().filter(|s| adentro(s));
-            if a.ocultar_ip && sala.is_some_and(|s| !s.ocultando_ip) {
-                let dice = t.ocultar_ip_despues;
-                parrafo(ui, dice, Peso::Normal, letra::DETALLE, c.ojo);
-            }
         });
     });
     if v.copia != Copia::AlDia {
@@ -154,6 +179,12 @@ pub fn hoja(ui: &mut Ui, v: &mut Vista, m: &mut Memo, quedo: bool) {
     }
 }
 
+/// Lo que explica un ajuste no llega hasta debajo de su interruptor.
+fn bajo_su_ajuste(ui: &mut Ui, dentro: impl FnOnce(&mut Ui)) {
+    let ancho = ui.available_width() - 76.;
+    ui.allocate_ui(vec2(ancho, 0.), dentro);
+}
+
 fn elige<T: Copy + PartialEq, const N: usize>(
     ui: &mut Ui,
     que: &str,
@@ -178,8 +209,8 @@ fn mas(ui: &mut Ui, v: &mut Vista, m: &mut Memo, a: &mut Ajustes, quedo: bool) {
     let nombres = [t.auto, t.alta, t.media, t.baja];
     elige(ui, t.calidad, &mut a.calidad, calidades, nombres);
 
-    let puente = a.puente.clone().unwrap_or_default();
-    if let Some(x) = escrito(ui, t.puente_propio, "https://", 300., puente, &mut m.puente) {
+    let faro = a.puente.clone().unwrap_or_default();
+    if let Some(x) = escrito(ui, t.faro_propio, "https://", 300., faro, &mut m.faro) {
         // El motor lo comprueba y, si no contesta, avisa.
         a.puente = Some(x.trim().to_owned()).filter(|x| !x.is_empty());
     }

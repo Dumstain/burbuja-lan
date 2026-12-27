@@ -15,7 +15,12 @@ pub(super) enum Relevo {
 impl Interfaz {
     /// Una copia más nueva espera a que esta le deje el lugar.
     pub fn llego_version_nueva(&mut self) {
-        self.relevo = Relevo::Llego;
+        self.memoria.la_baje = self.novedad.la_abri();
+        self.relevo = if self.ya_dijo_que_si() {
+            Relevo::Contesto(true)
+        } else {
+            Relevo::Llego
+        };
     }
 
     /// Si la persona quiere pasar a la nueva. Se dice una vez.
