@@ -23,7 +23,10 @@ use windows_sys::Win32::{
         GAA_FLAG_INCLUDE_ALL_INTERFACES, GetAdaptersAddresses, GetIpInterfaceEntry,
         IP_ADAPTER_ADDRESSES_LH, MIB_IPINTERFACE_ROW,
     },
-    Networking::WinSock::{AF_INET, AF_INET6, AF_UNSPEC, RouterDiscoveryDisabled, SOCKADDR_IN6},
+    Networking::WinSock::{
+        AF_INET, AF_INET6, AF_UNSPEC, RouterDiscoveryDisabled, SOCKADDR_IN6, gethostbyname,
+        gethostname,
+    },
 };
 
 mod controlador;
@@ -134,6 +137,60 @@ fn fisica() -> Option<(Ipv4Addr, u8)> {
     v.iter()
         .flat_map(|p| p.ipv4.clone())
         .find(|(ip, _)| !ip.is_loopback() && !ip.is_link_local())
+}
+/// Radmin VPN y otras parecidas le ponen a su tarjeta la prioridad 1. Aquí hacen de rivales las que ya tenga la máquina, que es
+/// desechable. Devuelve sus direcciones.
+fn volver_rivales() -> Vec<Ipv4Addr> {
+    let otras = placas()
+        .into_iter()
+        .filter(|p| p.encendida && p.nombre != NOMBRE);
+    let mut v = vec![];
+    for p in otras {
+        let suyas = p.ipv4.iter().map(|(ip, _)| *ip);
+        let suyas: Vec<_> = suyas
+            .filter(|ip| !ip.is_loopback() && !ip.is_link_local())
+            .collect();
+        if !suyas.is_empty() {
+            let args = [
+                "interface",
+                "ipv4",
+                "set",
+                "interface",
+                &p.nombre,
+                "metric=1",
+            ];
+            assert!(sistema("netsh.exe", &args).0, "netsh no quiso");
+            v.extend(suyas);
+        }
+    }
+    v
+}
+/// Las direcciones de esta PC, en el orden en que Windows se las da a un juego que pregunta cuál es la suya. Muchos se quedan con la
+/// primera y se la mandan a los demás.
+fn como_las_ve_un_juego() -> Vec<Ipv4Addr> {
+    let mut nombre = [0u8; 256];
+    // SAFETY: el nombre acaba en cero, y la lista que da Windows vale hasta que este hilo vuelva a preguntar.
+    unsafe {
+        if gethostname(nombre.as_mut_ptr(), 255) != 0 {
+            return vec![];
+        }
+        let Some(h) = gethostbyname(nombre.as_ptr()).as_ref() else {
+            return vec![];
+        };
+        (0..)
+            .map_while(|i| (*h.h_addr_list.add(i)).cast::<[u8; 4]>().as_ref())
+            .map(|b| Ipv4Addr::from(*b))
+            .collect()
+    }
+}
+/// Lo que manda un programa que no eligió tarjeta, ¿desde qué dirección sale?
+async fn sale_desde(para: Ipv4Addr) -> Option<Ipv4Addr> {
+    let s = enchufe(Ipv4Addr::UNSPECIFIED, 0).await;
+    s.connect((para, 50001)).await.ok()?;
+    match s.local_addr().ok()?.ip() {
+        std::net::IpAddr::V4(ip) => Some(ip),
+        _ => None,
+    }
 }
 /// Lo que contesta un programa del sistema, y si dijo que sí.
 fn sistema(programa: &str, args: &[&str]) -> (bool, String) {
@@ -333,6 +390,7 @@ async fn todo() {
             json!({ "milisegundos": t0.elapsed().as_millis() as u64 }),
         ),
     );
+    let rivales = volver_rivales();
     let t0 = Instant::now();
     let (avisos, mut oye) = unbounded_channel();
     let t = match abrir(config(), avisos).await {
@@ -357,7 +415,7 @@ async fn todo() {
             "solo tiene su dirección, /24",
             que(p.ipv4 == [(YO, 24)], p.ipv4.len()),
         );
-        i.paso("métrica 1", que(p.metrica == 1, p.metrica));
+        i.paso("la prioridad más alta", que(p.metrica == 0, p.metrica));
         i.paso(
             "sin IPv6 ni DNS",
             que(p.ipv6 == 0 && p.dns == 0, json!([p.ipv6, p.dns])),
@@ -367,6 +425,20 @@ async fn todo() {
             que(!p.oye_routers, !p.oye_routers),
         );
     }
+    let desde = sale_desde(Ipv4Addr::BROADCAST).await;
+    i.paso(
+        "un aviso a todos prefiere la burbuja aunque otra tarjeta tenga la prioridad de Radmin",
+        que(!rivales.is_empty() && desde == Some(YO), rivales.len()),
+    );
+    let vistas = como_las_ve_un_juego();
+    let lugar = |ip: &Ipv4Addr| vistas.iter().position(|v| v == ip);
+    i.paso(
+        "un juego que pregunta su dirección recibe primero la de la burbuja",
+        que(
+            lugar(&YO) == Some(0),
+            json!({ "la nuestra": lugar(&YO), "las rivales": rivales.iter().map(lugar).collect::<Vec<_>>() }),
+        ),
+    );
     i.paso(
         "las dos reglas del firewall puestas",
         que(reglas::cuantas() == 2, reglas::cuantas()),

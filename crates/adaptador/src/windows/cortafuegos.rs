@@ -17,6 +17,10 @@ use std::{io, net::Ipv4Addr};
 pub fn nombre() -> String {
     format!("{}-sala", comun::NOMBRE)
 }
+/// La del cable mientras se cambian las otras. Si alguna vez se queda puesta, se quita con ellas.
+fn de_paso() -> String {
+    format!("{}-cambio", comun::NOMBRE)
+}
 /// Más de las que podrían juntarse. Si al quitarlas no se acaban, algo anda mal.
 const TOPE: usize = 64;
 
@@ -30,10 +34,16 @@ impl Reglas {
             Ok(p) => p,
             Err(e) => return (Reglas, vec![format!("no se pudo abrir el firewall: {e}")]),
         };
+        // Al volver a activar la red el cable ya está abierto: si se queda un instante sin regla, Windows pregunta.
         let pasos = [
-            ("quitar las reglas de antes", quitar_de(&p)),
+            (
+                "dejar pasar el cable mientras tanto",
+                el_cable(&p, &de_paso()),
+            ),
+            ("quitar las reglas de antes", quitar_de(&p, &nombre())),
             ("poner la regla de la sala", la_sala(&p, luid, ip)),
-            ("poner la regla del cable", el_cable(&p)),
+            ("poner la regla del cable", el_cable(&p, &nombre())),
+            ("quitar la de mientras tanto", quitar_de(&p, &de_paso())),
         ];
         let avisos = pasos
             .into_iter()
@@ -59,24 +69,28 @@ fn la_sala(p: &Politica, luid: u64, ip: Ipv4Addr) -> io::Result<()> {
     )
 }
 /// Este mismo ejecutable y solo por UDP, que es por donde habla el cable. El puerto no se conoce todavía.
-fn el_cable(p: &Politica) -> io::Result<()> {
-    p.poner(&nombre(), &Permiso::Programa(&std::env::current_exe()?))
+fn el_cable(p: &Politica, nombre: &str) -> io::Result<()> {
+    p.poner(nombre, &Permiso::Programa(&std::env::current_exe()?))
 }
 
 /// Las quita todas y comprueba que no quede ninguna.
 pub fn quitar() -> io::Result<()> {
-    quitar_de(&Politica::abrir()?)
+    let p = Politica::abrir()?;
+    quitar_de(&p, &nombre()).and(quitar_de(&p, &de_paso()))
 }
-fn quitar_de(p: &Politica) -> io::Result<()> {
-    let nombre = nombre();
+fn quitar_de(p: &Politica, nombre: &str) -> io::Result<()> {
     for _ in 0..TOPE {
-        if !p.hay(&nombre)? {
+        if !p.hay(nombre)? {
             return Ok(());
         }
-        p.quitar(&nombre)?;
+        p.quitar(nombre)?;
     }
     Err(io::Error::other("no se acaban"))
 }
 pub fn quedan() -> bool {
-    Politica::abrir().is_ok_and(|p| p.hay(&nombre()).unwrap_or(false))
+    Politica::abrir().is_ok_and(|p| {
+        [nombre(), de_paso()]
+            .iter()
+            .any(|n| p.hay(n).unwrap_or(false))
+    })
 }

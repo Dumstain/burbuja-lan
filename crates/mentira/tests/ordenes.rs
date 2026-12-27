@@ -196,9 +196,7 @@ fn los_enlaces_pegados_con_texto_funcionan() {
     let extrano = Id([200; 32]);
     hacer(
         &m,
-        Orden::AbrirEnlace(format!(
-            "agrégame\nhttps://burbujalan.com/a#{extrano}.Sol"
-        )),
+        Orden::AbrirEnlace(format!("agrégame\nhttps://burbujalan.com/a#{extrano}.Sol")),
     );
     assert_eq!(m.estado().enviadas[0].clave, extrano.corta());
     hacer(&m, Orden::PonerNombre("José Luis".into()));

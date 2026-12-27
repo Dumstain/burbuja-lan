@@ -6,7 +6,11 @@ fn regla() -> String {
     format!("{}-sala", comun::NOMBRE)
 }
 
+/// Cuenta también la que solo existe mientras se cambian las otras: puesta después, sobra.
 pub fn cuantas() -> usize {
+    con_nombre(&regla()) + con_nombre(&format!("{}-cambio", comun::NOMBRE))
+}
+fn con_nombre(regla: &str) -> usize {
     let (hay, texto) = sistema(
         "netsh.exe",
         &[
@@ -14,14 +18,10 @@ pub fn cuantas() -> usize {
             "firewall",
             "show",
             "rule",
-            &format!("name={}", regla()),
+            &format!("name={regla}"),
         ],
     );
-    if hay {
-        texto.matches(&regla()).count()
-    } else {
-        0
-    }
+    if hay { texto.matches(regla).count() } else { 0 }
 }
 /// Las reglas como las guarda Windows. netsh no enseña a qué tarjeta están atadas.
 pub fn guardadas() -> Vec<String> {

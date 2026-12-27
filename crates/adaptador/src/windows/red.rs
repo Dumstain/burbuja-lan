@@ -42,9 +42,11 @@ pub fn configurar(luid: u64, ip: Ipv4Addr, mtu: u16) -> Result<Option<String>, F
     insistir("ajustar la tarjeta", &|| {
         ajustar(luid, AF_INET, |r| {
             r.NlMtu = mtu as u32;
-            // Con la prioridad más alta, los avisos «para todos» de los juegos salen por aquí.
+            // Con la prioridad más alta, los avisos «para todos» de los juegos salen por aquí, y su dirección es la primera
+            // que Windows les da a los que preguntan «¿cuál es la mía?» y se la mandan a los demás. Radmin VPN usa 1: con un
+            // empate gana ella, y Blur terminaba dando una dirección a la que nadie de la burbuja llega.
             r.UseAutomaticMetric = false;
-            r.Metric = 1;
+            r.Metric = 0;
             r.RouterDiscoveryBehavior = RouterDiscoveryDisabled;
             r.DadTransmits = 0; // quién tiene cada dirección lo decide el anfitrión
         })
