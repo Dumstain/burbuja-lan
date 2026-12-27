@@ -131,7 +131,7 @@ def ecos(ip, cuantos, largo, cada):
 
 
 def partida(ip, megas):
-    datos = os.urandom(megas * 1024 * 1024)
+    datos = os.urandom(int(megas * 1024 * 1024))
     recibido = bytearray()
     try:
         inicio = time.time()
@@ -202,6 +202,6 @@ p.add_argument("--hasta-cerrar", action="store_true", help="termina antes si le 
 p.add_argument("--ip", help="mi dirección en la burbuja (solo para la multidifusión)")
 p.add_argument("--red", help="los tres primeros números de la red de la burbuja, como 192.168.77")
 p.add_argument("--anfitrion", help="dirección del anfitrión, para no depender de los avisos")
-p.add_argument("--megas", type=int, default=4)
+p.add_argument("--megas", type=float, default=4)
 a = p.parse_args()
 print(json.dumps({"anfitrion": anfitrion, "invitado": invitado, "entrar": entrar}[a.papel](a), ensure_ascii=False, indent=1))

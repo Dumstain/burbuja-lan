@@ -219,6 +219,7 @@ pub fn opciones(sitio: &Sitio, hueco: Option<&Hueco>) -> NativeOptions {
         .with_min_inner_size(hueco.map_or(MINIMO, |h| h.minima))
         .with_decorations(false)
         .with_drag_and_drop(true)
+        .with_taskbar(false) // se pone sola al mostrarse; antes de eso no tiene icono (`en_la_barra`)
         .with_maximized(sitio.agrandada)
         .with_icon(Arc::new(icono));
     if let Some(h) = hueco {
@@ -253,6 +254,21 @@ pub fn preparar(cc: &CreationContext, sitio: &Sitio, hueco: Option<Hueco>) {
         }
         crate::sistema::redondear(cc);
     }
+}
+
+/// Pone el botón de la barra de tareas. Windows pregunta el icono una sola vez, al ponerlo, y si la ventana está cargando
+/// y no contesta se queda con el genérico: por eso se quita al mostrarla y se pone cuando ya va dibujando.
+pub fn en_la_barra(w: &winit::window::Window, si: bool) {
+    #[cfg(windows)]
+    {
+        use winit::platform::windows::WindowExtWindows as _;
+        w.set_skip_taskbar(true);
+        if si {
+            w.set_skip_taskbar(false);
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (w, si);
 }
 
 /// Las que ve la ventana, enteras y con la principal primero.

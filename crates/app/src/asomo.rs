@@ -157,6 +157,7 @@ mod de_windows {
                 gl.finish();
             }
             self.tapar(false);
+            crate::ventana::en_la_barra(w, false);
         }
 
         fn tapar(&self, si: bool) {

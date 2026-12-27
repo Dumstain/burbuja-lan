@@ -86,7 +86,7 @@ def abrir_la_primera():
     escribir("Tomás")
     escrito = esperar(lambda: any(x.valor == "Tomás" for x in a.mirar().busca("nacer_pregunta", "textbox")), 5)
     figuras = [x for x in a.mirar().nodos if x.papel == "radio"]
-    juzgar("1", escrito and len(figuras) == 8, f"se escribe el nombre sin tocar antes el campo ({bool(escrito)}); figuras: {[x.nombre for x in figuras]}")
+    juzgar("1", escrito and len(figuras) == 12, f"se escribe el nombre sin tocar antes el campo ({bool(escrito)}); figuras: {[x.nombre for x in figuras]}")
     a.toca(figuras[-1].nombre, "radio")
     juzgar("1", esperar(lambda: a.mirar().busca(figuras[-1].nombre, "radio")[0].elegido, 5), f"figura «{figuras[-1].nombre}» elegida con un clic")
     time.sleep(1)
@@ -257,11 +257,17 @@ def solo_teclado():
     pasos, faltan = a.recorrer()
     juzgar("4", pasos and not faltan, f"la pantalla del nombre con Tab: {[x.nombre for x in pasos]}; sin alcanzar: {faltan or 'nada'}")
     pez = next(x.nombre for x in a.mirar().nodos if x.papel == "radio" and x.nombre in ("pez", "fish"))
-    a.con_tab(pez, "radio")
+    # Las figuras son un solo alto del tabulador; entre ellas se va con las flechas.
+    a.con_tab(next(x.nombre for x in pasos if x.papel == "radio"), "radio")
+    for _ in range(12):
+        if (n := a.enfocado()) and n.nombre == pez:
+            break
+        tecla("derecha")
+        time.sleep(0.2)
     tecla("espacio")
     time.sleep(0.6)
     foto("nacer-con-teclado", a)
-    juzgar("4", a.mirar().busca(pez, "radio")[0].elegido, f"la figura «{pez}» se elige con Espacio")
+    juzgar("4", a.mirar().busca(pez, "radio")[0].elegido, f"la figura «{pez}» se elige con las flechas y Espacio")
     a.con_tab("empezar")
     tecla("enter")
     a.nodos("abrir_burbuja", plazo=30)

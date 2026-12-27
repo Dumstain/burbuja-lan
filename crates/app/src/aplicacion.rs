@@ -37,6 +37,8 @@ use std::{
 const REPASO: f64 = 20.;
 /// Sin ratón ni teclado por este rato, la escena va a 60 aunque la pantalla dé más.
 const CALMA: f64 = 2.;
+/// Con cuántos cuadros dibujados contesta ya la ventana: los primeros tardan.
+const ESTRENO: u32 = 10;
 
 /// Arma los servicios de la PC cuando ya hay ventana.
 pub type ArmarServicios = Box<dyn FnOnce(&CreationContext) -> Box<dyn Servicios>>;
@@ -94,6 +96,8 @@ struct Aplicacion {
     etapas: Etapas,
     asomo: Option<Asomo>,
     cuadros: u32,
+    /// Si ya está su botón en la barra de tareas.
+    en_la_barra: bool,
 }
 
 /// Abre la ventana y no vuelve hasta que se cierra.
@@ -179,6 +183,7 @@ impl Aplicacion {
             etapas,
             asomo,
             cuadros: 0,
+            en_la_barra: false,
         })
     }
 
@@ -316,8 +321,16 @@ impl eframe::App for Aplicacion {
     }
 
     /// Corre también con la ventana guardada: los avisos y los sonidos no esperan a que la miren.
-    fn logic(&mut self, ctx: &Context, _: &mut Frame) {
+    fn logic(&mut self, ctx: &Context, frame: &mut Frame) {
         self.recibir(ctx);
+        // Guardada no dibuja, y sin botón no habría cómo volver a ella.
+        if !self.en_la_barra
+            && (self.cuadros >= ESTRENO || self.ventana(ctx).guardada)
+            && let Some(w) = frame.winit_window()
+        {
+            ventana::en_la_barra(w, true);
+            self.en_la_barra = true;
+        }
         while let Some(recado) = self.primera.recado() {
             match (recado, &mut self.interfaz) {
                 (Recado::Enlace(enlace), Some(i)) => i.enlace_de_fuera(enlace),

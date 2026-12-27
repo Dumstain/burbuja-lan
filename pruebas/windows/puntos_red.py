@@ -44,7 +44,8 @@ def mi_burbuja():
     # La invitación.
     a.abre("invitar", "invitar")
     foto("invitar", a)
-    forma, huellas = re.compile(r"https://burbuja-lan\.pages\.dev/u#[a-z2-7]{52}\.[a-z2-7]{26}(\.[^\s]*)?"), []
+    forma, huellas = re.compile(r"(Entra a mi burbuja para jugar: https://burbuja-lan\.pages\.dev|Join my bubble to play: https://burbuja-lan\.pages\.dev/en)"
+                                r"/u#[a-z2-7]{52}\.[a-z2-7]{26}(\.[^\s]*)?"), []
     while len(set(huellas)) < 2 and len(huellas) < 4:
         if huellas:
             time.sleep(2)
@@ -58,7 +59,7 @@ def mi_burbuja():
         time.sleep(0.6)  # la palomita sale en el cuadro siguiente
         nombre, _ = foto(f"invitacion-copiada-{len(huellas) + 1}", a)
         huellas.append(hashlib.sha256(texto.encode()).hexdigest())
-        juzgar("2", forma.fullmatch(texto), f"«Copiar invitación» deja en el portapapeles un enlace con la forma esperada ({len(texto)} letras) ({nombre})")
+        juzgar("2", forma.fullmatch(texto), f"«Copiar invitación» deja en el portapapeles la frase y un enlace con la forma esperada ({len(texto)} letras) ({nombre})")
     juzgar("2", len(set(huellas)) == 2, f"«Cambiar enlace» lo cambia por otro; toques que hicieron falta: {len(huellas) - 1} ({nombre})")
     vaciar_portapapeles()
     a.escapa()

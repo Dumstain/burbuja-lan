@@ -410,7 +410,8 @@ def jugar(a, c, informe, vez=""):
     mia, suya = c.sala().get("mi_ip"), jefe.get("ip")
     if not mia or not suya:
         raise Fallo("el estado no dice mi dirección o la del anfitrión")
-    juego = correr_juego(a, "invitado", ["--red", mia.rsplit(".", 1)[0], "--ip", mia, "--anfitrion", suya], 0, con_nombre_de_juego(a))
+    megas = "4" if jefe.get("camino") == "Directo" else "0.5"  # el puente público pasa unos 45 KB por segundo
+    juego = correr_juego(a, "invitado", ["--red", mia.rsplit(".", 1)[0], "--ip", mia, "--anfitrion", suya, "--megas", megas], 0, con_nombre_de_juego(a))
     r = resultado_del_juego(c, juego, PLAZOS["juego"])
     informe.paso("jugar por la burbuja" + vez, r.get("bien") is True, r)
     # Lo que ve la Burbuja y lo que midió el juego, con paquetes de 100 y de 1372 bytes.
