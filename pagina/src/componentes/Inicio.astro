@@ -4,6 +4,8 @@ import Loma from './Loma.astro';
 import Fija from './Fija.astro';
 import Video from './Video.astro';
 import Dibujo from './Dibujo.astro';
+import Resto from './Resto.astro';
+import PorDentro from './PorDentro.astro';
 import Barra from './Barra.astro';
 import Letrero from './Letrero.astro';
 import { tarjeta } from '../datos/tarjetas.js';
@@ -12,7 +14,9 @@ import recadoEn from '../figuras/recado-en.webp';
 import release from '../datos/release.json';
 import manifiesto from '../../../crates/capsulas/incluidas/minecraft-java/capsula.toml?raw';
 import juegos from '../datos/juegos.json';
-import { CODIGO, GUIA_CAPSULAS, LICENCIA, NOMBRE, SITIO } from '../datos/sitio.js';
+import videos from '../datos/videos.json';
+import { elegirCaratulas } from '../datos/caratulas.js';
+import { AVISAR, CODIGO, GUIA_CAPSULAS, LICENCIA, NOMBRE, PRIVACIDAD, SITIO } from '../datos/sitio.js';
 import { TEXTOS, llenar, megas, fechaLarga } from '../textos/index.js';
 
 const { idioma } = Astro.props;
@@ -22,20 +26,24 @@ const { casa, escudo, capsula } = t;
 // Un objeto por respuesta: Sí, Con una cápsula y No. Se hacen en `herramientas/arte`; mientras falte alguno, su renglón va sin él.
 const arte = import.meta.glob('../arte/*.webp', { eager: true, import: 'default' });
 const objetos = ['control', 'capsula', 'candado'].map(n => arte[`../arte/${n}.webp`]);
+// Las portadas oficiales no son nuestras y no van en el repositorio; sin ellas salen las que hicimos (docs/pagina.md). Si falta una, en su lugar va el nombre del juego sobre el mar.
+const { fotos, oficiales } = elegirCaratulas(juegos.conocidos, import.meta.glob('../caratulas/*.webp', { eager: true, import: 'default' }), import.meta.glob('../caratulas/oficiales/*.webp', { eager: true, import: 'default' }));
 const recado = { es: recadoEs, en: recadoEn }[idioma];
 const compartir = tarjeta('portada', idioma);
-const trailer = `/video/${idioma}/trailer`;
+// Mientras videos.json no traiga tráiler, no hay «Ver el video» ni su ventana.
+const trailer = videos[idioma].trailer && `/video/${idioma}/trailer`;
+const otros = new Intl.ListFormat({ es: 'es', en: 'en-GB' }[idioma]).format(juegos.otros.map(j => j.nombre));
 const datos = {
   '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: NOMBRE, alternateName: 'Burbuja', description: t.descripcion,
   url: new URL(t.ruta, SITIO).href, image: new URL(compartir, SITIO).href, inLanguage: ['es', 'en'],
   applicationCategory: 'GameApplication', operatingSystem: 'Windows, Linux', softwareVersion: release.version, datePublished: release.fecha,
   downloadUrl: windows.url, license: LICENCIA, isAccessibleForFree: true, offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' },
 };
-// De la cápsula se enseña lo que se entiende sin saber de esto: nombre, juego, puertos y los primeros dos pasos (uno en teléfono), en el idioma de la página.
+// De la cápsula se enseña lo que se entiende sin saber de esto: nombre, juego, puertos y un paso, el de los invitados, en el idioma de la página.
 // Las listas largas se cortan en su primer renglón; el archivo completo está detrás de «Cómo hacer una cápsula».
 const [cabeza, ...pasos] = manifiesto.split('[[pasos]]'), renglones = parte => parte.split(/\r?\n/).filter(l => l && !l.startsWith('#'));
 const tabla = nombre => renglones(cabeza.split(`\n[${nombre}]`)[1].split('\n[')[0]);
-const lineas = [renglones(cabeza).find(l => l.startsWith('nombre =')), '[juego]', tabla('juego')[0], '[red]', tabla('red')[0], ...pasos.slice(0, 2).flatMap(p => ['[[pasos]]', ...renglones(p).filter(l => /^quien/.test(l) || l.startsWith(`${idioma} =`))])]
+const lineas = [renglones(cabeza).find(l => l.startsWith('nombre =')), '[juego]', tabla('juego')[0], '[red]', tabla('red')[0], ...pasos.slice(1, 2).flatMap(p => ['[[pasos]]', ...renglones(p).filter(l => /^quien/.test(l) || l.startsWith(`${idioma} =`))])]
   .map(l => /^\[.*\]$/.test(l) ? { seccion: l } : { llave: l.split(' = ')[0], valor: l.split(' = ').slice(1).join(' = ').replace(/^(\["[^"]+"),.*\]$/, '$1, …]') });
 ---
 <Marco {idioma} titulo={t.titulo} descripcion={t.descripcion} alternas={{ es: '/', en: '/en/', 'x-default': '/' }} imagenCompartir={compartir} compartir={`${t.portada.titulo.join(' ')} ${t.portada.imagen}`} {datos}>
@@ -63,7 +71,7 @@ const lineas = [renglones(cabeza).find(l => l.startsWith('nombre =')), '[juego]'
             <button class="gel para-telefono" type="button" data-mandar data-titulo={NOMBRE} data-texto={t.portada.mandarTexto}>{t.portada.mandar}</button>
             <span class="mandado para-telefono" role="status" id="mandado" data-copiado={t.portada.copiado} data-no-copiado={t.portada.noCopiado}></span>
             <div class="ademas">
-              <a class="ver" id="ver-video" href={`${trailer}.mp4`} aria-haspopup="dialog"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6.6v10.8l8.6-5.4z" /></svg></i>{t.portada.verVideo}</a>
+              {trailer && <a class="ver" id="ver-video" href={`${trailer}.mp4`} aria-haspopup="dialog"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6.6v10.8l8.6-5.4z" /></svg></i>{t.portada.verVideo}</a>}
               <a class="otra para-windows" href={deb.url}>{t.portada.tambienLinux}</a>
               <a class="otra para-linux" href={windows.url}>{t.portada.tambienWindows}</a>
             </div>
@@ -83,21 +91,29 @@ const lineas = [renglones(cabeza).find(l => l.startsWith('nombre =')), '[juego]'
       <canvas id="fondo" aria-hidden="true"></canvas>
       <Loma retira />
 
+      <Resto textos={t.resto} />
+
       <section class="parte casa" data-agua="clara" aria-labelledby="t-casa">
-        <div class="dicho"><h2 id="t-casa">{casa.titulo}</h2><p>{casa.texto}</p></div>
+        <div class="dicho"><h2 id="t-casa">{casa.titulo}</h2><p>{casa.texto}</p><PorDentro textos={t} frase={casa.dentro} /></div>
         <Video {idioma} nombre="casa" telefono descripcion={casa.imagen} textos={t.video} />
       </section>
 
       <section class="parte escudo" data-agua="clara" aria-labelledby="t-escudo">
-        <div class="dicho"><h2 id="t-escudo">{escudo.titulo}</h2><p>{escudo.texto}</p></div>
+        <div class="dicho"><h2 id="t-escudo">{escudo.titulo}</h2><p>{escudo.texto}</p><PorDentro textos={t} frase={escudo.dentro} /></div>
         <Video {idioma} nombre="escudo" descripcion={escudo.imagen} textos={t.video} />
       </section>
 
       <section class="parte sirve" data-agua="clara" aria-labelledby="t-sirve">
         <h2 id="t-sirve">{t.sirve.titulo}</h2>
+        <ul class="juegos">{juegos.conocidos.map(({ nombre, como }, i) => {
+          const foto = fotos[i];
+          return <li><div class="caratula">{foto ? <img src={foto.src} width="420" height="630" alt="" loading="lazy" decoding="async" /> : <span aria-hidden="true">{nombre[idioma]}</span>}</div><div class="dicho"><h3>{nombre[idioma]}</h3><p>{como[idioma]}</p></div></li>;
+        })}</ul>
+        <p class="recetas">{llenar(t.sirve.masJuegos, { juegos: otros })}</p>
+        <p class="recetas">{t.sirve.recetas} <a href={AVISAR}>{t.sirve.cuentanos}</a>.</p>
         <div class="dicho">
-          <dl>{t.sirve.lista.map(([respuesta, porque], i) => <div><dt>{objetos[i] && <img src={objetos[i].src} width="480" height="480" alt="" loading="lazy" decoding="async" />}{respuesta}</dt><dd>{llenar(porque, { juego: juegos[0].nombre })}</dd></div>)}</dl>
-          <p>{t.sirve.nota}</p>
+          <dl>{t.sirve.lista.map(([respuesta, porque], i) => <div><dt>{objetos[i] && <img src={objetos[i].src} width="480" height="480" alt="" loading="lazy" decoding="async" />}{respuesta}</dt><dd>{porque}</dd></div>)}</dl>
+          <p>{oficiales ? t.sirve.notaOficiales : t.sirve.nota}</p>
         </div>
       </section>
 
@@ -106,10 +122,10 @@ const lineas = [renglones(cabeza).find(l => l.startsWith('nombre =')), '[juego]'
       <section class="parte capsula" data-agua="honda" aria-labelledby="t-capsula">
         <div class="dicho">
           <h2 id="t-capsula">{capsula.titulo}</h2>
-          <div><p>{capsula.texto}</p><a class="enlace" href={GUIA_CAPSULAS}>{t.guia}</a></div>
+          <div><p>{capsula.texto}</p><PorDentro textos={t} frase={capsula.dentro} /><a class="enlace" href={GUIA_CAPSULAS}>{t.guia}</a></div>
         </div>
         <figure class="manifiesto">
-          <pre><code>{lineas.map((l, i) => l.seccion ? <b class:list={{ 'otro-paso': i > 7 }}>{l.seccion}</b> : <span class:list={{ 'otro-paso': i > 7 }}>{l.llave} = <i>{l.valor}</i></span>)}<span>…</span></code></pre>
+          <pre><code>{lineas.map(l => l.seccion ? <b>{l.seccion}</b> : <span>{l.llave} = <i>{l.valor}</i></span>)}<span>…</span></code></pre>
           <figcaption><span class="solo-lector">{t.manifiesto}</span>{t.manifiestoNota}</figcaption>
         </figure>
         <Video {idioma} nombre="capsula" descripcion={capsula.imagen} textos={t.video} />
@@ -145,7 +161,7 @@ const lineas = [renglones(cabeza).find(l => l.startsWith('nombre =')), '[juego]'
       </div>
       <p class="version">{llenar(t.cierre.version, { version: release.version, fecha: fechaLarga(release.fecha, idioma) })} <button type="button" class="como-enlace" popovertarget="huellas">{t.cierre.verHuellas}</button></p>
       <ul class="pie">
-        <li><a href={CODIGO}>{t.pie.codigo}</a></li><li><a href={GUIA_CAPSULAS}>{t.pie.capsula}</a></li><li><a href={LICENCIA}>{t.pie.licencia}</a></li><li>{t.pie.aviso}</li>
+        <li><a href={CODIGO}>{t.pie.codigo}</a></li><li><a href={GUIA_CAPSULAS}>{t.pie.capsula}</a></li><li><a href={AVISAR}>{t.pie.avisar}</a></li><li><a href={PRIVACIDAD}>{t.pie.privacidad}</a></li><li><a href={LICENCIA}>{t.pie.licencia}</a></li><li>{t.pie.aviso}</li>
       </ul>
     </div>
   </footer>
@@ -160,7 +176,7 @@ const lineas = [renglones(cabeza).find(l => l.startsWith('nombre =')), '[juego]'
     <p class="solo-lector" role="status" id="huella-copiada"></p>
   </div>
 
-  <dialog class="cine" id="cine" aria-label={t.portada.verVideo}>
+  {trailer && <dialog class="cine" id="cine" aria-label={t.portada.verVideo}>
     <div>
       {/* Las direcciones van en data-: nada del video se pide hasta que alguien toca el botón. */}
       <video controls playsinline autofocus preload="none" width="1920" height="1080" data-poster={`${trailer}.webp`}>
@@ -169,7 +185,7 @@ const lineas = [renglones(cabeza).find(l => l.startsWith('nombre =')), '[juego]'
       </video>
       <button type="button" aria-label={t.cierre.cerrar}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg></button>
     </div>
-  </dialog>
+  </dialog>}
 </Marco>
 
 <script>

@@ -2,6 +2,7 @@ import { cuidarVideos } from './video.js';
 import { cuidarCine } from './cine.js';
 import { recorrer } from './recorrido.js';
 import { cuidarFondo } from './fondo.js';
+import { cuidarResto } from './resto.js';
 import { suena, ladoDe } from './suena.js';
 import { copiar, responder, cuidarMandar } from './equipo.js';
 
@@ -37,7 +38,11 @@ addEventListener('change', e => {
   suena('gota', ladoDe(right), { tono: enciende ? 1.19 : .84 });
 });
 
+// Un objeto que no llega se quita: su renglón se ve completo sin él. Pudo fallar antes de llegar aquí.
+for (const img of document.querySelectorAll('.objeto img, .sirve dt img')) if (img.complete && !img.naturalWidth) img.remove(); else img.addEventListener('error', () => img.remove());
+
 cuidarVideos();
 cuidarCine();
+cuidarResto();
 cuidarFondo();
 recorrer();

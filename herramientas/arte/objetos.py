@@ -1,10 +1,12 @@
-"""«¿Funciona con tu juego?» en tres objetos de la misma fábrica: el control encendido (sí), la cápsula con su burbuja de luz (con una
-cápsula) y el candado con la burbuja apagada (no). El vidrio, el mar, la burbuja, el brillo largo y las luces son los mismos en los tres.
+"""Los objetos de la página, todos de la misma fábrica: el vidrio, el mar, la burbuja, el brillo largo y las luces son los mismos.
+«¿Funciona con tu juego?»: el control encendido (sí), la cápsula con su burbuja de luz (con una cápsula) y el candado con la burbuja apagada (no).
+«Lo demás lo hace Burbuja»: la brújula con aguja de hoja (camino), los dos eslabones (enlace), la llave con cabeza de hoja y la puerta entreabierta.
 
-    python herramientas/arte/objetos.py                           pagina/src/arte/control.webp, capsula.webp y candado.webp
+    python herramientas/arte/objetos.py                           los siete, en pagina/src/arte
+    python herramientas/arte/objetos.py foto 640 camino llave     solo esos; a los cuatro de 320 les basta una foto de 640 (por omisión, 960)
     python herramientas/arte/objetos.py prueba 384 control        prueba chica en <salida>/pruebas
-    python herramientas/arte/objetos.py forma 400 candado         la forma en gris por tres lados y su silueta a 105 px
-    python herramientas/arte/objetos.py lamina hoja.png           las tres en fila sobre el agua de la página, a 480, 144, 105 y 64 px
+    python herramientas/arte/objetos.py forma 400 candado         la forma en gris por tres lados, lo de adentro y su silueta a 105 px
+    python herramientas/arte/objetos.py lamina hoja.png           los siete en fila sobre el agua clara de la página, a 150 y a 96 px
 """
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from comun import *
@@ -158,7 +160,7 @@ def montar(s):
     s.encuadre(6, 12, (0, 0), 2.62)
     c = s.esc.cycles; c.max_bounces = c.glossy_bounces = c.transmission_bounces = 32      # la luz que da vueltas en la pared cuenta como reflejo: con los cuatro de costumbre se corta y deja rayas negras
     for o in s.esc.objects:
-        if o.type == 'LIGHT': o.hide_render = True
+        if o.type == 'LIGHT': o.hide_render = not (getattr(s, 'soleado', False) and o in (s.sol, s.contraluz))
 
 
 # ---------- la cápsula ----------
@@ -287,11 +289,155 @@ def candado(s):
     montar(s)
 
 
-FOTOS = {'control': control, 'capsula': capsula, 'candado': candado}
+# ---------- «Lo demás lo hace Burbuja»: piezas que comparten la brújula, los eslabones, la llave y la puerta ----------
+def vaso(f, caja, mover, agua, pared=PARED, orilla=(1., 3.6, .3, .32), paso=.0095):
+    """Una pieza hueca de la serie: vidrio por fuera, vidrio por dentro y agua hasta la pared. f(x, y, z, menos): su distancia."""
+    canto, dentro = vidrio(*orilla); superficie('fuera', f, caja, paso, canto, mover)
+    superficie('dentro', lambda *p: f(*p, pared), caja, paso, dentro, mover, invertir=True)
+    superficie('mar', lambda *p: f(*p, pared + HUELGO), caja, paso, agua, mover)
+
+
+def placa(d, y, t, r):
+    """Le da grueso a un dibujo plano: d, su distancia en la cara; t, la mitad del grueso; r, qué tan redondo el canto."""
+    a, b = d + r, np.abs(y) - t + r; return np.hypot(np.clip(a, 0, None), np.clip(b, 0, None)) + np.minimum(np.maximum(a, b), 0) - r
+
+
+def recuadro(x, z, a, b, r):
+    p, q = np.abs(x) - a + r, np.abs(z) - b + r; return np.hypot(np.clip(p, 0, None), np.clip(q, 0, None)) + np.minimum(np.maximum(p, q), 0) - r
+
+
+def hoja(s, mover, largo, ancho, forma, pares, dientes=0., sube=.62, dobla=.34, gira=0., tonos=("#4fae14", "#7fd21c", "#b4ec38"), luz=(1, 1, 1)):
+    """Una hoja de verdad, en el plano de la cara, del pecíolo (z=0) a la punta. forma: (p, q), qué tan pronto se ensancha y se afina.
+    Con dientes, cada vena de lado termina en el suyo, que apunta hacia la punta, y entre ellos hay otros más chicos (abedul); sin ellos, la orilla es lisa y ondula (laurel).
+    luz: la que la atraviesa, contando lo que le quitan el agua y el vidrio de enfrente."""
+    p, q = forma; alto = p / (p + q); paso = largo * .86 / pares
+    medio = lambda t: ancho * (np.clip(t, 0, 1) / alto)**p * (np.clip(1 - t, 0, 1) / (1 - alto))**q
+    def lugar(t, k): w = medio(t) * np.abs(k); return (t * largo - sube * w - .30 * w * w / ancho) / paso + np.where(k > 0, .28, 0.)
+    def orilla(t, k):
+        i = lugar(t, np.sign(k)); sierra = (i % 1)**1.4 + .45 * (i * 3 % 1)**1.4
+        return medio(t) + suave(.02, .12, t) * suave(1, .90, t) * (dientes * sierra if dientes else .035 * ancho * ruido(t * 7 + np.where(k > 0, 11., 37.), octavas=2, semilla=3))
+    def venas(t, k):
+        w = medio(t) * np.abs(k); i = lugar(t, k); d = np.abs(i - np.clip(np.round(i), 1, pares)) * paso * .8
+        centro = np.exp(-(w / (.024 * largo * (1.12 - t)))**2); lado = np.exp(-(d / (.0115 * largo * (1.2 - .8 * np.abs(k))))**2) * (1 if dientes else 1 - suave(.80, .97, np.abs(k)))
+        return w, i, d, centro, lado
+    def cara(u, v):
+        k, t = 2 * u - 1, v; w, i, d, centro, lado = venas(t, k); x = k * (medio(t) + (orilla(t, k) - medio(t)) * np.abs(k)**3)
+        y = dobla * np.abs(x) + .10 * largo * (t - .5)**2 * 4 * .5 - .10 * ancho * (1 - np.exp(-(d / (.05 * largo))**2)) * np.sin(np.pi * np.abs(k))      # doblada por la vena de en medio, y abombada entre vena y vena
+        c, n = np.cos(np.radians(gira) * (t - .5)), np.sin(np.radians(gira) * (t - .5)); return mover(np.stack([c * x - n * y, n * x + c * y, t * largo], -1))
+    U, V = texeles(1024, 1536); k, t = 2 * U - 1, V; w, i, d, centro, lado = venas(t, k); x, z = k * medio(t) / largo, t; n = ruido(x * 9, z * 9, octavas=3, semilla=2)
+    a, b, _ = celdas(i * 3.2 + np.sign(k) * 40, w / largo * 26 + .5 * n, semilla=3); red = np.exp(-((b - a) / .16)**2)      # la red entre vena y vena
+    vena = np.clip(centro + .9 * lado + .30 * red, 0, 1); fondo = .45 + .30 * n + .35 * (t - .5) - .22 * np.exp(-(d / (.03 * largo))**2) * (1 - lado)
+    color = mezclar(rampa(fondo, [(0, tonos[0]), (.5, tonos[1]), (1, tonos[2])]), "#eaffb0", .85 * vena)
+    pasa = mezclar(rampa(fondo + .15 * np.abs(k), [(0, "#3a9c00"), (.5, "#84dc08"), (1, "#ccfa30")]), "#f0ffb0", .75 * vena) * (1 - .38 * suave(.02, -.02, k))[..., None] * np.array(luz)      # un lado mira a la luz y el otro no
+    m = petalo('hoja', imagen('hoja', np.clip(color, 0, 1)), .5, luz=imagen('hoja-luz', np.clip(pasa, 0, 1)), aspero=.4, brillo=.25)
+    sale = next(q for q in m.a.nodes if q.type == 'OUTPUT_MATERIAL').inputs['Surface']; m.poner(sale, m.suma(sale.links[0].from_socket, m('Emission', {'Color': m.foto(imagen('hoja-brilla', pasa)), 'Strength': 1.})))
+    o = malla('hoja', *rejilla(cara, 160, 900), material=m); al_sol(s, o); return cara
+
+
+def al_sol(s, *cosas):
+    """El sol y el contraluz del estudio, solo para lo que va adentro: en el vidrio dejarían su punto claro."""
+    for l in (s.sol, s.contraluz): grupo(l, lambda o: o in cosas); s.soleado = True
+
+
+def domo(lugar, r, mover, hondo=1.):
+    """Botón de vidrio lechoso encendido, como los del control. lugar: su centro en la cara de la pieza."""
+    a, y, b = lugar; k = r / .088
+    o = girado('boton', [(q * k, h * k) for q, h in ((0, .066), (.04, .060), (.072, .040), (.088, .008), (.088, -.02), (.05, -.03), (0, -.03))],
+           opalo(mover([a, y - .066 * k, b]), .108 * k, mover([a - .040 * k, y - .045 * k, b + .046 * k])), lambda P: mover(P + [a, y, b])); o.visible_transmission = o.visible_glossy = False      # sin su copia en el canto del vidrio
+
+
+# ---------- la brújula: encuentra el camino ----------
+def camino(s):
+    mover = lambda P: girar(np.asarray(P, float) + [0, 0, .02], x=-14, z=16, y=-8) * 1.07; R, T = .98, .30
+    def caja_(x, y, z, menos=0.): return cojin(np.hypot(x, z) / (R - menos), y, T - menos, 3.4, R - menos)
+    vaso(caja_, ((-1.05, -.4, -1.05), (1.05, .4, 1.05)), mover, mar([(0, "#083f8c"), (.5, "#0b74bc"), (1, "#26b8dc")], alto=(-.9, .8), red=.10, celda=3.6, luz=.5, absorbe="#3fb4e8", hondo=.5, guarda="#2aa8e0",
+         tinte=[(0, "#3f8cd0"), (.5, "#5cbce4"), (1, "#8fe4f4")], panza=.3))
+    rosa = Mat('rosa'); lado = rosa('SeparateXYZ', {0: rosa('UVMap')}).outputs[0]; medio = rosa.op('GREATER_THAN', rosa.op('FRACT', rosa.op('MULTIPLY', lado, 4.)), .5)      # cuatro picos, con una cara al sol y otra en sombra
+    rosa.salir(rosa.mezcla(rosa.op('ADD', .30, rosa.op('MULTIPLY', medio, .35)), rosa('BsdfTransparent'), rosa('Emission', {'Color': "#d8f6ff", 'Strength': 1.5})))
+    def picos(u, v): g = u * TAU; q = .70 * v / (np.abs(np.cos(g))**.46 + np.abs(np.sin(g))**.46)**(1 / .46); return mover(np.stack([q * np.cos(g), 0 * g - .04, q * np.sin(g)], -1))
+    malla('rosa', *rejilla(picos, 721, 6), material=rosa)
+    marca = Mat('marca'); marca.salir(marca.mezcla(.72, marca('BsdfTransparent'), marca('Emission', {'Color': "#d8f6ff", 'Strength': 1.8})))
+    for i in range(24):      # la carátula: una rayita cada quince grados, y más larga en los cuatro rumbos; donde está la luz, ninguna
+        if i != 3: malla('marca', *rejilla(lambda u, v: mover(girar(np.stack([(u - .5) * (.026 if i % 6 else .044), 0 * u - .10, .84 - v * (.075 if i % 6 else .12)], -1), y=15 * i)), 2, 2), material=marca)
+    L, giro = 1.40, 45      # la aguja: una hoja de laurel, afilada por las dos puntas, que apunta a la luz
+    eje = lambda P: mover(girar(np.asarray(P, float), y=giro))
+    hoja(s, lambda P: eje(np.asarray(P) + [0, -.13, -L / 2 - .02]), L, .205, (.95, 1.05), 9, sube=1.0, dobla=.30, luz=(2.4, 1.35, .15))
+    c = np.array([0, -.08, .80]); burbuja(eje(c), .095, (1., .60, .22), 30.)
+    brillo_en(caja_, mover, lambda u: np.stack([.905 * np.cos(np.radians(198 - 78 * u)), .905 * np.sin(np.radians(198 - 78 * u))], -1), .026)
+    burbujitas([(mover(p), r) for p, r in [((-.50, -.10, .28), .040), ((-.38, -.14, .44), .024), ((.52, -.10, -.22), .034), ((.40, -.14, -.40), .022), ((-.62, -.05, -.18), .022)]])
+    brillo_curvo(172, 100, .66, .15, 18.); brillo_curvo(-118, -62, .56, .16, 5.); montar(s); derrama(s, (eje(c), .10, .36))
+
+
+def brillo_en(f, mover, linea, ancho, fuerza=1.3):
+    """El brillo largo de la serie, pegado a la cara de una pieza f(x, y, z). linea(u): por dónde va, en (x, z)."""
+    def tira(u, v):
+        p, e = linea(u), 1e-3; d = linea(u + e) - linea(u - e); d /= np.linalg.norm(d, axis=-1, keepdims=True); x, z = p[..., 0] - v * ancho * d[..., 1], p[..., 1] + v * ancho * d[..., 0]
+        lo, hi = np.full(x.shape, -.6), 0. * x
+        for _ in range(40): y = (lo + hi) / 2; dentro = f(x, y, z) < 0; lo, hi = np.where(dentro, lo, y), np.where(dentro, y, hi)
+        return mover(np.stack([x, lo - .003, z], -1))
+    trazo(tira, 70, fuerza)
+
+
+# ---------- los eslabones: basta un enlace ----------
+def enlace(s):
+    h, w, r, junta, abre = .25, .385, .145, .60, 27; corre = h + w - junta / 2      # medio tramo recto, radio de la vuelta, grueso, cuánto se meten uno en otro y cuánto gira cada uno
+    burbuja((0, 0, 0), .105, (1., .72, .30), 22.)
+    for lado, tonos, tinte in ((-1, [(0, "#0a63b4"), (.5, "#0f9ed6"), (1, "#3fdcea")], [(0, "#4a9ce0"), (1, "#86e4f4")]), (1, [(0, "#0fb89c"), (.5, "#5cdc5c"), (1, "#b4f03c")], [(0, "#4fd8b0"), (1, "#d0f460")])):
+        mover = lambda P: girar(girar(np.asarray(P, float), x=lado * abre) + [lado * corre, 0, 0], y=-40, x=-6) * 1.06
+        def f(x, y, z, menos=0.): q = np.clip(np.abs(x) - h, 0, None); return np.hypot(np.hypot(q**3 / (q * q + .008), z) - w, y) - r + menos      # la recta y la vuelta se juntan sin quiebre
+        vaso(f, ((-.85, -.2, -.6), (.85, .2, .6)), mover, mar(tonos, alto=(-.8, .3) if lado < 0 else (-.3, .8), red=.06, celda=4., luz=.6, absorbe="#9fe8f0", hondo=.3, guarda="#5cd0e8", tinte=tinte, panza=.38), pared=.040, paso=.008)
+        def linea(u):      # por el lado de arriba a la izquierda
+            g = np.radians(190 - 100 * np.clip(u * 1.8, None, 1)) if lado < 0 else np.radians(90 - 70 * np.clip(u * 1.8 - .8, 0, None)); x = .55 * h * np.clip(u * 1.8 - 1, 0, None) if lado < 0 else -1.6 * h * np.clip(.8 - u * 1.8, 0, None)
+            return np.stack([lado * h + x + (w + .055) * np.cos(g), (w + .055) * np.sin(g)], -1)
+        brillo_en(f, mover, linea, .020)
+    brillo_curvo(172, 100, .62, .18, 18.); montar(s); derrama(s, ((0, 0, 0), .10, .36))
+
+
+# ---------- la llave: tu PC es tu cuenta ----------
+def llave(s):
+    mover = lambda P: girar(np.asarray(P, float) + [0, 0, .02], y=42, x=-8) * 1.08
+    def f(x, y, z, menos=0.):
+        cabeza = placa(np.minimum((huso(x, z, (0, .50), (0, 1.07), .54 - menos, .19 - menos) - 1) * .4, 9), y, .235 - menos, .20)
+        tallo = np.hypot(np.hypot(x, y), np.clip(np.abs(z + .56) - .52, 0, None)) - .135 + menos
+        diente = lambda a, l: np.hypot(np.hypot(np.clip(np.abs(x - l / 2) - l / 2, 0, None), np.clip(np.abs(z - a) - .035, 0, None)), y) - .100 + menos
+        return union_suave(union_suave(cabeza, tallo, .10), np.minimum(diente(-.98, .34), diente(-.64, .24)), .05)
+    vaso(f, ((-.66, -.3, -1.3), (.66, .3, 1.34)), mover, mar([(0, "#0a63b4"), (.5, "#12a6d8"), (1, "#5ce4ee")], alto=(-.9, .8), red=.06, celda=4., luz=.55, absorbe="#7fd8f0", hondo=.35, guarda="#5cd0e8", tinte=[(0, "#4a9ce0"), (.5, "#a4ecf6"), (1, "#c8f6fa")], panza=.3), pared=.040, paso=.0085)
+    hoja(s, lambda P: mover(np.asarray(P) + [0, -.05, .05]), 1.00, .335, (.62, 1.25), 7, dientes=.050, luz=(1.75, 1.10, .3))
+    brillo_en(f, mover, lambda u: np.array([0, .50]) + .455 * np.stack([np.cos(np.radians(222 - 80 * u)), np.sin(np.radians(222 - 80 * u))], -1), .030, 1.7)
+    burbujitas([(mover(p), r) for p, r in [((0, -.02, -.52), .034), ((.02, -.03, -.80), .026), ((-.02, -.02, -.32), .022)]])
+    c = np.array([0, -.12, -.02]); burbuja(mover(c), .10, (1., .60, .22), 26.)
+    brillo_curvo(172, 100, .66, .16, 18.); montar(s); derrama(s, (mover(c), .08, .36))
+
+
+# ---------- la puerta: abre lo justo ----------
+def puerta(s):
+    A, B, r, abre = .66, .96, .115, 50      # medio ancho, medio alto, grueso del marco y cuánto está abierta
+    def mover(P):      # vista de más cerca que las demás: sin eso no se nota que está abierta
+        P = girar(girar(P, z=-10), x=-10); return P * (5 / (5 + P[..., 1:2])) + [.02, 0, .12]
+    vaso(lambda x, y, z, menos=0.: np.hypot(recuadro(x, z, A, B, .26), y) - r + menos, ((-.8, -.15, -1.1), (.8, .15, 1.1)), mover, mar([(0, "#083f8c"), (.5, "#0b74c0"), (1, "#22b4dc")], alto=(-1.0, 1.0), red=0, luz=.6, absorbe="#5cc0ec", hondo=.4, guarda="#2aa8e0",
+         tinte=[(0, "#3f8cd0"), (1, "#86dcf4")], panza=.3), pared=.034, paso=.0085)
+    a, b = A - r - .015, B - r - .015; gira = lambda P: mover(girar(np.asarray(P, float) + [a, .09, 0], z=-abre) + [-a, -.16, 0])
+    hoja_ = lambda x, y, z, menos=0.: placa(recuadro(x, z, a, b, .16) + menos, y, .095 - menos, .085 - menos)
+    vaso(hoja_, ((-.65, -.15, -1.0), (.65, .15, 1.0)), gira, mar([(0, "#5cd84c"), (.42, "#1fd2ac"), (1, "#12a0d0")], alto=(-.85, .75), red=.07, celda=3.8, luz=.6, absorbe="#8fe8e0", hondo=.3, guarda="#5cd8d0",
+         tinte=[(0, "#b4f060"), (.45, "#5fe0d0"), (1, "#6cd0ec")], panza=.3), pared=.034, paso=.0085)
+    domo((a - .17, -.093, -.02), .080, gira)
+    esquina = lambda g: np.stack([-a + .19 + .07 * np.cos(g), b - .15 + .07 * np.sin(g)], -1)
+    brillo_en(hoja_, gira, lambda u: np.where((u < .7)[..., None], np.stack([0 * u - a + .12, b - .15 - 1.1 * (.7 - u)], -1), esquina(np.pi - np.pi / 2 * (np.clip(u, .7, None) - .7) / .3)), .034, 2.2)
+    luz = Mat('luz'); d = desde(luz, mover([.16, .1, -.05]), 1.05)      # del otro lado hay luz: casi blanca en medio y dorada en la orilla
+    luz.salir(luz('Emission', {'Color': luz.rampa(d, [(0, (1, .99, .85)), (.40, (1, .90, .55)), (.75, (1, .74, .22)), (1, (1, .60, .08))]), 'Strength': luz('MapRange', {0: d, 1: 0., 2: 1., 3: 4., 4: 1.7}).outputs[0]}))
+    o = malla('luz', *rejilla(lambda u, v: mover(np.stack([(2 * u - 1) * A, 0 * u + .06, (2 * v - 1) * B], -1)), 2, 2), material=luz); o.visible_transmission = o.visible_glossy = False
+    piso = Mat('piso'); U, V = texeles(256, 256); cae = suave(1, .0, V) * suave(1, .2, np.abs(2 * U - 1)) * .75      # y sale al piso, en abanico
+    piso.salir(piso.mezcla(piso.foto(imagen('piso', cae[..., None] * np.ones(3), dato=True)), piso('BsdfTransparent'), piso('Emission', {'Color': (1, .72, .24), 'Strength': 1.6})))
+    malla('piso', *rejilla(lambda u, v: mover(np.stack([-.22 + .95 * u + v * (.40 * u - .15), .05 - .74 * v, 0 * u - B - r + .01], -1)), 9, 9), material=piso)
+    brillo_curvo(172, 100, .66, .15, 18.); montar(s); derrama(s, (mover([.32, 0, -.1]), .20, .42))
+
+
+FOTOS = {'control': control, 'capsula': capsula, 'candado': candado, 'camino': camino, 'enlace': enlace, 'llave': llave, 'puerta': puerta}
+CHICOS = ('camino', 'enlace', 'llave', 'puerta')      # en la página se ven a 150 o menos: van de 320
 def acabar(cual):
     c, k = crudo(cual), crudo(cual + '-cubre')[..., 3]; h, w = c.shape[:2]; fondo = np.broadcast_to(np.array([int(MEDIO[i:i + 2], 16) for i in (1, 3, 5)]) / 255, (h, w, 3))
     luz = antes_de_revelar(MEDIO); y, x = np.mgrid[0:h, 0:w] / w; f = c[..., :3] + (1 - c[..., 3:]) * luz + resplandor(c[..., :3], .10)
-    halos = SALIDA / 'crudo' / f'{cual}-halos.npy'; recibe = (.4 + .6 * c[..., 3]) * (.25 + .75 * suave(.03, .30, f.max(-1)))      # lo oscuro casi no se tiñe, y afuera del vidrio, poco
+    halos = SALIDA / 'crudo' / f'{cual}-halos.npy'; fuera = 0 if cual in CHICOS else .4; recibe = (fuera + (1 - fuera) * c[..., 3]) * (.25 + .75 * suave(.03, .30, f.max(-1)))      # lo oscuro casi no se tiñe, y afuera del vidrio, poco; sobre el agua más clara, donde van los chicos, nada: ahí se vería su orilla
     for px, py, r, q in (np.load(halos) if halos.exists() else ()): f = f + (q * recibe * np.exp(-((x - px)**2 + (y - py)**2) / r**2))[..., None] * col(TIBIO)
     foto = a_srgb(revelar(f))
     # el vidrio deja ver hasta un quinto del agua de atrás, y cambia sin escalones: si no, sobre blanco saldrían contornos de mapa
@@ -303,16 +449,13 @@ def a_medida(rgb, a, lado):
     p = np.clip(reducir(np.concatenate([rgb * a[..., None], a[..., None]], -1), lado, lado), 0, 1); b = p[..., 3]; return np.clip(p[..., :3] / np.maximum(b, 1e-4)[..., None], 0, 1), b
 
 
-def lamina(ruta, piezas, tamanos=(144, 105, 64)):
-    """piezas: [(color, transparencia), ...] sobre el agua de la página, a 480 y a los tamaños en que se ven; abajo, lo mismo sin color."""
-    f = degradado(*AGUA, 720, 1500).copy()
-    def poner(q, t, x, y): r, b = a_medida(*q, t); f[y:y + t, x:x + t] = sobre(r, b, f[y:y + t, x:x + t])
-    x = 40
-    for i, q in enumerate(piezas): poner(q, 480, 10 + 500 * i, 20)
+def lamina(ruta, piezas, tamanos=(150, 96), fondo="#c9f1fb"):
+    """piezas: [(color, transparencia), ...] en fila sobre el agua clara de la página, a los tamaños en que se ven."""
+    m = 24; f = degradado(fondo, fondo, sum(tamanos) + m * (len(tamanos) + 1), len(piezas) * (max(tamanos) + m) + m).copy(); y = m
     for t in tamanos:
-        for q in piezas: poner(q, t, x, 610 - t // 2); x += t + 30
-        x += 50
-    escribir(ruta, np.concatenate([f, np.repeat((f @ np.array([.2126, .7152, .0722]))[..., None], 3, 2)]))
+        for i, q in enumerate(piezas): x = m + i * (max(tamanos) + m) + (max(tamanos) - t) // 2; r, b = a_medida(*q, t); f[y:y + t, x:x + t] = sobre(r, b, f[y:y + t, x:x + t])
+        y += t + m
+    escribir(ruta, f)
 
 
 if __name__ == '__main__':
@@ -321,7 +464,10 @@ if __name__ == '__main__':
         for cual in resto:
             s = Suelto(cual, LADO, LADO, MEDIO, **ESTUDIO)
             FOTOS[cual](s)
-            if que == 'forma': s.barro(cual, ((0, 6), (90, 0), (0, 80)))
+            if que == 'forma':
+                s.barro(cual, ((0, 6), (90, 0), (0, 80)))
+                for o in s.esc.objects: o.hide_render |= o.name.split('.')[0] in ('fuera', 'dentro', 'mar')
+                s.barro(cual + '-adentro', ((0, 6),))      # lo que se ve a través del vidrio
             else: s.disparar(cual); s.cubierta(cual)
     elif que == 'lamina':
         from PIL import Image
@@ -334,5 +480,5 @@ if __name__ == '__main__':
                 escribir(SALIDA / 'pruebas' / f'{c}-silueta.png', sobre(np.broadcast_to(np.array([.04, .2, .35]), (105, 105, 3)), a, degradado(*AGUA, 105, 105))); continue
             rgb, a = acabar(c)
             if que == 'prueba': escribir(SALIDA / 'pruebas' / f'{c}.png', sobre(rgb, a, degradado(*AGUA, *a.shape))); np.save(SALIDA / 'pruebas' / f'{c}.npy', np.concatenate([rgb, a[..., None]], -1).astype(np.float16)); continue
-            rgb, b = a_medida(rgb, a, LADO)
+            rgb, b = a_medida(rgb, a, 320 if c in CHICOS else LADO)
             escribir(SALIDA / 'maestros' / f'{c}.png', np.concatenate([sangrar(rgb, b), b[..., None]], -1)); guardar(PAGINA / f'{c}.webp', rgb, b, TOPE, 94)

@@ -11,7 +11,7 @@ import { compilar, tamano } from './lienzo.js';
 export const SOBRA = 120;
 const CALIDADES = [{ luz: .5, max: 1.5, peces: 64, burbujas: 1 }, { luz: .4, max: 1.25, peces: 54, burbujas: .8 }, { luz: .3, max: 1, peces: 42, burbujas: .6 }];
 const LUCES = 1500, LARGO_LUCES = 7000;   // luces de lo hondo y en cuántos px se reparten
-const LUGARES = 160;
+const LUGARES = 340;
 const OTRA_VEZ = 15000;   // ms hasta volver a pedir las hojas de los peces que no llegaron
 
 const limita = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -56,6 +56,8 @@ export class Fondo {
   /** Cuánto se ha bajado dentro de `.mar`, en px; negativo si todavía no se llega. */
   desplazar(y) { this.baja = y; }
   rafaga(ventana) { this.vida.rafaga(ventana); }
+  /** Las gotas de una burbuja de la página que acaba de reventar. */
+  salpicar(x, y, r) { this.vida.reventar({ x, y: y + this.baja, r }); }
   mover(x, y) {
     if (!this.mar) return;
     const R = this.raton, my = y + this.baja, dx = x - R.x, dy = my - R.y, seguido = this.t - R.cuando < .2;
@@ -178,12 +180,12 @@ export class Fondo {
     this._tanda(this.pPez, n, 4, p => this._hoja(p, hoja));
   }
   _pintarVidrio() {
-    const { burbujas, sueltas, perlas, aros } = this.vida, d = this.datos; let n = 0;
+    const { burbujas, corriente, sueltas, perlas, aros } = this.vida, d = this.datos; let n = 0;
     const pon = (b, r, alfa, eje, aplasta, tipo) => {
       if (n === LUGARES || alfa < .01 || b.y < this.y0 - 40 || b.y > this.y0 + this.h + 40) return;
       d.set([b.x, b.y, r, alfa, eje, aplasta, tipo, ((b.fase ?? 0) * .37) % 1], n * 12); d.set(this._agua(b.y), n * 12 + 8); n++;
     };
-    for (const lista of [burbujas, sueltas]) for (const b of lista) pon(b, b.r, b.alfa * (b.hondo ?? 1) * this._trasTexto(b), 1.57 + Math.sin(this.t * 3 + b.fase) * .5, b.dura ? 0 : Math.min(b.r / 16, 1) * (.07 + .05 * Math.sin(this.t * 5.3 + b.fase)), 0);
+    for (const lista of [burbujas, corriente, sueltas]) for (const b of lista) pon(b, b.r, b.alfa * (b.hondo ?? 1) * (b.va === undefined ? this._trasTexto(b) : limita((this._trasTexto(b) - .48) * 5, 0, 1)), 1.57 + Math.sin(this.t * 3 + b.fase) * .5, b.dura ? 0 : Math.min(b.r / 16, 1) * (.07 + .05 * Math.sin(this.t * 5.3 + b.fase)), 0);
     for (const p of perlas) pon(p, p.r * (.4 + .6 * Math.min(p.alfa * 1.3, 1)), p.alfa * this._trasTexto(p), p.eje, p.aplasta, p.tipo);
     for (const a of aros) pon(a, a.r * (1 + a.edad * 2.4), 1 - a.edad / .32, 0, 0, 1);
     this._tanda(this.pVidrio, n, 4, p => { this.gl.uniform1f(p.u('uPx'), this.dpr); this._textura(this.tIconos, p, 'uIconos'); });

@@ -2,6 +2,9 @@
 export const SITIO = 'https://burbuja-lan.pages.dev';
 export const CODIGO = 'https://github.com/Dumstain/burbuja-lan';
 export const GUIA_CAPSULAS = `${CODIGO}/blob/main/docs/capsulas.md`;
+export const AVISAR = `${CODIGO}/issues`;
+export const PRIVACIDAD = `${CODIGO}/blob/main/docs/privacidad.md`;
+export const ARQUITECTURA = `${CODIGO}/blob/main/docs/arquitectura.md`;
 export const LICENCIA = `${CODIGO}/blob/main/LICENSE`;
 
 // El nombre completo: pestaña, marca, tarjetas, manifiesto y datos para buscadores. Las frases dicen «Burbuja» a secas.

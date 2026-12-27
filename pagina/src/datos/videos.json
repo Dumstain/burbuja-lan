@@ -1,7 +1,6 @@
 {
   "es": {
     "casa": "casa-es",
-    "trailer": "trailer-es",
     "escudo": "escudo-es",
     "capsula": "capsula-es",
     "casa-telefono": "casa-telefono-es"
@@ -10,6 +9,6 @@
     "casa": "casa-en",
     "escudo": "escudo-en",
     "capsula": "capsula-en",
-    "trailer": "trailer-en"
+    "casa-telefono": "casa-telefono-en"
   }
 }

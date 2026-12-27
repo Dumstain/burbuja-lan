@@ -1,0 +1,23 @@
+---
+// Lo que Burbuja hace por ti: el trámite de antes y lo que quedó en su lugar. Aquí está el final; `cliente/resto.js` le pone encima las burbujas que revientan.
+const { textos: t } = Astro.props;
+// Se hacen en `herramientas/arte`; el renglón que no tenga el suyo lleva una burbuja limpia.
+const arte = import.meta.glob('../arte/*.webp', { eager: true, import: 'default' });
+const objetos = ['camino', 'enlace', 'llave', 'puerta'].map(n => arte[`../arte/${n}.webp`]);
+---
+<section class="parte resto" id="resto" data-agua="clara" aria-labelledby="t-resto">
+  <div class="dicho"><h2 id="t-resto">{t.titulo}</h2><p>{t.frase}</p></div>
+  <ol>
+    {t.lista.map(({ antes, titulo, texto }, i) => (
+      <li>
+        {i === 0 && <svg class="corriente" viewBox="0 0 1 8" preserveAspectRatio="none" aria-hidden="true"><path d="M0 1C0 2.4 1 1.8 1 3S0 3.6 0 5S1 5.8 1 7" /></svg>}
+        <div class="objeto">{objetos[i] && <img src={objetos[i].src} width="320" height="320" alt="" loading="lazy" decoding="async" />}</div>
+        <div class="dicho">
+          <p class="antes"><span class="solo-lector">{t.antes} </span><s>{antes}</s></p>
+          <h3><span class="solo-lector">{t.ahora} </span>{titulo}</h3>
+          <p>{texto}</p>
+        </div>
+      </li>
+    ))}
+  </ol>
+</section>

@@ -20,6 +20,8 @@ export function problemasParaPublicar(release = leer('release.json'), videos = l
   }
   for (const idioma of IDIOMAS) for (const [nombre, tope] of Object.entries(TOPES)) {
     const origen = videos[idioma]?.[nombre], video = `${idioma}/${nombre}`;
+    // Sin tráiler, la portada no ofrece verlo.
+    if (!origen && nombre === 'trailer') continue;
     if (!origen) males.push(`falta el video ${video}`);
     else if (origen.startsWith('provisional')) males.push(`el video ${video} es provisional`);
     for (const archivo of [`${video}.mp4`, `${video}.av1.mp4`, `${video}.webp`]) {
@@ -28,7 +30,7 @@ export function problemasParaPublicar(release = leer('release.json'), videos = l
       else if (pesa > tope) males.push(`${archivo} pesa más de ${tope / 1e6} MB`);
     }
   }
-  // Un juego se nombra si su fabricante documenta el modo LAN (la dirección) o si ya se probó con Burbuja ("comprobado AAAA-MM-DD").
-  for (const { nombre, respaldo } of juegos) if (!/^(https:\/\/\S+|comprobado \d{4}-\d{2}-\d{2})$/.test(respaldo ?? '')) males.push(`${nombre} no tiene respaldo de su modo LAN`);
+  // Un juego se nombra si alguien de confianza documenta su modo LAN (la dirección) o si ya se probó con Burbuja ("comprobado AAAA-MM-DD").
+  for (const { nombre, respaldo } of Object.values(juegos).flat()) if (!/^(https:\/\/\S+|comprobado \d{4}-\d{2}-\d{2})$/.test(respaldo ?? '')) males.push(`${nombre.es ?? nombre} no tiene respaldo de su modo LAN`);
   return males;
 }

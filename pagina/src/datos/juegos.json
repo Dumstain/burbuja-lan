@@ -1,6 +1,36 @@
-[
-  {
-    "nombre": "Minecraft Java",
-    "respaldo": "https://www.minecraft.net/en-us/article/minecraft-26-2-snapshot-7"
-  }
-]
+{
+  "conocidos": [
+    {
+      "nombre": { "es": "Minecraft Java", "en": "Minecraft Java" },
+      "imagen": "minecraft",
+      "como": { "es": "Abres tu mundo a la LAN y aparece solo en la lista de todos.", "en": "Open your world to LAN and it shows up in everyone’s list." },
+      "respaldo": "https://minecraft.wiki/w/World_Options"
+    },
+    {
+      "nombre": { "es": "Left 4 Dead 2", "en": "Left 4 Dead 2" },
+      "imagen": "left-4-dead-2",
+      "como": { "es": "Tú abres la partida; a tus amigos, su cápsula les abre el juego ya conectado.", "en": "You start the match; its capsule opens the game for your friends, already connected." },
+      "respaldo": "https://help.steampowered.com/en/faqs/view/65A6-0A32-20EF-16E4"
+    },
+    {
+      "nombre": { "es": "Warcraft III clásico", "en": "Classic Warcraft III" },
+      "imagen": "warcraft-iii",
+      "como": { "es": "En la versión clásica, la partida aparece sola en la red local.", "en": "In the classic client, the match shows up by itself on the local network." },
+      "respaldo": "https://us.forums.blizzard.com/en/warcraft3/t/warcraft-iii-legacy-the-frozen-throne-129-now-available/38037"
+    },
+    {
+      "nombre": { "es": "Blur", "en": "Blur" },
+      "imagen": "blur",
+      "como": { "es": "Si todavía lo tienes: en multijugador, eliges la red local.", "en": "If you still have it: in multiplayer, choose the local network." },
+      "respaldo": "https://www.pcgamingwiki.com/wiki/Blur"
+    }
+  ],
+  "otros": [
+    { "nombre": "Terraria", "respaldo": "https://terraria.wiki.gg/wiki/Desktop_1.4.6" },
+    { "nombre": "Stardew Valley", "respaldo": "https://www.stardewvalley.net/mobile-multiplayer-guide/" },
+    { "nombre": "Factorio", "respaldo": "https://wiki.factorio.com/Multiplayer" },
+    { "nombre": "Garry’s Mod", "respaldo": "https://wiki.facepunch.com/gmod/Finding_a_Multiplayer_Game" },
+    { "nombre": "Counter-Strike: Source", "respaldo": "https://help.steampowered.com/en/faqs/view/65A6-0A32-20EF-16E4" },
+    { "nombre": "FlatOut 2", "respaldo": "https://store.steampowered.com/app/2990/FlatOut_2/" }
+  ]
+}

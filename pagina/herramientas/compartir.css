@@ -8,7 +8,7 @@
 .letrero i { font-style: normal; font-weight: 300; color: #a7e7fd; }
 
 [data-clase="portada"] .tarjeta { color: #12384f; }
-[data-clase="portada"] h1 { top: 246px; font-size: 84px; line-height: 1; }
+[data-clase="portada"] h1 { top: 266px; font-size: 72px; line-height: 1.02; }
 
 [data-clase="u"] h1 span { position: absolute; left: 50%; translate: -50% -50%; white-space: pre-line; }
 [data-clase="u"]:lang(es) h1 span { top: 258px; font-size: 116px; }

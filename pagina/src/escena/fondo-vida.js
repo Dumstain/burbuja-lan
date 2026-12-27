@@ -2,6 +2,8 @@
 // Todo en px desde el principio de `.mar`, con la y hacia abajo.
 
 const AIRE = 90;          // lo que se simula por fuera de la ventana, arriba y abajo
+const PASO = 1.5;         // lo que mide cada paso del camino de la corriente
+const LIBRA = 50;         // lo que baja junto al texto antes de cruzar
 const CADA_PERLA = 1.3, PERLAS_MAX = 18;
 const JUEGO = 2, OTROS = [3, 4, 5, 6];   // el lugar de cada ícono, contado desde 2 (0 es burbuja y 1 es aro)
 
@@ -11,7 +13,7 @@ const suave = (a, b, v) => { const t = limita((v - a) / (b - a), 0, 1); return t
 export class Vida {
   constructor(azar) {
     this.azar = azar; this.t = 0;
-    this.burbujas = []; this.sueltas = []; this.perlas = []; this.aros = [];
+    this.burbujas = []; this.corriente = []; this.sueltas = []; this.perlas = []; this.aros = [];
     this.turno = 0; this.lanzadas = 0;
   }
   entre(a, b) { return a + this.azar() * (b - a); }
@@ -24,11 +26,37 @@ export class Vida {
     const { arriba, abajo } = mar.vista;
     while (this.burbujas.length < cuantas) this.burbujas.push(this._nueva(this.entre(arriba, abajo)));
     this.burbujas.length = cuantas;
+    this._trazar(mar.corriente);
   }
   _nueva(y) {
     const { ancho } = this.mar, lado = this.azar() < .5 ? -1 : 1, r = 3.5 + 12.5 * this.azar() ** 1.7;
     // Más cerca de las orillas: en medio están las ventanas y los textos.
     return { x: ancho * (.5 + lado * .49 * this.azar() ** .55), y, r, v: 24 + r * 5.6, fase: this.entre(0, 40), sx: 0, alfa: 0, raro: this.azar() };
+  }
+
+  // ---------- La corriente ----------
+  /** Burbujitas que suben en S de un objeto a otro; en una sola columna, ondulan un poco. El de la izquierda tiene su texto en medio del cruce: ahí la corriente se va derecha hasta librarlo. */
+  _trazar(puntos) {
+    this.camino = [];
+    if (!puntos.length) return;
+    const x = y => {
+      const i = limita(puntos.findIndex(p => p.y > y) - 1, 0, puntos.length - 2), a = puntos[i], b = puntos[i + 1];
+      return a.x === b.x ? a.x + 16 * Math.sin(y / 46) : a.x + (b.x - a.x) * (a.x < b.x ? suave(a.y + LIBRA, b.y, y) : suave(a.y, b.y - LIBRA, y));
+    };
+    for (let y = puntos[0].y - 40; y < puntos.at(-1).y + 130;) {
+      const dx = x(y + 1) - x(y), largo = Math.hypot(dx, 1);
+      this.camino.push({ x: x(y), y, nx: 1 / largo, ny: -dx / largo });
+      y += PASO / largo;
+    }
+    this.corriente.length = Math.round(this.camino.length * PASO / 12);
+    for (let i = 0; i < this.corriente.length; i++) this.corriente[i] ??= { va: this.azar(), r: 2 + 6 * this.azar() ** 2.2, lado: this.entre(-1, 1) * this.azar(), fase: this.entre(0, 40) };
+  }
+  _llevar(b, dt) {
+    const n = this.camino.length;
+    b.va = (b.va - (16 + b.r * 5) * dt / PASO / n + 1) % 1;
+    const p = this.camino[Math.floor(b.va * n)], fuera = b.lado * 28 + Math.sin(this.t * 1.3 + b.fase) * 4;
+    b.x = p.x + p.nx * fuera; b.y = p.y + p.ny * fuera;
+    b.alfa = suave(0, .05, b.va) * suave(1, .92, b.va);
   }
 
   /** Doce burbujas que salen por los lados de una ventana. */
@@ -47,18 +75,18 @@ export class Vida {
       const i = lista.findIndex(b => b.alfa > .3 && Math.hypot(b.x - x, b.y - y) < b.r + 9);
       if (i < 0) continue;
       const { r } = lista[i];
-      this._reventar(lista[i]);
+      this.reventar(lista[i]);
       if (lista === this.burbujas) lista[i] = this._nueva(this.mar.vista.abajo + AIRE); else lista.splice(i, 1);
       return r;
     }
     return 0;
   }
-  _reventar(b) {
+  reventar(b) {
     this.aros.push({ x: b.x, y: b.y, r: b.r, edad: 0 });
-    const n = b.r > 7 ? 9 : 5;
+    const grande = b.r > 40, n = grande ? 34 : b.r > 7 ? 9 : 5;
     for (let i = 0; i < n; i++) {
-      const a = (i + this.azar() * .7) / n * Math.PI * 2, v = this.entre(50, 130) + b.r * 3;
-      this.sueltas.push({ x: b.x + Math.cos(a) * b.r * .8, y: b.y + Math.sin(a) * b.r * .8, r: limita(b.r * this.entre(.10, .24), 1.3, 4.5), v: 26, vy: Math.sin(a) * v, sx: Math.cos(a) * v, fase: a, alfa: 1, raro: 1, espera: 0, edad: 0, dura: this.entre(.45, .9) });
+      const a = (i + this.azar() * .7) / n * Math.PI * 2, v = grande ? this.entre(120, 420) : this.entre(50, 130) + b.r * 3;
+      this.sueltas.push({ x: b.x + Math.cos(a) * b.r * .8, y: b.y + Math.sin(a) * b.r * .8, r: grande ? 1.6 + 7 * this.azar() ** 2.4 : limita(b.r * this.entre(.10, .24), 1.3, 4.5), v: 26, vy: Math.sin(a) * v, sx: Math.cos(a) * v, fase: a, alfa: 1, raro: 1, espera: 0, edad: 0, dura: this.entre(.45, .9) });
     }
   }
   /** El agua que mueve el ratón empuja lo que tiene cerca. */
@@ -79,11 +107,12 @@ export class Vida {
     };
     this.burbujas.forEach((b, i) => {
       mover(b); b.alfa += (1 - b.alfa) * Math.min(1, 3 * dt);
-      if (b.y < orilla(b.x) + b.r + 3) { if (b.y > arriba) this._reventar(b); this.burbujas[i] = this._nueva(abajo + AIRE); return; }
+      if (b.y < orilla(b.x) + b.r + 3) { if (b.y > arriba) this.reventar(b); this.burbujas[i] = this._nueva(abajo + AIRE); return; }
       // La ventana se movió: quien quedó fuera entra por el otro lado, así siempre hay las mismas.
       if (b.y < arriba - AIRE || b.y > abajo + AIRE) Object.assign(b, this._nueva(b.y < arriba ? b.y + banda * Math.ceil((arriba - AIRE - b.y) / banda) : b.y - banda * Math.ceil((b.y - abajo - AIRE) / banda)), { alfa: 1 });
       b.hondo = b.raro < .55 ? 1 - suave(caida.y, caida.y + caida.alto, b.y) : 1;
     });
+    for (const b of this.corriente) this._llevar(b, dt);
     this.sueltas = this.sueltas.filter(b => {
       if ((b.espera -= dt) > 0) return true;
       mover(b); b.edad += dt;

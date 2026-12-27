@@ -2,7 +2,7 @@
 // La página pone `<canvas id="fondo">` como hija de `.mar`, que tiene posición relativa; sus partes dejan el contenido por encima del lienzo.
 import { mantenerViva } from './viva.js';
 
-const LEIDO = '.dicho > *, .parte > h2, .sirve > *, .manifiesto, .dibujo, .preguntas > div, .conexion-texto';
+const LEIDO = '.parte > .dicho > *, li > .dicho, .parte > h2, .recetas, .manifiesto, .dibujo, .preguntas > div, .conexion-texto';
 
 /** Medidas de `.mar` en px de la página. Usa offset y no rectángulos: las ventanas suben y se inclinan al asomarse. */
 export function medirMar(mar, puntos) {
@@ -22,6 +22,7 @@ export function medirMar(mar, puntos) {
   });
   return {
     ancho: mar.clientWidth, alto: mar.clientHeight, alturas, aguas, caida: sitio(mar.querySelector('.caida')),
+    corriente: [...mar.querySelectorAll('.objeto')].map(el => { const { x, y, ancho, alto } = sitio(el); return { x: x + ancho / 2, y: y + alto / 2 }; }),
     obstaculos: [...mar.querySelectorAll('[data-obstaculo]')].map(el => ({ ...sitio(el), radio: parseFloat(getComputedStyle(el).borderTopLeftRadius) })),
     textos: [...mar.querySelectorAll(LEIDO)].map(letras).filter(t => t[2] > t[0]),
     sitio,
@@ -54,6 +55,7 @@ async function encender(lienzo, mar) {
 
   const ver = mantenerViva(fondo, { alRendirse: () => { lienzo.hidden = true; } });
   new IntersectionObserver(v => ver(v.at(-1).isIntersecting)).observe(mar);
+  document.addEventListener('gotas', ({ detail: { x, y, r } }) => { bajar(); fondo.salpicar(x, y, r); });
   const asoma = new IntersectionObserver(v => { for (const p of v) if (p.isIntersecting) fondo.rafaga(sitio(p.target)); }, { threshold: .3 });
   for (const v of mar.querySelectorAll('.marco')) asoma.observe(v);
 }

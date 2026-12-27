@@ -179,7 +179,7 @@ class Release(Carpeta):
         for mio, suyo in zip(r["archivos"], ejemplo["archivos"], strict=True):
             self.assertEqual(list(mio), list(suyo))
             self.assertEqual((mio["sistema"], mio["nombre"]), (suyo["sistema"], suyo["nombre"]))
-            self.assertEqual(mio["url"], suyo["url"].replace("v0.0.0", "v1.2.3"))
+            self.assertEqual(mio["url"], suyo["url"].replace(f"v{ejemplo['version']}", "v1.2.3"))
         self.assertEqual(r["archivos"][0]["sha256"], hashlib.sha256(b"Burbuja-LAN.exe" * 3).hexdigest())
         self.assertEqual(json.loads((self.d / "release.json").read_text(encoding="utf-8")), r)
         sumas = (self.d / "SHA256SUMS").read_bytes()
@@ -202,8 +202,45 @@ class Release(Carpeta):
             return json.loads(r.stdout)
 
         self.assertEqual(males(self.d / "release.json"), [])
-        # El ejemplo de la página no se puede publicar: así se sabe que la comprobación sigue mirando el release.
-        self.assertGreaterEqual(len(males(RAIZ / "pagina/src/datos/release.json")), 5)
+        # Unos datos de ejemplo no se pueden publicar: así se sabe que la comprobación sigue mirando el release.
+        malo = json.loads((self.d / "release.json").read_text(encoding="utf-8")) | {"version": "0.0.0", "fecha": "2000-01-01"}
+        for a in malo["archivos"]:
+            a.update(sha256="0" * 64, bytes=11111111)
+        (self.d / "malo.json").write_text(json.dumps(malo), encoding="utf-8")
+        self.assertGreaterEqual(len(males(self.d / "malo.json")), 5)
+
+    @unittest.skipUnless(shutil.which("node"), "sin node")
+    def test_la_pagina_puede_salir_sin_trailer(self):
+        guion = ("import { problemasParaPublicar as p } from './pagina/src/datos/comprobar.js'; const [videos, juegos] = JSON.parse(process.argv[1]);"
+                 "console.log(JSON.stringify(p({ version: '1.2.3', fecha: '2026-12-27', archivos: [] }, videos, juegos, () => 1).filter(m => !/^falta el archivo de /.test(m))));")
+
+        def males(juegos=(), **cambios):
+            videos = {i: {n: f"{n}-{i}" for n in ("casa", "casa-telefono", "escudo", "capsula")} | cambios for i in ("es", "en")}
+            r = subprocess.run(["node", "--input-type=module", "-e", guion, json.dumps([videos, {"conocidos": [], "otros": list(juegos)}])],
+                               cwd=RAIZ, capture_output=True, encoding="utf-8", timeout=30)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            return json.loads(r.stdout)
+
+        self.assertEqual(males(), [])
+        self.assertEqual(males(trailer="provisional-uno"), ["el video es/trailer es provisional", "el video en/trailer es provisional"])
+        self.assertEqual(males(casa=None), ["falta el video es/casa", "falta el video en/casa"])
+        self.assertEqual(males([{"nombre": "Inventado"}]), ["Inventado no tiene respaldo de su modo LAN"])
+
+    @unittest.skipUnless(shutil.which("node"), "sin node")
+    def test_las_portadas_oficiales_salen_todas_o_ninguna(self):
+        guion = ("import { elegirCaratulas } from './pagina/src/datos/caratulas.js'; const [mias, suyas] = JSON.parse(process.argv[1]);"
+                 "console.log(JSON.stringify(elegirCaratulas([{ imagen: 'uno' }, { imagen: 'dos' }], mias, suyas)));")
+
+        def salen(**suyas):
+            mias = {f"../caratulas/{n}.webp": f"mia-{n}" for n in ("dos", "uno")}
+            r = subprocess.run(["node", "--input-type=module", "-e", guion, json.dumps([mias, {f"../caratulas/oficiales/{n}.webp": v for n, v in suyas.items()}])],
+                               cwd=RAIZ, capture_output=True, encoding="utf-8", timeout=30)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            return json.loads(r.stdout)
+
+        self.assertEqual(salen(), {"fotos": ["mia-uno", "mia-dos"], "oficiales": False})
+        self.assertEqual(salen(dos="suya-dos"), {"fotos": ["mia-uno", "mia-dos"], "oficiales": False})
+        self.assertEqual(salen(dos="suya-dos", uno="suya-uno"), {"fotos": ["suya-uno", "suya-dos"], "oficiales": True})
 
     def test_rechaza(self):
         with self.assertRaisesRegex(ValueError, "faltan"):

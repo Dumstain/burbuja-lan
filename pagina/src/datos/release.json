@@ -1,9 +1,27 @@
 {
-  "version": "0.0.0",
-  "fecha": "2000-01-01",
+  "version": "0.1.0",
+  "fecha": "2026-12-27",
   "archivos": [
-    { "sistema": "windows", "nombre": "Burbuja-LAN.exe", "url": "https://github.com/Dumstain/burbuja-lan/releases/download/v0.0.0/Burbuja-LAN.exe", "bytes": 11111111, "sha256": "0000000000000000000000000000000000000000000000000000000000000000" },
-    { "sistema": "linux-deb", "nombre": "burbuja-lan.deb", "url": "https://github.com/Dumstain/burbuja-lan/releases/download/v0.0.0/burbuja-lan.deb", "bytes": 11111111, "sha256": "0000000000000000000000000000000000000000000000000000000000000000" },
-    { "sistema": "linux-tar", "nombre": "burbuja-lan.tar.gz", "url": "https://github.com/Dumstain/burbuja-lan/releases/download/v0.0.0/burbuja-lan.tar.gz", "bytes": 11111111, "sha256": "0000000000000000000000000000000000000000000000000000000000000000" }
+    {
+      "sistema": "windows",
+      "nombre": "Burbuja-LAN.exe",
+      "url": "https://github.com/Dumstain/burbuja-lan/releases/download/v0.1.0/Burbuja-LAN.exe",
+      "bytes": 36920832,
+      "sha256": "97d606bf623e010b53fdfa8586f8af1e6725afe0a28088f89390157ca416102a"
+    },
+    {
+      "sistema": "linux-deb",
+      "nombre": "burbuja-lan.deb",
+      "url": "https://github.com/Dumstain/burbuja-lan/releases/download/v0.1.0/burbuja-lan.deb",
+      "bytes": 12599088,
+      "sha256": "3655bfa9017a4ed183cac68b06ca4058ab7ec2a73fe79b823ca210fee9c918f2"
+    },
+    {
+      "sistema": "linux-tar",
+      "nombre": "burbuja-lan.tar.gz",
+      "url": "https://github.com/Dumstain/burbuja-lan/releases/download/v0.1.0/burbuja-lan.tar.gz",
+      "bytes": 16209324,
+      "sha256": "d3fe9706c06734ebd9a72e8992d881f9d6cf0cea07eb4f21d2b6936318be62a9"
+    }
   ]
 }

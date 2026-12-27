@@ -1,3 +1,5 @@
 provisionales/
 # Pesan mucho y se hacen con docs/video.md; también van en la publicación de GitHub.
 public/video/
+# Las portadas de los juegos son de sus dueños.
+src/caratulas/oficiales/

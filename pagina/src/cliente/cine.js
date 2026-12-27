@@ -1,6 +1,7 @@
-// El video grande. Hasta que alguien toca «Ver el video» es un enlace al archivo y no se pide nada; la escena se detiene mientras se ve.
+// El video grande, si lo hay. Hasta que alguien toca «Ver el video» es un enlace al archivo y no se pide nada; la escena se detiene mientras se ve.
 export function cuidarCine() {
-  const cine = document.getElementById('cine'), enlace = document.getElementById('ver-video'), video = cine.querySelector('video');
+  const cine = document.getElementById('cine'), enlace = document.getElementById('ver-video'), video = cine?.querySelector('video');
+  if (!cine) return;
   const avisar = () => document.dispatchEvent(new Event('tapar'));
   let fuera = false;
 

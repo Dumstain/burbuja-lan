@@ -142,7 +142,7 @@ main, .cierre { position: relative; }
 .portada > .loma { display: none; }
 .portada h1 { font-size: clamp(38px, calc(var(--r) * .186), 84px); line-height: 1; }
 .portada h1 span { display: block; }
-.portada > p { width: calc(var(--r) * 1.3); margin-top: calc(var(--r) * .05); font-size: clamp(16px, calc(var(--r) * .047), 20px); line-height: 1.4; }
+.portada > p { width: calc(var(--r) * 1.3); margin-top: calc(var(--r) * .05); font-size: clamp(16px, calc(var(--r) * .047), 20px); line-height: 1.4; text-wrap: balance; }
 .acciones { display: flex; flex-direction: column; align-items: center; margin-top: calc(var(--r) * .062); }
 .otra { display: grid; place-items: center; min-height: 44px; padding: 0 14px; font-size: 17px; color: var(--tinta); }
 /* `para-pc` es Windows o Linux; `para-telefono`, también una Mac: donde Burbuja no corre. */
@@ -190,7 +190,8 @@ main, .cierre { position: relative; }
 .parte > * { position: relative; z-index: 1; }
 /* El renglón de más tapa la costura entre dos tramos. */
 .parte + .parte, .caida, .caida + .parte { margin-top: -1px; }
-.casa { --de: #d9f6fd; --a: #a5e6f8; }
+.resto { --de: #d9f6fd; --a: #bdeefb; }
+.casa { --de: #bdeefb; --a: #a5e6f8; }
 .escudo { --de: #a5e6f8; --a: #7fd6f0; }
 .sirve { --de: #7fd6f0; --a: #5cc4e6; --suave: #143f56; }
 .caida { height: 70svh; background: linear-gradient(#5cc4e6, #2b93c1 45%, #125f8b 82%, #0b5680); }
@@ -200,7 +201,59 @@ main, .cierre { position: relative; }
 .parte :is(.dicho p, dd, .caminos li, details p, figcaption) { color: var(--suave); }
 .enlace { display: inline-grid; align-items: center; min-height: 44px; margin-top: 6px; }
 
-.casa { display: grid; justify-items: center; gap: 60px; padding: 172px 24px 116px; text-align: center; }
+/* Una gota y lo que pasa por debajo: solo en las tres funciones. */
+.parte .dicho .por-dentro { display: flex; gap: 10px; margin-top: 18px; font-size: 17px; }
+.por-dentro i {
+  flex: none; width: 18px; height: 18px; margin-top: 4px; border-radius: 1px 50% 50% 50%; rotate: 45deg; scale: .86;
+  background: radial-gradient(circle at 62% 34%, #fff 0 13%, transparent 26%), radial-gradient(circle at 74% 78%, rgba(255, 255, 255, .85), transparent 46%), linear-gradient(135deg, #d6f5ff, #35aee0 62%, #8fe6f2);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .9), 0 0 0 1px rgba(20, 110, 160, .45), 0 3px 6px rgba(4, 50, 84, .22);
+}
+/* En el texto centrado la gota va pegada a la primera palabra. */
+.casa .dicho .por-dentro { display: block; text-wrap: balance; }
+.casa .por-dentro i { display: inline-block; margin: 0 9px 0 0; vertical-align: -3px; }
+
+/* Los trámites que se fueron, en zigzag por una corriente. El final es este; `.con-vaho` le pone encima las burbujas que revientan. */
+.resto { padding-top: 172px; padding-bottom: 34px; }
+.resto > .dicho { text-align: center; }
+.resto > .dicho p { margin-top: 18px; text-wrap: balance; }
+.resto ol { position: relative; display: grid; margin-top: 40px; }
+.resto li { --objeto: 150px; --burbuja: 190px; display: grid; grid-template-columns: var(--objeto) minmax(0, 400px); gap: 40px; align-items: center; min-height: var(--burbuja); }
+.resto li:nth-child(even) { justify-self: end; }
+.objeto { position: relative; width: var(--objeto); height: var(--objeto); }
+.objeto img { display: block; width: 100%; height: 100%; }
+/* El que no tiene su objeto se queda con una burbuja limpia. */
+.objeto:not(:has(img))::before {
+  content: ""; position: absolute; inset: 14%; border-radius: 50%;
+  background: radial-gradient(34% 20% at 34% 20%, rgba(255, 255, 255, .95), rgba(255, 255, 255, 0)), radial-gradient(60% 40% at 58% 92%, rgba(255, 255, 255, .8), rgba(255, 255, 255, 0)), radial-gradient(circle, rgba(140, 220, 248, .18) 45%, rgba(40, 150, 200, .42));
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .9), 0 0 0 1px rgba(20, 110, 160, .22), 0 14px 26px rgba(4, 60, 96, .16);
+}
+.resto li > .dicho { transition: opacity .4s .2s, translate .7s .16s var(--resorte); }
+.objeto img { transition: opacity .25s .14s, scale .8s .14s var(--resorte); }
+.corriente { display: none; position: absolute; top: 0; left: 75px; width: calc(100% - 590px); height: 100%; overflow: visible; }
+.corriente path { fill: none; stroke: rgba(255, 255, 255, .7); stroke-width: 5; stroke-linecap: round; stroke-dasharray: .1 17 .1 26 .1 13; vector-effect: non-scaling-stroke; }
+/* Sin el lienzo del agua, unas burbujitas quietas dibujan la corriente. */
+@media (min-width: 861px) { @media (scripting: none), (prefers-reduced-motion: reduce) { .corriente { display: block; } } }
+@media screen {
+  .espera > .dicho { opacity: 0; translate: 0 12px; }
+  .espera img { opacity: 0; scale: .7; }
+}
+@media print { .vaho { display: none !important; } }
+/* El trámite, en una burbuja de vidrio empañado. */
+.vaho {
+  position: absolute; inset: calc((var(--objeto) - var(--burbuja)) / 2); display: grid; place-items: center; padding: 15%; border-radius: 50%; cursor: pointer;
+  font-size: 18px; font-weight: 500; line-height: 1.2; text-align: center; text-wrap: balance; color: var(--tinta);
+  background: radial-gradient(27% 14% at 33% 13%, rgba(255, 255, 255, .95) 30%, rgba(255, 255, 255, 0)), url("./arte/vaho.webp") center / 100%, radial-gradient(circle, rgba(140, 214, 242, .5) 50%, rgba(36, 140, 190, .5) 71%);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .95), inset 0 -10px 20px rgba(214, 248, 255, .75), 0 0 0 1px rgba(20, 110, 160, .26), 0 18px 34px rgba(4, 60, 96, .2);
+}
+.vaho:hover { filter: brightness(1.04); }
+li:not(.espera) .vaho { animation: hincha .16s ease-out both; }
+@keyframes hincha { to { scale: 1.08; } }
+.resto h3 { font-size: 34px; }
+.resto li .dicho p { margin-top: 8px; text-wrap: balance; }
+.resto li .antes { margin: 0 0 6px; font-size: 17px; }
+.antes s { text-decoration: line-through 1px color-mix(in srgb, var(--agua) 50%, transparent); }
+
+.casa { display: grid; justify-items: center; gap: 60px; padding: 104px 24px 116px; text-align: center; }
 .casa .dicho p { max-width: 560px; margin: 20px auto 0; }
 /* Que la ventana quepa entera debajo de la barra. */
 .casa .video { width: min(100%, 1200px, max(620px, (100svh - 88px) * 1.55 + 20px)); }
@@ -209,14 +262,35 @@ main, .cierre { position: relative; }
 .escudo .video { width: min(100%, (100svh - 88px) * .85); justify-self: end; }
 
 .sirve { padding-block: 88px 22px; }
-.sirve dl { margin: 30px 0 0; }
+/* Cada juego flota a su altura, detrás de un vidrio delgado; al pasar encima se endereza y se acerca. */
+.juegos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 34px 28px; margin-top: 44px; text-align: center; }
+.caratula {
+  --gira: -2deg; position: relative; width: min(210px, 100%); margin: 0 auto; padding: 5px; border-radius: 24px; rotate: var(--gira); transition: rotate .7s var(--resorte), scale .7s var(--resorte);
+  background: linear-gradient(var(--vidrio)); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .9), 0 0 0 1px rgba(4, 60, 96, .16), 0 26px 46px rgba(4, 50, 84, .30), 0 5px 14px rgba(4, 50, 84, .18);
+}
+.juegos li:nth-child(2) .caratula { --gira: 1.2deg; margin-top: 22px; margin-bottom: -22px; }
+.juegos li:nth-child(3) .caratula { --gira: -.8deg; margin-top: -10px; margin-bottom: 10px; }
+.juegos li:nth-child(4) .caratula { --gira: 2deg; margin-top: 14px; margin-bottom: -14px; }
+.caratula > * { display: block; width: 100%; height: auto; aspect-ratio: 2 / 3; border-radius: 19px; }
+.caratula span { padding: 18% 8% 0; font-size: 32px; font-weight: 300; line-height: 1.08; text-wrap: balance; background: radial-gradient(60% 9% at 50% 69%, rgba(255, 255, 255, .75), rgba(255, 255, 255, 0)), linear-gradient(#a4daf4, #eefbff 61.8%, #fff 62%, #4fb6dc 62.6%, #0c5f86); }
+.juegos li:has(.caratula span) h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* El reflejo del vidrio. */
+.caratula::after { content: ""; position: absolute; inset: 5px; border-radius: 19px; background: linear-gradient(115deg, rgba(255, 255, 255, .42), rgba(255, 255, 255, .10) 26%, rgba(255, 255, 255, 0) 27%); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35); }
+.juegos .dicho { padding-top: 44px; }
+.juegos h3 { font-size: 20px; font-weight: 600; line-height: 1.25; letter-spacing: 0; }
+.juegos .dicho p { margin-top: 6px; font-size: 16px; line-height: 1.4; text-wrap: balance; }
+.sirve .recetas + .recetas { margin-top: 8px; }
+.sirve .recetas { margin-top: 26px; text-wrap: balance; font-size: 17px; text-align: center; color: var(--suave); }
+/* Que el dedo le atine sin separar los renglones. */
+.recetas a { padding-block: 12px; }
+.sirve dl { margin: 40px 0 0; }
 /* El objeto va a la izquierda, del alto del renglón; la respuesta y su porqué, centrados con él. */
-.sirve dl > div { --objeto: 144px; position: relative; display: grid; grid-template-columns: 5fr 7fr; gap: 4px 40px; align-items: center; min-height: calc(var(--objeto) + 12px); padding: 6px 0; border-top: 1px solid var(--linea); }
+.sirve dl > div { --objeto: 112px; position: relative; display: grid; grid-template-columns: 5fr 7fr; gap: 4px 40px; align-items: center; min-height: calc(var(--objeto) + 12px); padding: 6px 0; border-top: 1px solid var(--linea); }
 .sirve dl > div:has(img) { padding-left: calc(var(--objeto) + 36px); }
 .sirve dt img { position: absolute; left: 0; top: calc(50% - var(--objeto) / 2); width: var(--objeto); height: var(--objeto); transition: scale .6s var(--resorte), rotate .6s var(--resorte); }
 .sirve dt { font-size: clamp(34px, 3.4vw, 44px); font-weight: 300; line-height: 1.1; letter-spacing: -.012em; }
 .sirve dd { margin: 0; }
-.sirve .dicho p { padding-top: 18px; border-top: 1px solid var(--linea); font-size: 17px; }
+.sirve dl + p { padding-top: 18px; border-top: 1px solid var(--linea); font-size: 17px; }
 .preguntas { display: grid; grid-template-columns: 1fr 2fr; gap: 24px 56px; }
 
 /* La ventana en su marco de vidrio: la figura entra, el marco flota y se inclina. */
@@ -242,15 +316,16 @@ main, .cierre { position: relative; }
 .video .sigue, .video .corre .para { display: none; }
 .video .corre .sigue { display: block; }
 @media (prefers-reduced-motion: no-preference) {
-  .marco, .sirve dt img { animation: flota 7s ease-in-out infinite alternate; }
+  .marco, .objeto, .caratula, .sirve dt img { animation: flota 7s ease-in-out infinite alternate; }
   /* Cada uno responde a su manera: el control se inclina como quien juega, la cápsula gira un poco y el candado se sacude dos veces, como una cerradura que no abre. */
   .sirve dl > div:hover img { scale: 1.06; }
   .sirve dl > div:nth-child(1):hover img { rotate: -11deg; }
   .sirve dl > div:nth-child(2):hover img { rotate: 16deg; }
   .sirve dl > div:nth-child(3):hover img { animation: flota 8.4s -5s ease-in-out infinite alternate, cerrado .42s ease-in-out; }
   @keyframes cerrado { 20%, 60% { rotate: -5deg; } 40%, 80% { rotate: 5deg; } }
-  .sirve dl > div:nth-child(2) img { animation-duration: 5.6s; animation-delay: -3s; }
-  .sirve dl > div:nth-child(3) img { animation-duration: 8.4s; animation-delay: -5s; }
+  :is(.sirve dl > div:nth-child(2) img, .resto li:nth-child(even) .objeto, .juegos li:nth-child(even) .caratula) { animation-duration: 5.6s; animation-delay: -3s; }
+  .juegos li:hover .caratula { rotate: 0deg; scale: 1.04; }
+  :is(.sirve dl > div:nth-child(3) img, .juegos li:nth-child(3) .caratula) { animation-duration: 8.4s; animation-delay: -5s; }
   @keyframes flota { from { translate: 0 2.5px; } to { translate: 0 -2.5px; } }
   @supports (animation-timeline: view()) {
     .video { animation: asoma linear both; animation-timeline: view(); animation-range: entry 0% entry 85%; }
@@ -318,6 +393,7 @@ main, .cierre { position: relative; }
 .opciones label { position: relative; display: grid; place-items: center; min-height: 44px; cursor: pointer; font-size: 17px; font-weight: 560; color: var(--suave); }
 .opciones label:has(:checked) { color: #062f45; }
 .opciones label:has(:focus-visible) { outline: 3px solid var(--honda); outline-offset: 5px; border-radius: 20px; }
+.conexion .enlace { margin-top: 14px; font-size: 17px; }
 .caminos { display: grid; }
 .caminos > div { grid-area: 1 / 1; }
 .caminos li + li { margin-top: 16px; }
@@ -339,7 +415,7 @@ main, .cierre { position: relative; }
 .cierre-texto { position: relative; padding: 0 24px 22px; text-align: center; }
 /* Penumbra sobre el agua: los destellos no compiten con las letras. */
 .cierre-texto::before { content: ""; position: absolute; z-index: -1; inset: -90px 0 0; background: linear-gradient(rgba(4, 20, 36, 0), rgba(4, 20, 36, .66) 96px, rgba(4, 20, 36, .86)); }
-.cierre h2 + p { margin-top: 12px; color: #c5dfeb; }
+.cierre h2 + p { margin-top: 12px; text-wrap: balance; color: #c5dfeb; }
 .descargas { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px 28px; margin: 28px 0 14px; }
 .descargas.para-telefono { flex-direction: column; align-items: center; gap: 0; }
 .descargas p { display: flex; flex-direction: column; align-items: center; }
@@ -415,7 +491,10 @@ html:has(.cine[open]) { overflow: hidden; }
   .portada { inset: auto 0 0; isolation: isolate; display: block; padding: 10px 24px 14px; background: var(--porcelana); }
   .portada > .loma { display: block; }
   .portada h1, .suelta h1 { max-width: none; font-size: clamp(38px, 11.3vw, 60px); line-height: 1.02; }
-  .portada h1 span { display: inline; }
+  /* El título de la portada, en dos renglones; `--largo` es lo que mide el segundo, en letras (em). */
+  #titulo { --largo: 8.3; font-size: min(60px, (100vw - 52px) / var(--largo)); }
+  #titulo:lang(en) { --largo: 9.8; }
+  .portada h1 span:not(:first-child) { display: inline; }
   .portada > p, .suelta .portada p { width: auto; max-width: 560px; margin: 14px auto 0; font-size: 17px; }
   .acciones { margin-top: 18px; }
   .portada .gel { width: min(100%, 420px); min-width: 0; height: 60px; padding: 0 16px; font-size: clamp(20px, 6.2vw, 24px); }
@@ -429,7 +508,12 @@ html:has(.cine[open]) { overflow: hidden; }
   .paso h3 { font-size: 34px; }
   .paso p { margin-top: 10px; }
   .parte { padding-block: 72px; }
-  .casa { gap: 40px; padding: 120px 24px 84px; }
+  .resto { padding: 120px 24px 40px; }
+  .resto ol { gap: 34px; margin-top: 34px; }
+  .resto li, .resto li:nth-child(even) { --objeto: 96px; --burbuja: 120px; grid-template-columns: var(--objeto) minmax(0, 1fr); gap: 20px; justify-self: start; }
+  .resto h3 { font-size: 24px; }
+  .vaho { font-size: 14px; padding: 12%; }
+  .casa { gap: 40px; padding: 72px 24px 84px; }
   .escudo, .preguntas, .conexion, .parte.capsula, .parte.capsula .dicho { grid-template-columns: minmax(0, 1fr); gap: 18px; }
   .escudo { gap: 40px; padding-bottom: 92px; }
   .parte.capsula { gap: 28px; padding-bottom: 92px; }
@@ -437,8 +521,14 @@ html:has(.cine[open]) { overflow: hidden; }
   /* Aquí va la grabación en ventana angosta (Video.astro): se ve entera, con los amigos que esperan afuera. */
   .casa .pantalla { aspect-ratio: 1; }
   .sirve { padding-bottom: 14px; }
-  .sirve dl { margin-top: 22px; }
-  .sirve dl > div { --objeto: clamp(88px, 27vw, 132px); grid-template-columns: 1fr; align-content: center; padding: 16px 0; }
+  /* Con la letra al doble, una sola columna. */
+  .juegos { grid-template-columns: repeat(auto-fit, minmax(max(7em, 40%), 1fr)); gap: 34px 18px; margin-top: 30px; }
+  .caratula { width: min(150px, 100%); }
+  .juegos .dicho { padding-top: 38px; }
+  .juegos h3 { font-size: 18px; }
+  .caratula span { padding-inline: 5%; font-size: 21px; }
+  .sirve dl { margin-top: 30px; }
+  .sirve dl > div { --objeto: clamp(72px, 22vw, 112px); grid-template-columns: 1fr; align-content: center; padding: 16px 0; }
   .sirve dl > div:has(img) { padding-left: calc(var(--objeto) + 18px); }
   .sirve dt { font-size: 30px; }
   .escudo .dicho p { margin-top: 18px; }
@@ -448,7 +538,6 @@ html:has(.cine[open]) { overflow: hidden; }
   .manifiesto pre { padding: 24px 22px; border-radius: 28px; }
   .manifiesto code { font-size: 15px; }
   .manifiesto figcaption { margin-top: 14px; padding: 0 22px; }
-  .manifiesto .otro-paso { display: none; }
   .conexion { gap: 26px; }
   .dibujo { width: calc(100% + 32px); margin-left: -24px; }
   .preguntas details p { padding-right: 12px; }
@@ -483,13 +572,16 @@ html:has(.cine[open]) { overflow: hidden; }
   .conexion { gap: 36px; }
 }
 
+@media (max-width: 370px) {
+  .resto li, .resto li:nth-child(even) { --objeto: 76px; --burbuja: 114px; gap: 18px; }
+}
 @media (max-width: 340px) {
   .barra { padding-inline: 12px 8px; }
 }
 
 /* Teléfonos chicos o acostados: menos aire para que quepa la burbuja. */
 @media (max-aspect-ratio: 17/20) and (max-height: 640px) {
-  .portada h1, .suelta h1 { font-size: 34px; }
+  .suelta h1 { font-size: 34px; }
   .portada > p, .suelta .portada p { margin-top: 10px; font-size: 16px; line-height: 1.3; }
   .acciones { margin-top: 12px; }
   .portada .gel { height: 52px; }
@@ -560,7 +652,7 @@ html:has(.cine[open]) { overflow: hidden; }
   .loma .filo { stroke: CanvasText; }
   .gel, .blanco, .sonido, .ver i, .video button, .cine button, .hoja .fuera { border: 2px solid ButtonText; background: ButtonFace; }
   a.gel { border-color: LinkText; }
-  .marco, .manifiesto pre, .hoja, .opciones, .pastilla, .recado { border: 1px solid CanvasText; }
+  .marco, .caratula, .manifiesto pre, .hoja, .opciones, .pastilla, .recado { border: 1px solid CanvasText; }
   :is(.sonido, .video button, .cine button, .hoja .fuera, .preguntas summary, .pastilla) svg { stroke: ButtonText; }
   .ver svg, .video .para { fill: ButtonText; stroke: ButtonText; }
   .avance i { border: 2px solid CanvasText; }

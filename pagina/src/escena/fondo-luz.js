@@ -1,6 +1,6 @@
 // Los sombreadores del agua por dentro. Las posiciones van en px desde el principio de `.mar`; todo sale con alfa premultiplicada.
 
-export const TEXTOS_MAX = 8;
+export const TEXTOS_MAX = 10;
 export const PUNTOS_ORILLA = 33;
 
 const LLENO = `#version 300 es
@@ -148,7 +148,7 @@ void main(){
   float cubre = smoothstep(1. + px*.5, 1. - px, rr), clara = vAgua.a;
   vec3 agua = vAgua.rgb, blanco = mix(vec3(.80,.97,1.), vec3(1.), clara);
   if(tipo > .5 && tipo < 1.5){
-    float g = exp(-pow((rr - .9)*9., 2.));
+    float g = exp(-pow((rr - .9)*(9. + vR.x*.09), 2.));
     sale = vec4(blanco, .4)*g*vR.y*.8; return;
   }
   float z = sqrt(max(1. - rr*rr, 0.));
