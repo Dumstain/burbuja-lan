@@ -7,7 +7,7 @@ use comun::{
 use serde_json::{Value, json};
 use std::{
     io::{BufRead, BufReader},
-    net::{Ipv4Addr, SocketAddrV4},
+    net::{Ipv4Addr, SocketAddrV4, ToSocketAddrs},
     os::windows::process::CommandExt,
     process::{Command, Stdio, exit},
     sync::Arc,
@@ -24,8 +24,7 @@ use windows_sys::Win32::{
         IP_ADAPTER_ADDRESSES_LH, MIB_IPINTERFACE_ROW,
     },
     Networking::WinSock::{
-        AF_INET, AF_INET6, AF_UNSPEC, RouterDiscoveryDisabled, SOCKADDR_IN6, gethostbyname,
-        gethostname,
+        AF_INET, AF_INET6, AF_UNSPEC, RouterDiscoveryDisabled, SOCKADDR_IN6, gethostname,
     },
 };
 
@@ -165,23 +164,25 @@ fn volver_rivales() -> Vec<Ipv4Addr> {
     }
     v
 }
-/// Las direcciones de esta PC, en el orden en que Windows se las da a un juego que pregunta cuál es la suya. Muchos se quedan con la
-/// primera y se la mandan a los demás.
-fn como_las_ve_un_juego() -> Vec<Ipv4Addr> {
+/// Las direcciones de esta PC, en el orden en que Windows se las da a quien pregunta con `getaddrinfo`: por prioridad. Los juegos
+/// viejos preguntan con `gethostbyname`, que no la mira: pone primero las Ethernet, luego las de Wintun y al final el Wi-Fi.
+fn mis_direcciones() -> Vec<Ipv4Addr> {
     let mut nombre = [0u8; 256];
-    // SAFETY: el nombre acaba en cero, y la lista que da Windows vale hasta que este hilo vuelva a preguntar.
-    unsafe {
-        if gethostname(nombre.as_mut_ptr(), 255) != 0 {
-            return vec![];
-        }
-        let Some(h) = gethostbyname(nombre.as_ptr()).as_ref() else {
-            return vec![];
-        };
-        (0..)
-            .map_while(|i| (*h.h_addr_list.add(i)).cast::<[u8; 4]>().as_ref())
-            .map(|b| Ipv4Addr::from(*b))
-            .collect()
+    // SAFETY: se le dice el largo real, y lo que escribe acaba en cero.
+    if unsafe { gethostname(nombre.as_mut_ptr(), 255) } != 0 {
+        return vec![];
     }
+    let largo = nombre.iter().position(|b| *b == 0).unwrap_or(0);
+    let nombre = String::from_utf8_lossy(&nombre[..largo]);
+    (nombre.as_ref(), 0)
+        .to_socket_addrs()
+        .into_iter()
+        .flatten()
+        .filter_map(|s| match s.ip() {
+            std::net::IpAddr::V4(ip) => Some(ip),
+            _ => None,
+        })
+        .collect()
 }
 /// Lo que manda un programa que no eligió tarjeta, ¿desde qué dirección sale?
 async fn sale_desde(para: Ipv4Addr) -> Option<Ipv4Addr> {
@@ -430,10 +431,10 @@ async fn todo() {
         "un aviso a todos prefiere la burbuja aunque otra tarjeta tenga la prioridad de Radmin",
         que(!rivales.is_empty() && desde == Some(YO), rivales.len()),
     );
-    let vistas = como_las_ve_un_juego();
+    let vistas = mis_direcciones();
     let lugar = |ip: &Ipv4Addr| vistas.iter().position(|v| v == ip);
     i.paso(
-        "un juego que pregunta su dirección recibe primero la de la burbuja",
+        "entre las direcciones de esta PC, la de la burbuja va primero",
         que(
             lugar(&YO) == Some(0),
             json!({ "la nuestra": lugar(&YO), "las rivales": rivales.iter().map(lugar).collect::<Vec<_>>() }),

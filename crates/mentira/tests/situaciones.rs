@@ -124,8 +124,8 @@ fn los_enlaces_van_en_el_idioma_de_quien_los_manda() {
     hacer(&m, Orden::AbrirSala);
     m.avanzar(ms(10_000));
     for (idioma, amistad, burbuja) in [
-        (Idioma::En, ".dev/en/a#", ".dev/en/u#"),
-        (Idioma::Es, ".dev/a#", ".dev/u#"),
+        (Idioma::En, ".com/en/a#", ".com/en/u#"),
+        (Idioma::Es, ".com/a#", ".com/u#"),
     ] {
         let ajustes = Ajustes {
             idioma,
