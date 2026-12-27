@@ -10,7 +10,7 @@ from pathlib import Path
 # Direcciones de ejemplo (RFC 5737 y 3849): sirven para comprobar que el informe las tapa.
 AJENA, AJENA6 = "203.0.113.7", "2001:db8::7"
 # Donde escucha el anfitrión de juego_lan.py: (puerto, es UDP).
-PUERTOS = ((50001, True), (50002, False), (50004, True))
+PUERTOS = ((28301, True), (28302, False), (28304, True))
 # Segundos sin latido para ver perdido al anfitrión, y para dar la sala por cerrada.
 CALLADO, SIN_LATIDO = 1, 3
 IP_ANFITRION = "192.168.77.1"

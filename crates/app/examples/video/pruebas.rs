@@ -86,6 +86,9 @@ fn ensayo(mano: Vec<Paso>) -> anyhow::Result<()> {
 
 #[test]
 fn un_clic_que_no_sirve_detiene_la_grabacion() {
+    if lienzo::se_salta() {
+        return;
+    }
     let abrir = |que| {
         let gel = Blanco::Id(Id::unique("orilla-centro"));
         vec![

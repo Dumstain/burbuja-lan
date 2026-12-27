@@ -14,7 +14,8 @@ este archivo.
 """
 import argparse, json, os, select, socket, statistics, struct, sys, threading, time
 
-BUSCAR, PARTIDA, ANUNCIO, ECO = 50001, 50002, 50003, 50004
+# Fuera del rango que Windows reparte (49152 en adelante): ahí aparta tramos enteros al arrancar y a veces tocan estos.
+BUSCAR, PARTIDA, ANUNCIO, ECO = 28301, 28302, 28303, 28304
 GRUPO, PUERTO_GRUPO = "224.0.2.60", 4445
 CERRADOS = [22, 135, 139, 445, 3389, 5985]
 

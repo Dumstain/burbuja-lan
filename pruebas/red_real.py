@@ -18,7 +18,7 @@ from consola import ENTORNO, PLAZOS, Consola, Fallo, limpiar
 INFORME_MAXIMO = 2_000_000
 FUERA = ("SinTarjeta", "Abierta")
 # Donde escucha el anfitrión de juego_lan.py: (puerto, es UDP).
-PUERTOS = {(50001, True), (50002, False), (50004, True)}
+PUERTOS = {(28301, True), (28302, False), (28304, True)}
 JUEGO = "Partida de prueba"
 CAPSULA = """formato = 1
 id = "partida-de-prueba"
@@ -99,8 +99,11 @@ def correr_juego(a, papel, extra, plazo, programa):
         except queue.Empty:
             listo = ""
         if "listo" not in listo:
-            p.kill()
-            raise Fallo(f"el juego de prueba no arrancó: {listo or p.communicate()[1][-500:]}")
+            try:
+                p.wait(2)  # si se cayó, que alcance a decir por qué
+            except subprocess.TimeoutExpired:
+                p.kill()
+            raise Fallo(f"el juego de prueba no arrancó: {(listo + p.communicate()[1])[-900:]}")
     return p
 
 
