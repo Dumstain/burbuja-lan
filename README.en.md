@@ -2,10 +2,13 @@
 
 # Burbuja LAN
 
-**Your LAN games, now over the internet.** Burbuja (Spanish for *bubble*) puts your friends' computers on one private network. Open your
-bubble, send a link, and play. Free, with no accounts and no router setup. For Windows and Linux.
+**Your LAN games, now over the internet.** Burbuja (Spanish for *bubble*) is a free, open-source program that puts your friends' computers on
+one virtual LAN. Open your bubble, send a link, and play. No accounts and no router setup. For Windows and Linux.
 
 [Download](https://burbujalan.com/en/) · [Español](README.md)
+
+Guides: [play LAN games online](https://burbujalan.com/en/play-lan-games-online) · [Hamachi and Radmin VPN alternative](https://burbujalan.com/en/hamachi-alternative) · [Minecraft](https://burbujalan.com/en/minecraft-lan-over-internet) ·
+[Left 4 Dead 2](https://burbujalan.com/en/left-4-dead-2-lan) · [Warcraft III](https://burbujalan.com/en/warcraft-3-lan) · [Blur](https://burbujalan.com/en/blur-lan-pc)
 
 ## How to use it
 

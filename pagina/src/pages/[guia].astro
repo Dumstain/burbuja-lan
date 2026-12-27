@@ -1,0 +1,6 @@
+---
+import Guia from '../componentes/Guia.astro';
+import { GUIAS } from '../textos/guias.js';
+export const getStaticPaths = () => GUIAS.map(g => ({ params: { guia: g.es.ruta.slice(1) }, props: { guia: g } }));
+---
+<Guia guia={Astro.props.guia} idioma="es" />

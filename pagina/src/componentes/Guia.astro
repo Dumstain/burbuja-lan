@@ -1,0 +1,50 @@
+---
+// Una guía: texto largo sobre una hoja de vidrio, con el mar quieto detrás. Sin escena ni JavaScript: quien llega de un buscador viene a leer.
+import Marco from './Marco.astro';
+import Marca from './Marca.astro';
+import Fija from './Fija.astro';
+import juegos from '../datos/juegos.json';
+import release from '../datos/release.json';
+import { elegirCaratulas } from '../datos/caratulas.js';
+import { tarjeta } from '../datos/tarjetas.js';
+import { CODIGO, LICENCIA, NOMBRE, PRIVACIDAD, SITIO } from '../datos/sitio.js';
+import { TEXTOS, llenar } from '../textos/index.js';
+import { GUIAS, REVISADAS, TEXTO_GUIA } from '../textos/guias.js';
+
+const { guia, idioma } = Astro.props;
+const t = TEXTOS[idioma], g = guia[idioma], x = TEXTO_GUIA[idioma], otra = guia[t.otro.idioma];
+const cual = juegos.conocidos.findIndex(j => j.imagen === guia.imagen);
+const { fotos } = elegirCaratulas(juegos.conocidos, import.meta.glob('../caratulas/*.webp', { eager: true, import: 'default' }), import.meta.glob('../caratulas/oficiales/*.webp', { eager: true, import: 'default' }));
+const foto = fotos[cual], bajar = `${t.ruta}#descargar`, compartir = tarjeta('portada', idioma);
+const url = new URL(g.ruta, SITIO).href, quien = { '@type': 'Organization', name: NOMBRE, url: `${SITIO}/` };
+const datos = { '@context': 'https://schema.org', '@graph': [
+  { '@type': 'Article', headline: g.h1, description: g.descripcion, url, mainEntityOfPage: url, inLanguage: idioma, image: new URL(compartir, SITIO).href, datePublished: REVISADAS, dateModified: REVISADAS, author: quien, publisher: quien, about: { '@id': `${SITIO}/#programa` } },
+  { '@type': 'BreadcrumbList', itemListElement: [[NOMBRE, new URL(t.ruta, SITIO).href], [g.corto, url]].map(([name, item], i) => ({ '@type': 'ListItem', position: i + 1, name, item })) },
+] };
+---
+<Marco idioma={idioma} titulo={g.titulo} descripcion={g.descripcion} alternas={{ es: guia.es.ruta, en: guia.en.ruta, 'x-default': guia.es.ruta }} imagenCompartir={compartir} compartir={t.portada.imagen} datos={datos}>
+  <div class="mundo" aria-hidden="true"><Fija nombre="sola-dia" primera /></div>
+  <header class="techo de-guia">
+    <Marca nombre={t.inicio} ruta={t.ruta} />
+    <nav>
+      <a href={otra.ruta} hreflang={t.otro.idioma} lang={t.otro.idioma}>{t.otro.nombre}</a>
+      <a class="gel chico" href={bajar}>{t.barra.descargar}</a>
+    </nav>
+  </header>
+  <main class="guia">
+    <article>
+      {foto && <img class="tapa" src={foto.src} width="420" height="630" alt={llenar(x.portada, { juego: juegos.conocidos[cual].nombre[idioma] })} decoding="async" />}
+      <h1>{g.h1}</h1>
+      <p class="entrada">{g.entrada}</p>
+      <Fragment set:html={g.cuerpo} />
+      {guia.nueva && <p class="nota" set:html={x.nueva} />}
+      <p class="bajar"><a class="gel" href={bajar}>{x.descargar}</a><small>{llenar(x.donde, { version: release.version })}</small></p>
+    </article>
+    <nav class="mas" aria-labelledby="t-mas">
+      <h2 id="t-mas">{x.mas}</h2>
+      <ul>{GUIAS.filter(o => o !== guia).map(o => <li><a href={o[idioma].ruta}>{o[idioma].corto}</a></li>)}</ul>
+      <p class="nota">{x.aviso}</p>
+      <ul><li><a href={t.ruta}>{NOMBRE}</a></li><li><a href={CODIGO}>{t.pie.codigo}</a></li><li><a href={PRIVACIDAD}>{t.pie.privacidad}</a></li><li><a href={LICENCIA}>{t.pie.licencia}</a></li></ul>
+    </nav>
+  </main>
+</Marco>

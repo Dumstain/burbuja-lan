@@ -2,10 +2,13 @@
 
 # Burbuja LAN
 
-**Tus juegos LAN, ahora por internet.** Burbuja junta las computadoras de tus amigos en una red privada. Abres tu burbuja, mandas un enlace
-y juegan. Gratis, sin cuentas y sin configurar el módem. Para Windows y Linux.
+**Tus juegos LAN, ahora por internet.** Burbuja es un programa gratis y de código abierto que junta las computadoras de tus
+amigos en una red LAN virtual. Abres tu burbuja, mandas un enlace y juegan. Sin cuentas y sin configurar el módem. Para Windows y Linux.
 
 [Descargar](https://burbujalan.com) · [English](README.en.md)
+
+Guías: [jugar en LAN por internet](https://burbujalan.com/jugar-lan-por-internet) · [alternativa a Hamachi y Radmin VPN](https://burbujalan.com/alternativa-a-hamachi) · [Minecraft](https://burbujalan.com/minecraft-lan) ·
+[Left 4 Dead 2](https://burbujalan.com/left-4-dead-2-lan) · [Warcraft III](https://burbujalan.com/warcraft-3-lan) · [Blur](https://burbujalan.com/blur-lan)
 
 ## Cómo se usa
 

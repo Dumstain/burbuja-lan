@@ -18,6 +18,7 @@ import videos from '../datos/videos.json';
 import { elegirCaratulas } from '../datos/caratulas.js';
 import { AVISAR, CODIGO, GUIA_CAPSULAS, LICENCIA, NOMBRE, PRIVACIDAD, SITIO } from '../datos/sitio.js';
 import { TEXTOS, llenar, megas, fechaLarga } from '../textos/index.js';
+import { GUIAS } from '../textos/guias.js';
 
 const { idioma } = Astro.props;
 const t = TEXTOS[idioma];
@@ -33,12 +34,15 @@ const compartir = tarjeta('portada', idioma);
 // Mientras videos.json no traiga tráiler, no hay «Ver el video» ni su ventana.
 const trailer = videos[idioma].trailer && `/video/${idioma}/trailer`;
 const otros = new Intl.ListFormat({ es: 'es', en: 'en-GB' }[idioma]).format(juegos.otros.map(j => j.nombre));
-const datos = {
-  '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: NOMBRE, alternateName: 'Burbuja', description: t.descripcion,
+const guiaDe = imagen => GUIAS.find(g => g.imagen === imagen)[idioma].ruta;
+const programa = {
+  '@type': 'SoftwareApplication', '@id': `${SITIO}/#programa`, name: NOMBRE, alternateName: 'Burbuja', description: t.descripcion,
   url: new URL(t.ruta, SITIO).href, image: new URL(compartir, SITIO).href, inLanguage: ['es', 'en'],
   applicationCategory: 'GameApplication', operatingSystem: 'Windows, Linux', softwareVersion: release.version, datePublished: release.fecha,
   downloadUrl: windows.url, license: LICENCIA, isAccessibleForFree: true, offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' },
 };
+// Con «WebSite», Google puede poner «Burbuja LAN» como nombre del sitio en vez de la dirección.
+const datos = { '@context': 'https://schema.org', '@graph': [{ '@type': 'WebSite', name: NOMBRE, alternateName: 'Burbuja', url: `${SITIO}/`, inLanguage: ['es', 'en'] }, programa] };
 // De la cápsula se enseña lo que se entiende sin saber de esto: nombre, juego, puertos y un paso, el de los invitados, en el idioma de la página.
 // Las listas largas se cortan en su primer renglón; el archivo completo está detrás de «Cómo hacer una cápsula».
 const [cabeza, ...pasos] = manifiesto.split('[[pasos]]'), renglones = parte => parte.split(/\r?\n/).filter(l => l && !l.startsWith('#'));
@@ -105,11 +109,12 @@ const lineas = [renglones(cabeza).find(l => l.startsWith('nombre =')), '[juego]'
 
       <section class="parte sirve" data-agua="clara" aria-labelledby="t-sirve">
         <h2 id="t-sirve">{t.sirve.titulo}</h2>
-        <ul class="juegos">{juegos.conocidos.map(({ nombre, como }, i) => {
+        <ul class="juegos">{juegos.conocidos.map(({ nombre, como, imagen }, i) => {
           const foto = fotos[i];
-          return <li><div class="caratula">{foto ? <img src={foto.src} width="420" height="630" alt="" loading="lazy" decoding="async" /> : <span aria-hidden="true">{nombre[idioma]}</span>}</div><div class="dicho"><h3>{nombre[idioma]}</h3><p>{como[idioma]}</p></div></li>;
+          return <li><div class="caratula">{foto ? <img src={foto.src} width="420" height="630" alt="" loading="lazy" decoding="async" /> : <span aria-hidden="true">{nombre[idioma]}</span>}</div><div class="dicho"><h3><a href={guiaDe(imagen)}>{nombre[idioma]}</a></h3><p>{como[idioma]}</p></div></li>;
         })}</ul>
         <p class="recetas">{llenar(t.sirve.masJuegos, { juegos: otros })}</p>
+        <p class="recetas">{t.sirve.guias} {GUIAS.filter(g => !g.imagen).map((g, i) => <Fragment>{i > 0 && ' · '}<a href={g[idioma].ruta}>{g[idioma].corto}</a></Fragment>)}</p>
         <p class="recetas">{t.sirve.recetas} <a href={AVISAR}>{t.sirve.cuentanos}</a>.</p>
         <div class="dicho">
           <dl>{t.sirve.lista.map(([respuesta, porque], i) => <div><dt>{objetos[i] && <img src={objetos[i].src} width="480" height="480" alt="" loading="lazy" decoding="async" />}{respuesta}</dt><dd>{porque}</dd></div>)}</dl>
@@ -161,7 +166,7 @@ const lineas = [renglones(cabeza).find(l => l.startsWith('nombre =')), '[juego]'
       </div>
       <p class="version">{llenar(t.cierre.version, { version: release.version, fecha: fechaLarga(release.fecha, idioma) })} <button type="button" class="como-enlace" popovertarget="huellas">{t.cierre.verHuellas}</button></p>
       <ul class="pie">
-        <li><a href={CODIGO}>{t.pie.codigo}</a></li><li><a href={GUIA_CAPSULAS}>{t.pie.capsula}</a></li><li><a href={AVISAR}>{t.pie.avisar}</a></li><li><a href={PRIVACIDAD}>{t.pie.privacidad}</a></li><li><a href={LICENCIA}>{t.pie.licencia}</a></li><li>{t.pie.aviso}</li>
+        <li><a href={CODIGO}>{t.pie.codigo}</a></li><li><a href={GUIAS[0][idioma].ruta}>{t.pie.guias}</a></li><li><a href={GUIA_CAPSULAS}>{t.pie.capsula}</a></li><li><a href={AVISAR}>{t.pie.avisar}</a></li><li><a href={PRIVACIDAD}>{t.pie.privacidad}</a></li><li><a href={LICENCIA}>{t.pie.licencia}</a></li><li>{t.pie.aviso}</li>
       </ul>
     </div>
   </footer>
