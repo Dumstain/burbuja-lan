@@ -10,7 +10,10 @@ mod release;
 pub use red::Plazos;
 pub use release::{Release, en_texto};
 
-use crate::unica::{Version, mi_version};
+use crate::{
+    sistema::crear_carpeta,
+    unica::{Version, mi_version},
+};
 use anyhow::{Context, ensure};
 use ed25519_dalek::VerifyingKey;
 use release::version;
@@ -19,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File},
-    io::{ErrorKind, Read},
+    io::{ErrorKind, Read, Write},
     path::{Path, PathBuf},
     process::Command,
     time::Duration,
@@ -107,8 +110,8 @@ impl Novedades {
         serde_json::from_slice(&texto).unwrap_or_default()
     }
     fn recordar(&self, v: &Visto) -> anyhow::Result<()> {
-        fs::create_dir_all(self.datos.join(CARPETA))?;
-        Ok(fs::write(self.en(VISTO), serde_json::to_vec(v)?)?)
+        crear_carpeta(&self.datos.join(CARPETA))?;
+        guardar(&self.en(VISTO), &serde_json::to_vec(v)?)
     }
 
     /// La última que se publicó, si es más nueva que esta. Se lee del disco y se comprueba como recién llegada.
@@ -149,8 +152,8 @@ impl Novedades {
         let r = red::pedir(&self.sitio, &ultima(FIRMA), corto).await?;
         let firma = red::todo(r, TOPE_FIRMA).await?;
         Release::leer(&texto, &firma, &self.sitio.llaves, &self.sitio.raiz)?;
-        fs::write(self.en(RELEASE), texto)?;
-        Ok(fs::write(self.en(FIRMA), firma)?)
+        guardar(&self.en(RELEASE), &texto)?;
+        guardar(&self.en(FIRMA), &firma)
     }
 
     /// La persona no quiere saber de esta versión por ahora.
@@ -172,7 +175,7 @@ impl Novedades {
         if es(&listo, &r) {
             return Ok(());
         }
-        fs::create_dir_all(&carpeta)?;
+        crear_carpeta(&carpeta)?;
         let a_medias = carpeta.join(A_MEDIAS);
         let baja = red::esperar(self.traer(&r, &a_medias, va));
         let hecho = baja.and_then(|()| Ok(fs::rename(&a_medias, &listo)?));
@@ -188,7 +191,7 @@ impl Novedades {
         donde: &Path,
         va: &mut dyn FnMut(u8) -> bool,
     ) -> anyhow::Result<()> {
-        let mut archivo = File::create(donde)?;
+        let mut archivo = privado(donde)?;
         let viene = red::pedir(&self.sitio, &r.url, self.sitio.plazos.largo).await?;
         red::a_un_archivo(viene, r, &mut archivo, va).await?;
         Ok(archivo.sync_all()?)
@@ -281,6 +284,18 @@ fn borrar(archivo: &Path) -> std::io::Result<()> {
         Err(e) if e.kind() != ErrorKind::NotFound => Err(e),
         _ => Ok(()),
     }
+}
+
+/// En Linux solo lo lee la persona, como el resto de sus datos.
+fn privado(donde: &Path) -> std::io::Result<File> {
+    let mut o = File::options();
+    o.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
+    o.open(donde)
+}
+fn guardar(donde: &Path, datos: &[u8]) -> anyhow::Result<()> {
+    Ok(privado(donde)?.write_all(datos)?)
 }
 
 #[cfg(test)]
