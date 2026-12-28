@@ -1,8 +1,8 @@
 # Burbuja LAN: cómo está hecha
 
 Centro de juego para un grupo de amigos: abren una sala («burbuja») y sus computadoras quedan juntas, como si
-estuvieran en la misma red. Los juegos con modo LAN se ven solos. Todo es de computadora a computadora (P2P), cifrado,
-sin cuentas y sin servidor propio. **Está pensado para jugar con personas de confianza.**
+estuvieran en la misma red. Los juegos con modo LAN se ven solos. Todo es de computadora a computadora (P2P), cifrado y
+sin cuentas; si dos no se alcanzan, lo suyo pasa cifrado por un puente. **Está pensado para jugar con personas de confianza.**
 
 ## Decisiones
 
@@ -45,6 +45,21 @@ se publica y se busca, con la conexión en Rápida o en Oculta; ocultar la IP no
 
 Con un puente propio, su nombre va en el directorio y en las señas: quien tenga la llave o el número lo puede leer, y si
 el puente está en casa de alguien, ese nombre lleva a su IP.
+
+## El faro cercano
+
+Los puentes públicos quedan lejos de México y van por TCP. Cuando dos computadoras llevan unos segundos sin camino directo, la que contestó pide a Cloudflare una
+dirección prestada (TURN, `red::prestada`) y se la da a iroh como una dirección externa más. iroh se la avisa a la otra por la conexión que ya tienen, abre
+el camino y se queda con el que tarde menos; para cambiar después a uno directo hace falta que gane por 5 ms. Basta con que la que contesta tenga esta
+versión.
+
+- La computadora que pide la dirección recibe la IP de los demás: por eso no se usa con la IP oculta, ni con un puente propio. Tampoco se pide por alguien
+  que va en Oculta o que trajo su propio puente.
+- iroh la avisa a toda la sala, pero en Cloudflare solo se abre a las IP de quienes no van directo. Con un minuto sin hacerle falta a nadie, se devuelve. Si a
+  alguien le cambia la IP (una VPN, el módem), sus señas se reparten otra vez.
+- La llave de Cloudflare vive solo en los secretos del servicio de la carpeta [`faro/`](../faro/). Reparte pases de 20 minutos y deja de darlos antes de
+  pasar de lo que Cloudflare regala; a una sola casa, desde que lleva 8 GB en el día. A media vida Burbuja pide otro y sigue con la misma dirección. Sin
+  pase, todo sigue por los puentes de siempre.
 
 ## Identidad y número
 
@@ -216,5 +231,6 @@ donde se publica, ni a lo que quedó en el disco.
 - Lo que llega de otra persona es basura hasta comprobarlo: largos acotados antes de reservar, sin `unwrap` sobre datos
   ajenos, nombres limpios antes de mostrarlos, y nada remoto abre programas ni archivos sin que la persona lo pida.
 - Nunca se escribe una IP en pantalla ni en los registros (los registros usan `Id::corta()`).
-- Nada de telemetría. Las únicas direcciones de internet a las que se llama son las de los puentes y el directorio.
+- Nada de telemetría. Las únicas direcciones de internet a las que se llama son las de los puentes y el directorio; si con alguien no hay camino directo, el
+  servicio de pases y el faro de Cloudflare; y GitHub, para saber si hay una versión nueva.
 - Todo lo que se instala o cambia en el sistema se quita al cerrar o desde «Quitar de esta PC».

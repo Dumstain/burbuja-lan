@@ -13,11 +13,11 @@ use std::{
 };
 
 const INCLUIDAS: [&str; 5] = [
-    include_str!("../incluidas/blur/capsula.toml"),
-    include_str!("../incluidas/cod4/capsula.toml"),
-    include_str!("../incluidas/left-4-dead-2/capsula.toml"),
-    include_str!("../incluidas/minecraft-java/capsula.toml"),
-    include_str!("../incluidas/warcraft-iii/capsula.toml"),
+    include_str!("../incluidas/blur/capsule.toml"),
+    include_str!("../incluidas/cod4/capsule.toml"),
+    include_str!("../incluidas/left-4-dead-2/capsule.toml"),
+    include_str!("../incluidas/minecraft-java/capsule.toml"),
+    include_str!("../incluidas/warcraft-iii/capsule.toml"),
 ];
 const EXTENSION: &str = "burbuja";
 /// Más que suficiente para una persona, y evita que una carpeta enorme trabe el arranque.
@@ -30,15 +30,15 @@ pub struct Tienda {
 }
 
 impl Tienda {
-    /// Lee la carpeta de instaladas; si no existe, se crea al instalar la primera. Una cápsula que ya no sirve se
-    /// salta y queda en los registros: no debe impedir que Burbuja abra.
+    /// Lee la carpeta de instaladas; si no existe, se crea al instalar la primera. Una cápsula que ya no sirve, como las del
+    /// formato viejo, se salta y queda en los registros: no impide que Burbuja abra ni aparta su id.
     pub fn abrir(carpeta: impl Into<PathBuf>) -> Self {
         let carpeta = carpeta.into();
         let incluidas: BTreeMap<_, _> = INCLUIDAS
             .iter()
             .filter_map(|toml| {
                 match Paquete::nuevo(BTreeMap::from([(
-                    "capsula.toml".to_string(),
+                    "capsule.toml".to_string(),
                     toml.as_bytes().to_vec(),
                 )])) {
                     Ok(p) => Some((p.manifiesto.id.clone(), Arc::new(p))),
@@ -70,7 +70,10 @@ impl Tienda {
                 Ok(p) => {
                     instaladas.insert(p.manifiesto.id.clone(), Arc::new(p));
                 }
-                Err(e) => tracing::warn!("cápsula instalada que ya no sirve: {e}"),
+                Err(e) => tracing::warn!(
+                    "cápsula instalada que ya no sirve: {:?}: {e}",
+                    entrada.file_name()
+                ),
             }
         }
         Tienda {

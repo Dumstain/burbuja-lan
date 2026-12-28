@@ -143,6 +143,28 @@ async fn solo_entran_las_llaves_permitidas() {
     );
 }
 
+/// Quien abrió la burbuja enciende una VPN.
+#[tokio::test]
+async fn se_nota_si_la_ip_es_otra() {
+    let e = Escenario::nuevo().await;
+    let c = abrir(&e, false).await;
+    let antes = c.senas().await.unwrap();
+    assert!(c.senas_si_cambio(&antes).is_none());
+    let otra = "127.0.0.9:5000".parse().unwrap();
+    c.extremo().add_external_addr(otra).await;
+    let ahora = pronto(async {
+        loop {
+            if let Some(s) = c.senas_si_cambio(&antes) {
+                return s;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    });
+    let ahora = ahora.await;
+    assert!(ahora.id() == antes.id() && ahora.directas(true).any(|a| a == otra));
+    assert!(c.senas_si_cambio(&ahora).is_none(), "ya se contó");
+}
+
 /// Alerta 120 de TLS, `no_application_protocol`.
 const SIN_PROTOCOLO_COMUN: u8 = 120;
 

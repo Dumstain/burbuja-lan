@@ -218,6 +218,10 @@ impl Lugares {
         let abierto = mismo(corriendo, &programa);
         if !abierto {
             borrar(&programa).context("no se pudo borrar el programa")?;
+            // Windows no borra la carpeta donde alguien está trabajando, y la que se abre al actualizar hereda la de antes.
+            if std::env::current_dir().is_ok_and(|c| mismo(&c, &self.carpeta)) {
+                let _ = std::env::set_current_dir(std::env::temp_dir());
+            }
             // Solo si quedó vacía: lo que la persona haya puesto ahí es suyo.
             let _ = std::fs::remove_dir(&self.carpeta);
         }
@@ -344,20 +348,25 @@ fn orden(programa: &Path) -> String {
 /// Un programa abierto no se puede borrar a sí mismo: lo hace la terminal del sistema, que lo intenta cada segundo, hasta
 /// treinta veces. Después, igual con la carpeta: aunque ya esté vacía, un antivirus puede tenerla abierta un momento. Van
 /// aparte para no borrar el programa si mientras tanto se volvió a instalar. La ruta viaja en una variable, no en la orden, y
-/// solo se borra lo nuestro.
-pub fn borrar_al_terminar(carpeta: &Path) -> anyhow::Result<()> {
+/// solo se borra lo nuestro. `arriba`: las que la contienen, que después se van en ese orden si no les quedó nada.
+pub fn borrar_al_terminar(carpeta: &Path, arriba: &[&Path]) -> anyhow::Result<()> {
     let sistema = std::env::var_os("SystemRoot").context("falta %SystemRoot%")?;
     let terminal = Path::new(&sistema).join(r"System32\cmd.exe");
     let programa = format!(r"%BURBUJA_CARPETA%\{}", programa());
     let espera = r"%SystemRoot%\System32\ping.exe -n 2 127.0.0.1 >nul";
+    let nombre = |i: usize| format!("BURBUJA_ARRIBA_{i}");
+    let vacias: String = (0..arriba.len())
+        .map(|i| format!(" & rd \"%{}%\" 2>nul", nombre(i)))
+        .collect();
     Command::new(terminal)
         .raw_arg(format!(
             "/d /q /s /c \"(for /l %i in (1,1,30) do if exist \"{programa}\" (del /f /q \"{programa}\" >nul 2>nul & \
              if exist \"{programa}\" {espera})) & \
              (for /l %i in (1,1,30) do if exist \"%BURBUJA_CARPETA%\" (rd \"%BURBUJA_CARPETA%\" 2>nul & \
-             if exist \"%BURBUJA_CARPETA%\" {espera}))\""
+             if exist \"%BURBUJA_CARPETA%\" {espera})){vacias}\""
         ))
         .env("BURBUJA_CARPETA", carpeta)
+        .envs(arriba.iter().enumerate().map(|(i, una)| (nombre(i), una)))
         .current_dir(sistema)
         .creation_flags(CREATE_NO_WINDOW)
         .spawn()?;
@@ -387,7 +396,7 @@ pub fn se_puede_quitar() -> bool {
 pub fn quitar() -> anyhow::Result<()> {
     let queda = Lugares::de_esta_pc()?.quitar(&std::env::current_exe()?)?;
     avisar();
-    queda.map_or(Ok(()), |c| borrar_al_terminar(&c))
+    queda.map_or(Ok(()), |c| borrar_al_terminar(&c, &[]))
 }
 
 #[cfg(test)]

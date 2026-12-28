@@ -114,7 +114,7 @@ fn la_misma_capsula_no_reinicia_su_servidor() {
     ana.espera("abierta", listo);
     let usar = || {
         ana.bien(Orden::UsarCapsula {
-            id: "saludo".into(),
+            id: "hello".into(),
             programa: None,
         });
     };

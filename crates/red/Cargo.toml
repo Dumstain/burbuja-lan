@@ -21,6 +21,8 @@ serde.workspace = true
 postcard.workspace = true
 bytes.workspace = true
 blake3.workspace = true
+# La misma que ya trae el cifrado de iroh: el faro de Cloudflare pide firmar con HMAC-SHA1.
+ring = "0.17"
 argon2 = { version = "0.5", default-features = false, features = ["alloc"] }
 tracing.workspace = true
 

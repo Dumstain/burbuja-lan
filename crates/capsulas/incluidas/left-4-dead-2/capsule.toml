@@ -1,0 +1,44 @@
+format = 1
+id = "left-4-dead-2"
+name = "Left 4 Dead 2"
+author = "Burbuja"
+version = "1.0.0"
+license = "MIT"
+kind = "recipe"
+
+[summary]
+en = "Campaigns against the infected. Not yet tested between two PCs. For everyone else, the game opens already connected."
+es = "Campañas contra infectados. Sin probar todavía entre dos PC. A los demás el juego se les abre ya conectado."
+
+[game]
+executables = ["left4dead2.exe"]
+steam = [550]
+
+[network]
+ports = ["udp/27015"]
+
+[launch]
+guest = ["+connect", "{host_ip}:27015"]
+
+[[steps]]
+who = "host"
+en = "In Options, Keyboard/Mouse, set Allow Developer Console to Enabled. Open it with the key above Tab."
+es = "En Opciones, Teclado/Ratón, activa la consola. Ábrela con la tecla de arriba del tabulador."
+
+# Without the second command, the game only lets people in from a Steam lobby.
+[[steps]]
+who = "host"
+en = "Paste this in the console and press Enter: it opens the match on the first map of Dead Center. For another one, change the name at the end: c2m1_highway is the first one of Dark Carnival."
+es = "Pega esto en la consola y pulsa Enter: abre la partida en el primer mapa de Punto muerto. Para otro, cambia el nombre del final: c2m1_highway es el primero de Feria siniestra."
+copy = "sv_lan 1; sv_allow_lobby_connect_only 0; map c1m1_hotel"
+
+[[steps]]
+who = "guest"
+en = "Once {host} is playing, press Join the match: the game opens and connects you. If Steam asks, say yes."
+es = "Cuando {host} ya esté jugando, toca Entrar a la partida: el juego se abre y te conecta. Si Steam pregunta, dile que sí."
+
+[[steps]]
+who = "guest"
+en = "If the game was already open or does not connect you: in Options, Keyboard/Mouse, set Allow Developer Console to Enabled; open it with the key above Tab and paste this."
+es = "Si el juego ya estaba abierto o no te conecta: en Opciones, Teclado/Ratón, activa la consola; ábrela con la tecla de arriba del tabulador y pega esto."
+copy = "connect {host_ip}:27015"

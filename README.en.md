@@ -52,7 +52,8 @@ Computers connect directly to each other. That's why it's fast, and why you shou
   tools Burbuja knows, such as the most common databases; Java, Python, Node, .NET and Mono do get opened, because games run on them. Only install capsules
   from people you trust.
 
-There are no accounts, no analytics and no server of ours. So that friends can find you by your number, a public directory keeps your key and the lighthouse you use;
+There are no accounts and no analytics. The only thing of ours on the internet, besides the website, is a service that hands out temporary passes for Cloudflare's lighthouse:
+Burbuja uses it only when two computers can't connect directly, never on Hidden, and it doesn't keep who asked. So that friends can find you by your number, a public directory keeps your key and the lighthouse you use;
 never your name or your IP. Like any internet service, the lighthouse and the directory see the IP you connect from, even with your connection on Hidden. Who gets your name,
 your avatar and your photo, and what else can be known about you: [privacy](docs/privacidad.md#in-english).
 
@@ -63,7 +64,7 @@ work with their company's servers. Burbuja isn't affiliated with the companies b
 
 Does the game need something else? That's what **capsules** are for. The community makes them: a file with the instructions, a small server that runs sealed off
 on the host's PC, or a way to start a server the host already has, if they approve it. Some take you straight into your friend's match with one tap.
-[How to make one](docs/capsulas.md) (in Spanish).
+[How to make one](docs/capsules.md).
 
 This is a first release. Blur has already been played between two homes; many other real games haven't been tried that way yet. If the match doesn't show up,
 close the game and open it again with the bubble already open. If the game accepts an IP, click your friend and copy "Their address here". In the **Shield**, "Test the network" tells you who can hear you.

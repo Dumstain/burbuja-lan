@@ -1,35 +1,35 @@
 use super::*;
 
 const BUENA: &str = r#"
-formato = 1
+format = 1
 id = "prueba"
-nombre = "Prueba"
-autor = "Ana"
+name = "Prueba"
+author = "Ana"
 version = "1.0.0"
-licencia = "MIT"
-clase = "receta"
-[resumen]
+license = "MIT"
+kind = "recipe"
+[summary]
 es = "Hola"
 en = "Hello"
-[juego]
-ejecutables = ["Juego.exe"]
+[game]
+executables = ["Juego.exe"]
 steam = [10]
-[red]
-puertos = ["udp/50001", "tcp/3074"]
-grupos = ["224.0.2.60"]
-[lanzar]
-anfitrion = ["+set", "sv_hostname", "{mi_nombre}"]
-invitado = ["+connect", "{ip_anfitrion}"]
-[[pasos]]
-quien = "anfitrion"
+[network]
+ports = ["udp/50001", "tcp/3074"]
+multicast = ["224.0.2.60"]
+[launch]
+host = ["+set", "sv_hostname", "{my_name}"]
+guest = ["+connect", "{host_ip}"]
+[[steps]]
+who = "host"
 es = "Crea la partida."
-[[pasos]]
-quien = "invitado"
-es = "Entra a la partida de {anfitrion}."
-en = "Join {anfitrion}'s match."
-copiar = "{ip_anfitrion}"
-[[pasos]]
-quien = "todos"
+[[steps]]
+who = "guest"
+es = "Entra a la partida de {host}."
+en = "Join {host}'s match."
+copy = "{host_ip}"
+[[steps]]
+who = "everyone"
 es = "A jugar."
 "#;
 
@@ -53,7 +53,7 @@ fn lee_lo_bueno_y_lo_resuelve_para_cada_quien() {
             .collect::<Vec<_>>()
     };
     assert_eq!(textos(true, Idioma::Es), ["Crea la partida.", "A jugar."]);
-    // Lo que no está traducido sale en español.
+    // Lo que no está en su idioma sale en el que hay.
     assert_eq!(textos(false, Idioma::En), ["Join Ana's match.", "A jugar."]);
     assert_eq!(
         m.pasos(&sala(false), Idioma::Es)[0].copiar.as_deref(),
@@ -74,8 +74,8 @@ fn lee_lo_bueno_y_lo_resuelve_para_cada_quien() {
             },
             Permiso::Argumentos {
                 lineas: vec![
-                    "+set sv_hostname {mi_nombre}".into(),
-                    "+connect {ip_anfitrion}".into()
+                    "+set sv_hostname {my_name}".into(),
+                    "+connect {host_ip}".into()
                 ]
             }
         ]
@@ -98,67 +98,82 @@ fn falla_en(quita: &str, pon: &str, campo: &str) {
 #[test]
 fn cada_error_dice_su_campo() {
     for (quita, pon, campo) in [
-        ("formato = 1", "", "formato"),
-        ("formato = 1", "formato = 2\ncosa_nueva = 1", "formato"),
-        ("formato = 1", "formato = \"1\"", "formato"),
-        ("nombre = \"Prueba\"", "", "nombre"),
-        ("nombre = \"Prueba\"", "nombre = 5", "nombre"),
-        ("nombre = \"Prueba\"", "nombre = \"a\\nb\"", "nombre"),
-        ("nombre = \"Prueba\"", "nombre = \"a\\u202Eb\"", "nombre"),
+        ("format = 1", "", "format"),
+        ("format = 1", "format = 2\ncosa_nueva = 1", "format"),
+        ("format = 1", "format = \"1\"", "format"),
+        ("name = \"Prueba\"", "", "name"),
+        ("name = \"Prueba\"", "name = 5", "name"),
+        ("name = \"Prueba\"", "name = \"a\\nb\"", "name"),
+        ("name = \"Prueba\"", "name = \"a\\u202Eb\"", "name"),
         (
-            "licencia = \"MIT\"",
-            "licencia = \"MIT\"\nlisencia = \"MIT\"",
-            "lisencia",
+            "license = \"MIT\"",
+            "license = \"MIT\"\nlicence = \"MIT\"",
+            "licence",
         ),
         ("version = \"1.0.0\"", "version = \"uno dos\"", "version"),
-        ("clase = \"receta\"", "clase = \"virus\"", "clase"),
-        ("clase = \"receta\"", "clase = \"servidor\"", "servidor"),
-        ("clase = \"receta\"", "clase = \"programa\"", "programa"),
-        ("es = \"Hola\"", "", "resumen.es"),
-        ("en = \"Hello\"", "ingles = \"Hello\"", "resumen.ingles"),
+        ("kind = \"recipe\"", "kind = \"virus\"", "kind"),
+        ("kind = \"recipe\"", "kind = \"server\"", "server"),
+        ("kind = \"recipe\"", "kind = \"program\"", "program"),
+        ("en = \"Hello\"", "english = \"Hello\"", "summary.english"),
+        ("es = \"Hola\"", "sp = \"Hola\"", "summary.sp"),
         (
             "\"Juego.exe\"",
             "\"..\\\\Juego.exe\"",
-            "juego.ejecutables[0]",
+            "game.executables[0]",
         ),
         (
             "\"Juego.exe\"",
             "\"a.exe\", \"/bin/sh\"",
-            "juego.ejecutables[1]",
+            "game.executables[1]",
         ),
-        ("\"Juego.exe\"", "\"NUL.exe\"", "juego.ejecutables[0]"),
-        ("steam = [10]", "steam = [\"10\"]", "juego.steam[0]"),
-        ("steam = [10]", "steam = [-1]", "juego.steam[0]"),
-        ("steam = [10]", "steam = 10", "juego.steam"),
-        ("\"tcp/3074\"", "\"tcp/445\"", "red.puertos[1]"),
-        ("\"tcp/3074\"", "\"udp/5901\"", "red.puertos[1]"),
-        ("\"tcp/3074\"", "\"udp/28790\"", "red.puertos[1]"),
-        ("\"tcp/3074\"", "\"3074\"", "red.puertos[1]"),
-        ("\"tcp/3074\"", "\"udp/50001\"", "red.puertos[1]"),
-        ("224.0.2.60", "192.168.0.1", "red.grupos[0]"),
-        ("224.0.2.60", "224.0.0.251", "red.grupos[0]"),
-        ("224.0.2.60", "239.255.255.250", "red.grupos[0]"),
-        ("\"{mi_nombre}\"", "\"{clave}\"", "lanzar.anfitrion[2]"),
-        (
-            "quien = \"invitado\"",
-            "quien = \"nadie\"",
-            "pasos[1].quien",
-        ),
-        ("de {anfitrion}.", "de {anfitrión}.", "pasos[1].es"),
-        (
-            "copiar = \"{ip_anfitrion}\"",
-            "copiar = \"{ip\"",
-            "pasos[1].copiar",
-        ),
-        ("es = \"A jugar.\"", "en = \"Play.\"", "pasos[2].es"),
-        ("es = \"A jugar.\"", "es = \"\"", "pasos[2].es"),
-        ("[red]", "color = 1\n[red]", "juego.color"),
-        ("steam = [10]", "steam = [10", "capsula.toml"),
+        ("\"Juego.exe\"", "\"NUL.exe\"", "game.executables[0]"),
+        ("steam = [10]", "steam = [\"10\"]", "game.steam[0]"),
+        ("steam = [10]", "steam = [-1]", "game.steam[0]"),
+        ("steam = [10]", "steam = 10", "game.steam"),
+        ("\"tcp/3074\"", "\"tcp/445\"", "network.ports[1]"),
+        ("\"tcp/3074\"", "\"udp/5901\"", "network.ports[1]"),
+        ("\"tcp/3074\"", "\"udp/28790\"", "network.ports[1]"),
+        ("\"tcp/3074\"", "\"3074\"", "network.ports[1]"),
+        ("\"tcp/3074\"", "\"udp/50001\"", "network.ports[1]"),
+        ("224.0.2.60", "192.168.0.1", "network.multicast[0]"),
+        ("224.0.2.60", "224.0.0.251", "network.multicast[0]"),
+        ("224.0.2.60", "239.255.255.250", "network.multicast[0]"),
+        ("\"{my_name}\"", "\"{key}\"", "launch.host[2]"),
+        ("who = \"guest\"", "who = \"nobody\"", "steps[1].who"),
+        ("de {host}.", "de {anfitrion}.", "steps[1].es"),
+        ("copy = \"{host_ip}\"", "copy = \"{ip\"", "steps[1].copy"),
+        ("es = \"A jugar.\"", "es = \"\"", "steps[2].es"),
+        ("[network]", "color = 1\n[network]", "game.color"),
+        ("steam = [10]", "steam = [10", "capsule.toml"),
     ] {
         falla_en(quita, pon, campo);
     }
-    let e = Manifiesto::leer("formato = 1\nid = \"a\"\nid = \"b\"").unwrap_err();
+    let e = Manifiesto::leer("format = 1\nid = \"a\"\nid = \"b\"").unwrap_err();
     assert!(e.es.contains("línea 3"), "{e}");
+}
+
+/// Lo que escribe quien nunca ha visto TOML: el error le dice cómo va.
+#[test]
+fn los_tropiezos_de_quien_llega_dicen_que_escribir() {
+    let resumen = "[summary]\nes = \"Hola\"\nen = \"Hello\"";
+    let (sin_pasos, _) = BUENA.split_once("[[steps]]").unwrap();
+    for (toml, dice) in [
+        (
+            BUENA.replace(resumen, "summary = \"Hello\""),
+            "summary: needs one text per language, like { en = \"Hello\" }",
+        ),
+        (
+            sin_pasos.to_string() + "[steps]\nwho = \"host\"\nen = \"Hi\"",
+            "steps: must be a list: write [[steps]]",
+        ),
+        (
+            BUENA.replace("{my_name}", "maps\\bubble"),
+            "launch.host[2]: contains an invisible character (U+0008): no line breaks here, and a \\ goes in single quotes",
+        ),
+    ] {
+        let e = Manifiesto::leer(&toml).unwrap_err();
+        assert_eq!(e.texto(Idioma::En), dice);
+    }
 }
 
 #[test]
@@ -185,17 +200,48 @@ fn identificadores() {
     }
 }
 
+#[test]
+fn cada_texto_va_en_ingles_o_en_espanol() {
+    // Gana el idioma de la persona; si no está: inglés, luego español, luego el que haya.
+    for (hay, en_espanol, en_ingles) in [
+        ("de en es", "es", "en"),
+        ("de en", "en", "en"),
+        ("de es", "es", "es"),
+        ("fr pt", "fr", "fr"),
+    ] {
+        let t = Texto(hay.split(' ').map(|i| (i.into(), i.into())).collect());
+        assert_eq!(t.en(Idioma::Es), en_espanol, "{hay}");
+        assert_eq!(t.en(Idioma::En), en_ingles, "{hay}");
+    }
+    // Basta con uno de los dos. Si no está ninguno, la falla dice de qué texto habla.
+    let con = |resumen: &str, paso: &str, nombre: &str| {
+        Manifiesto::leer(&format!(
+            "format = 1\nid = \"uno\"\nname = \"Uno\"\nauthor = \"A\"\nversion = \"1\"\nlicense = \"MIT\"\nkind = \"program\"\nsummary = {{ {resumen} = \"x\" }}\nsteps = [{{ who = \"host\", {paso} = \"x\" }}]\nprogram = {{ files = [\"s.exe\"], name = {{ {nombre} = \"x\" }} }}"
+        ))
+    };
+    assert!(con("en", "es", "en").is_ok() && con("es", "en", "es").is_ok());
+    for (leida, campo) in [
+        (con("fr", "en", "en"), "summary"),
+        (con("en", "fr", "en"), "steps[0]"),
+        (con("en", "en", "fr"), "program.name"),
+    ] {
+        let e = leida.unwrap_err();
+        assert_eq!(e.campo, campo);
+        assert!(e.es.contains("inglés (en)") && e.en.contains("Spanish (es)"));
+    }
+}
+
 fn con_seccion(clase: &str, seccion: &str) -> Resultado<Manifiesto> {
     Manifiesto::leer(
-        &(BUENA.replace("clase = \"receta\"", &format!("clase = \"{clase}\"")) + seccion),
+        &(BUENA.replace("kind = \"recipe\"", &format!("kind = \"{clase}\"")) + seccion),
     )
 }
 
 #[test]
 fn clase_servidor() {
     let m = con_seccion(
-        "servidor",
-        "[servidor]\narchivo = \"s.js\"\nescucha = [\"udp/27900\", \"tcp/3074\"]",
+        "server",
+        "[server]\nfile = \"s.js\"\nlisten = [\"udp/27900\", \"tcp/3074\"]",
     )
     .unwrap();
     let Clase::Servidor(s) = &m.clase else {
@@ -212,89 +258,86 @@ fn clase_servidor() {
             Permiso::CodigoEncerrado,
             Permiso::Argumentos {
                 lineas: vec![
-                    "+set sv_hostname {mi_nombre}".into(),
-                    "+connect {ip_anfitrion}".into()
+                    "+set sv_hostname {my_name}".into(),
+                    "+connect {host_ip}".into()
                 ]
             }
         ]
     );
     for (seccion, campo) in [
-        ("[servidor]\nescucha = [\"udp/1\"]", "servidor.archivo"),
+        ("[server]\nlisten = [\"udp/1\"]", "server.file"),
         (
-            "[servidor]\narchivo = \"s.exe\"\nescucha = [\"udp/1\"]",
-            "servidor.archivo",
+            "[server]\nfile = \"s.exe\"\nlisten = [\"udp/1\"]",
+            "server.file",
         ),
-        ("[servidor]\narchivo = \"s.js\"", "servidor.escucha"),
+        ("[server]\nfile = \"s.js\"", "server.listen"),
         (
-            "[servidor]\narchivo = \"s.js\"\nescucha = [\"udp/1900\"]",
-            "servidor.escucha[0]",
-        ),
-        (
-            "[servidor]\narchivo = \"s.js\"\nescucha = [\"udp/1\"]\nmemoria_mb = 257",
-            "servidor.memoria_mb",
+            "[server]\nfile = \"s.js\"\nlisten = [\"udp/1900\"]",
+            "server.listen[0]",
         ),
         (
-            "[servidor]\narchivo = \"s.js\"\nescucha = [\"udp/1\"]\nmemoria_mb = -1",
-            "servidor.memoria_mb",
+            "[server]\nfile = \"s.js\"\nlisten = [\"udp/1\"]\nmemory_mb = 257",
+            "server.memory_mb",
         ),
         (
-            "[servidor]\narchivo = \"s.js\"\nescucha = [\"udp/1\"]\nred = true",
-            "servidor.red",
+            "[server]\nfile = \"s.js\"\nlisten = [\"udp/1\"]\nmemory_mb = -1",
+            "server.memory_mb",
+        ),
+        (
+            "[server]\nfile = \"s.js\"\nlisten = [\"udp/1\"]\nnetwork = true",
+            "server.network",
         ),
     ] {
         assert_eq!(
-            con_seccion("servidor", seccion).unwrap_err().campo,
+            con_seccion("server", seccion).unwrap_err().campo,
             campo,
             "{seccion}"
         );
     }
     assert_eq!(
-        con_seccion(
-            "receta",
-            "[servidor]\narchivo = \"s.js\"\nescucha = [\"udp/1\"]"
-        )
-        .unwrap_err()
-        .campo,
-        "servidor"
+        con_seccion("recipe", "[server]\nfile = \"s.js\"\nlisten = [\"udp/1\"]")
+            .unwrap_err()
+            .campo,
+        "server"
     );
 }
 
 #[test]
 fn clase_programa() {
-    let m = con_seccion("programa", "[programa]\nnombre = { es = \"Servidor\" }\nbusca = [\"mp.py\"]\ncon = \"python\"\nargumentos = [\"--host\", \"{mi_ip}\"]\nlisto = \"Listening\"").unwrap();
+    let m = con_seccion("program", "[program]\nname = { es = \"Servidor\" }\nfiles = [\"mp.py\"]\nrun_with = \"python\"\nargs = [\"--host\", \"{my_ip}\"]\nready = \"Listening\"").unwrap();
     assert_eq!(
         m.para_mostrar(Idioma::Es, false).permisos[1],
         Permiso::AbrirPrograma {
             nombre: "Servidor".into(),
             busca: vec!["mp.py".into()],
-            linea: Some("--host {mi_ip}".into()),
+            linea: Some("--host {my_ip}".into()),
         }
     );
     for (busca, con, campo) in [
         ("a.exe", "", "bien"),
         ("servidor", "", "bien"),
-        ("a.jar", "con = \"java\"", "bien"),
-        ("a.bat", "", "programa.busca[0]"),
-        ("a.CMD", "", "programa.busca[0]"),
-        ("a.ps1", "", "programa.busca[0]"),
-        ("a.py", "", "programa.busca[0]"),
-        ("a.exe", "con = \"python\"", "programa.busca[0]"),
-        ("../a.exe", "", "programa.busca[0]"),
-        ("a.sh", "con = \"bash\"", "programa.con"),
-        ("powershell.exe", "", "programa.busca[0]"),
-        ("CMD.exe", "", "programa.busca[0]"),
-        ("mshta.exe", "", "programa.busca[0]"),
-        ("rundll32.EXE", "", "programa.busca[0]"),
-        ("python3.12", "", "programa.busca[0]"),
-        ("node", "", "programa.busca[0]"),
-        ("env", "", "programa.busca[0]"),
+        ("a.jar", "run_with = \"java\"", "bien"),
+        ("a.bat", "", "program.files[0]"),
+        ("a.CMD", "", "program.files[0]"),
+        ("a.ps1", "", "program.files[0]"),
+        ("a.py", "", "program.files[0]"),
+        ("a.exe", "run_with = \"python\"", "program.files[0]"),
+        ("../a.exe", "", "program.files[0]"),
+        ("a.sh", "run_with = \"bash\"", "program.run_with"),
+        ("powershell.exe", "", "program.files[0]"),
+        ("CMD.exe", "", "program.files[0]"),
+        ("mshta.exe", "", "program.files[0]"),
+        ("rundll32.EXE", "", "program.files[0]"),
+        ("python3.12", "", "program.files[0]"),
+        ("node", "", "program.files[0]"),
+        ("env", "", "program.files[0]"),
         // Con intérprete, el archivo es el guion de la persona y se puede llamar como sea.
-        ("node.js", "con = \"node\"", "bien"),
+        ("node.js", "run_with = \"node\"", "bien"),
         ("mi-node-server.exe", "", "bien"),
     ] {
         let r = con_seccion(
-            "programa",
-            &format!("[programa]\nnombre = {{ es = \"S\" }}\nbusca = [\"{busca}\"]\n{con}"),
+            "program",
+            &format!("[program]\nname = {{ es = \"S\" }}\nfiles = [\"{busca}\"]\n{con}"),
         );
         assert_eq!(
             r.map_or_else(|e| e.campo, |_| "bien".into()),

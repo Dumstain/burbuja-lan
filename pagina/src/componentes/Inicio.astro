@@ -12,7 +12,7 @@ import { tarjeta } from '../datos/tarjetas.js';
 import recadoEs from '../figuras/recado-es.webp';
 import recadoEn from '../figuras/recado-en.webp';
 import release from '../datos/release.json';
-import manifiesto from '../../../crates/capsulas/incluidas/minecraft-java/capsula.toml?raw';
+import manifiesto from '../../../crates/capsulas/incluidas/minecraft-java/capsule.toml?raw';
 import juegos from '../datos/juegos.json';
 import videos from '../datos/videos.json';
 import { elegirCaratulas } from '../datos/caratulas.js';
@@ -43,11 +43,12 @@ const programa = {
 };
 // Con «WebSite», Google puede poner «Burbuja LAN» como nombre del sitio en vez de la dirección.
 const datos = { '@context': 'https://schema.org', '@graph': [{ '@type': 'WebSite', name: NOMBRE, alternateName: 'Burbuja', url: `${SITIO}/`, inLanguage: ['es', 'en'] }, programa] };
-// De la cápsula se enseña lo que se entiende sin saber de esto: nombre, juego, puertos y un paso, el de los invitados, en el idioma de la página.
+// De la cápsula se enseña lo que se entiende sin saber de esto: nombre, juego, puertos y un paso, el de los invitados, en inglés y en español.
+// Es igual en los dos idiomas de la página, como el archivo.
 // Las listas largas se cortan en su primer renglón; el archivo completo está detrás de «Cómo hacer una cápsula».
-const [cabeza, ...pasos] = manifiesto.split('[[pasos]]'), renglones = parte => parte.split(/\r?\n/).filter(l => l && !l.startsWith('#'));
+const [cabeza, ...pasos] = manifiesto.split('[[steps]]'), renglones = parte => parte.split(/\r?\n/).filter(l => l && !l.startsWith('#'));
 const tabla = nombre => renglones(cabeza.split(`\n[${nombre}]`)[1].split('\n[')[0]);
-const lineas = [renglones(cabeza).find(l => l.startsWith('nombre =')), '[juego]', tabla('juego')[0], '[red]', tabla('red')[0], ...pasos.slice(1, 2).flatMap(p => ['[[pasos]]', ...renglones(p).filter(l => /^quien/.test(l) || l.startsWith(`${idioma} =`))])]
+const lineas = [renglones(cabeza).find(l => l.startsWith('name =')), '[game]', tabla('game')[0], '[network]', tabla('network')[0], ...pasos.slice(1, 2).flatMap(p => ['[[steps]]', ...renglones(p).filter(l => /^(who|en|es) =/.test(l))])]
   .map(l => /^\[.*\]$/.test(l) ? { seccion: l } : { llave: l.split(' = ')[0], valor: l.split(' = ').slice(1).join(' = ').replace(/^(\["[^"]+"),.*\]$/, '$1, …]') });
 ---
 <Marco {idioma} titulo={t.titulo} descripcion={t.descripcion} alternas={{ es: '/', en: '/en/', 'x-default': '/' }} imagenCompartir={compartir} compartir={`${t.portada.titulo.join(' ')} ${t.portada.imagen}`} {datos}>
@@ -127,10 +128,10 @@ const lineas = [renglones(cabeza).find(l => l.startsWith('nombre =')), '[juego]'
       <section class="parte capsula" data-agua="honda" aria-labelledby="t-capsula">
         <div class="dicho">
           <h2 id="t-capsula">{capsula.titulo}</h2>
-          <div><p>{capsula.texto}</p><PorDentro textos={t} frase={capsula.dentro} /><a class="enlace" href={GUIA_CAPSULAS}>{t.guia}</a></div>
+          <div><p>{capsula.texto}</p><PorDentro textos={t} frase={capsula.dentro} /><a class="enlace" href={GUIA_CAPSULAS[idioma]}>{t.guia}</a></div>
         </div>
         <figure class="manifiesto">
-          <pre><code>{lineas.map(l => l.seccion ? <b>{l.seccion}</b> : <span>{l.llave} = <i>{l.valor}</i></span>)}<span>…</span></code></pre>
+          <pre><code>{lineas.map(l => l.seccion ? <b>{l.seccion}</b> : <span>{l.llave} = <i lang={l.llave in TEXTOS ? l.llave : undefined}>{l.valor}</i></span>)}<span>…</span></code></pre>
           <figcaption><span class="solo-lector">{t.manifiesto}</span>{t.manifiestoNota}</figcaption>
         </figure>
         <Video {idioma} nombre="capsula" descripcion={capsula.imagen} textos={t.video} />
@@ -166,7 +167,7 @@ const lineas = [renglones(cabeza).find(l => l.startsWith('nombre =')), '[juego]'
       </div>
       <p class="version">{llenar(t.cierre.version, { version: release.version, fecha: fechaLarga(release.fecha, idioma) })} <button type="button" class="como-enlace" popovertarget="huellas">{t.cierre.verHuellas}</button></p>
       <ul class="pie">
-        <li><a href={CODIGO}>{t.pie.codigo}</a></li><li><a href={GUIAS[0][idioma].ruta}>{t.pie.guias}</a></li><li><a href={GUIA_CAPSULAS}>{t.pie.capsula}</a></li><li><a href={AVISAR}>{t.pie.avisar}</a></li><li><a href={PRIVACIDAD}>{t.pie.privacidad}</a></li><li><a href={LICENCIA}>{t.pie.licencia}</a></li><li>{t.pie.aviso}</li>
+        <li><a href={CODIGO}>{t.pie.codigo}</a></li><li><a href={GUIAS[0][idioma].ruta}>{t.pie.guias}</a></li><li><a href={GUIA_CAPSULAS[idioma]}>{t.pie.capsula}</a></li><li><a href={AVISAR}>{t.pie.avisar}</a></li><li><a href={PRIVACIDAD}>{t.pie.privacidad}</a></li><li><a href={LICENCIA}>{t.pie.licencia}</a></li><li>{t.pie.aviso}</li>
       </ul>
     </div>
   </footer>

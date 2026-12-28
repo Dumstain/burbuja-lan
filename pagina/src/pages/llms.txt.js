@@ -1,9 +1,11 @@
 // Un resumen en Markdown para los asistentes de IA (llmstxt.org): los mismos datos que la página, sin adornos y con lo que no hace.
 import release from '../datos/release.json';
-import { CODIGO, NOMBRE, SITIO } from '../datos/sitio.js';
+import { CODIGO, GUIA_CAPSULAS, NOMBRE, SITIO } from '../datos/sitio.js';
 import { GUIAS } from '../textos/guias.js';
 
 const url = ruta => new URL(ruta, SITIO).href;
+// La guía sin la página de GitHub alrededor: es lo que puede leer una IA de una vez.
+const capsulas = GUIA_CAPSULAS.en.replace('github.com', 'raw.githubusercontent.com').replace('/blob', '');
 const lista = idioma => GUIAS.map(g => `- [${g[idioma].h1}](${url(g[idioma].ruta)}): ${g[idioma].descripcion}`).join('\n');
 
 export const GET = () => new Response(`# ${NOMBRE}
@@ -34,6 +36,10 @@ ${lista('en')}
 
 - [Portada y descarga](${url('/')})
 ${lista('es')}
+
+## Capsules
+
+- [How to make a capsule](${capsulas}): the small file that teaches ${NOMBRE} a game. It has a complete example of each kind and every key, so an AI can write one from that page alone.
 
 ## Source
 

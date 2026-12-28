@@ -1,0 +1,37 @@
+format = 1
+id = "blur"
+name = "Blur"
+author = "Burbuja"
+version = "1.1.0"
+license = "MIT"
+kind = "recipe"
+
+[summary]
+en = "Racing with power-ups, over LAN. Already played between two homes, with Blur Rebuilt."
+es = "Carreras con poderes, por LAN. Ya se jugó entre dos casas, con Blur Rebuilt."
+
+[game]
+executables = ["Blur.exe", "BlurRebuilt.exe"]
+
+[network]
+ports = ["udp/50001", "tcp/3074", "udp/3074"]
+
+[[steps]]
+who = "host"
+en = "Open Blur, go to Multiplayer, choose LAN and create the match."
+es = "Abre Blur, entra a Multijugador, elige LAN y crea la partida."
+
+[[steps]]
+who = "guest"
+en = "Open Blur, go to Multiplayer, choose LAN and look for {host}'s match."
+es = "Abre Blur, entra a Multijugador, elige LAN y busca la partida de {host}."
+
+[[steps]]
+who = "everyone"
+en = "If the match does not show up, close Blur and open it again with the bubble already open: the game picks its network at startup."
+es = "Si la partida no aparece, cierra Blur y ábrelo otra vez con la burbuja ya abierta: el juego elige la red al arrancar."
+
+[[steps]]
+who = "everyone"
+en = "If you can see it but can't get in, whoever created it turns off Radmin VPN, Hamachi or any other virtual network, then opens Blur again."
+es = "Si la ves y no puedes entrar, quien la creó apaga Radmin VPN, Hamachi o la red que tenga de otro programa, y vuelve a abrir Blur."

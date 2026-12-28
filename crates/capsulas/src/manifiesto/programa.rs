@@ -1,5 +1,5 @@
-//! La sección `[programa]`: un servidor que la persona ya tiene.
-use super::{leer_argumentos, leer_texto, nombre_de_archivo};
+//! La sección `[program]`: un servidor que la persona ya tiene.
+use super::{leer_argumentos, leer_idiomas, nombre_de_archivo};
 use crate::{Falla, Resultado, Texto, tabla::Tabla};
 use serde::Serialize;
 
@@ -37,40 +37,36 @@ impl Interprete {
 }
 
 pub(super) fn leer_programa(p: &Tabla) -> Resultado<FichaPrograma> {
-    p.solo(&["nombre", "busca", "con", "argumentos", "listo"])?;
-    let con = match p.opcional("con", 20)? {
+    p.solo(&["name", "files", "run_with", "args", "ready"])?;
+    let con = match p.opcional("run_with", 20)? {
         None => None,
         Some(s) => Some(
             Interprete::TODOS
                 .iter()
                 .find(|i| i.0 == s)
                 .map(|i| i.1)
-                .ok_or_else(|| Falla::nueva(p.campo("con"), "debe ser python, java, node o dotnet; si el programa se abre solo, quita este campo", "must be python, java, node or dotnet; remove this field if the program runs on its own"))?,
+                .ok_or_else(|| Falla::nueva(p.campo("run_with"), "debe ser python, java, node o dotnet; si el programa se abre solo, quita este campo", "must be python, java, node or dotnet; remove this field if the program runs on its own"))?,
         ),
     };
     let mut busca = Vec::new();
-    for (campo, s) in p.textos("busca", 10, 100)? {
+    for (campo, s) in p.textos("files", 10, 100)? {
         nombre_de_archivo(&campo, s)?;
         extension_correcta(&campo, s, con)?;
         busca.push(s.to_string());
     }
     if busca.is_empty() {
         return Err(Falla::nueva(
-            p.campo("busca"),
+            p.campo("files"),
             "di al menos un nombre de archivo",
             "list at least one file name",
         ));
     }
     Ok(FichaPrograma {
-        nombre: leer_texto(
-            &p.tabla("nombre")?.ok_or_else(|| p.falta("nombre"))?,
-            &[],
-            60,
-        )?,
+        nombre: leer_idiomas(p, "name", 60)?,
         busca,
         con,
-        argumentos: leer_argumentos(p, "argumentos")?,
-        listo: p.opcional("listo", 100)?.map(String::from),
+        argumentos: leer_argumentos(p, "args")?,
+        listo: p.opcional("ready", 100)?.map(String::from),
     })
 }
 
@@ -158,8 +154,8 @@ fn extension_correcta(campo: &str, archivo: &str, con: Option<Interprete>) -> Re
         }
         None if es_obediente(archivo) => Err(Falla::nueva(
             campo,
-            "debe ser el servidor, no un programa que corre lo que le pidan; si el servidor es un guion, usa «con»",
-            "must be the server itself, not a program that runs whatever it is told; if the server is a script, use «con»",
+            "debe ser el servidor, no un programa que corre lo que le pidan; si el servidor es un guion, usa run_with",
+            "must be the server itself, not a program that runs whatever it is told; if the server is a script, use run_with",
         )),
         None if matches!(
             extension,
@@ -170,8 +166,8 @@ fn extension_correcta(campo: &str, archivo: &str, con: Option<Interprete>) -> Re
         }
         None => Err(Falla::nueva(
             campo,
-            "sin «con», debe ser un programa (.exe o, en Linux, sin extensión)",
-            "without «con» it must be a program (.exe or, on Linux, no extension)",
+            "sin run_with, debe ser un programa (.exe o, en Linux, sin extensión)",
+            "without run_with it must be a program (.exe or, on Linux, no extension)",
         )),
     }
 }

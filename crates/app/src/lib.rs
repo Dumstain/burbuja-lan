@@ -8,6 +8,8 @@ pub mod bocina;
 pub mod encender;
 #[cfg(feature = "estudio")]
 pub mod estudio;
+#[cfg(feature = "completa")]
+pub mod faro;
 pub mod fondo;
 pub mod gasto;
 pub mod iconos;

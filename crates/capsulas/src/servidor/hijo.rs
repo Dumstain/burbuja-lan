@@ -126,7 +126,7 @@ fn correr(recibe: mpsc::Receiver<AlHijo>, salida: File) -> i32 {
         puerta.vaciar();
         let Ok(m) = recibe.recv() else { return 0 };
         if let Err(e) = motor.entregar(m) {
-            puerta.registrar(&queja("error", &e));
+            puerta.registrar(&format!("error: {}", queja(&e)));
         }
     }
 }
@@ -154,13 +154,13 @@ impl Puerta {
         self.vaciar();
     }
 }
-/// Qué falló y en qué renglón. Sin toda la cadena de llamadas: una recursión llenaría el registro.
-fn queja(que: &str, e: &JsError) -> String {
+/// Qué falló y en qué renglón del guion. Sin los pasos por dentro del preludio, que no son de quien hizo la cápsula, y sin toda la
+/// cadena de llamadas: una recursión llenaría el registro.
+fn queja(e: &JsError) -> String {
     let e = e.to_string();
-    format!(
-        "{que}: {}",
-        e.lines().take(3).collect::<Vec<_>>().join("\n")
-    )
+    let ajeno = |r: &&str| r.starts_with("    at ") && r.contains("(burbuja:");
+    let suyos = e.lines().filter(|r| !ajeno(r)).take(3);
+    suyos.collect::<Vec<_>>().join("\n")
 }
 fn corto(s: &str) -> String {
     s.chars().take(TOPE_REGISTRO).collect()
@@ -279,7 +279,7 @@ impl Motor {
         motor
             .contexto
             .eval(Source::from_bytes(guion).with_path(Path::new(archivo)))
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| queja(&e))?;
         motor.pendientes().map_err(|e| e.to_string())?;
         Ok(motor)
     }
@@ -347,8 +347,8 @@ impl Motor {
             if let Ok(p) = JsPromise::from_object(p)
                 && let PromiseState::Rejected(e) = p.state()
             {
-                self.puerta
-                    .registrar(&queja("error en una promesa", &JsError::from_opaque(e)));
+                let e = queja(&JsError::from_opaque(e));
+                self.puerta.registrar(&format!("error in a promise: {e}"));
             }
         }
         r
@@ -363,7 +363,7 @@ fn bytes_a_js(datos: &[u8], cx: &mut Context) -> JsResult<JsValue> {
 fn puerta(cx: &Context) -> JsResult<Rc<Puerta>> {
     cx.get_data::<Rc<Puerta>>()
         .cloned()
-        .ok_or_else(|| JsNativeError::error().with_message("sin salida").into())
+        .ok_or_else(|| JsNativeError::error().with_message("no output").into())
 }
 fn malo<T>(que: impl Into<String>) -> JsResult<T> {
     Err(JsNativeError::typ().with_message(que.into()).into())
@@ -371,7 +371,7 @@ fn malo<T>(que: impl Into<String>) -> JsResult<T> {
 fn entero(args: &[JsValue], i: usize, tope: u32, que: &str) -> JsResult<u32> {
     match args.get(i).and_then(JsValue::as_number) {
         Some(n) if n.fract() == 0.0 && (0.0..=f64::from(tope)).contains(&n) => Ok(n as u32),
-        _ => malo(format!("{que} debe ser un número entero de 0 a {tope}")),
+        _ => malo(format!("{que} must be a whole number from 0 to {tope}")),
     }
 }
 fn bytes(args: &[JsValue], i: usize, tope: usize, cx: &mut Context) -> JsResult<Vec<u8>> {
@@ -380,11 +380,14 @@ fn bytes(args: &[JsValue], i: usize, tope: usize, cx: &mut Context) -> JsResult<
         .and_then(JsValue::as_object)
         .and_then(|o| JsUint8Array::from_object(o.clone()).ok())
     else {
-        return malo("los datos deben ser un Uint8Array; para un texto usa texto.aBytes(\"…\")");
+        return malo("data must be a Uint8Array; for text, use text.toBytes(\"…\")");
     };
     let datos = datos.to_vec(cx)?;
     if datos.len() > tope {
-        malo(format!("son {} bytes y el tope es {tope}", datos.len()))
+        malo(format!(
+            "data has {} bytes and the limit is {tope}",
+            datos.len()
+        ))
     } else {
         Ok(datos)
     }
@@ -392,18 +395,18 @@ fn bytes(args: &[JsValue], i: usize, tope: usize, cx: &mut Context) -> JsResult<
 
 fn js_udp(_: &JsValue, args: &[JsValue], cx: &mut Context) -> JsResult<JsValue> {
     let puerta = puerta(cx)?;
-    let puerto = entero(args, 0, 65535, "el puerto")? as u16;
+    let puerto = entero(args, 0, 65535, "port")? as u16;
     let ip = args
         .get(1)
         .and_then(JsValue::as_string)
         .and_then(|s| s.to_std_string_lossy().parse::<Ipv4Addr>().ok());
     let Some(ip) = ip else {
-        return malo("la dirección se escribe {ip: \"192.168.0.1\", puerto: 1234}");
+        return malo("to must be an address, like {ip: \"192.168.0.1\", port: 1234}");
     };
     if !super::de_la_burbuja(puerta.ip, ip) {
-        return malo("esa dirección no es de la burbuja");
+        return malo("that address is not in the bubble");
     }
-    let destino = entero(args, 2, 65535, "el puerto de destino")? as u16;
+    let destino = entero(args, 2, 65535, "to.port")? as u16;
     let datos = bytes(args, 3, TOPE_UDP, cx)?;
     puerta.mandar(&AlPadre::Udp {
         puerto,
@@ -413,21 +416,21 @@ fn js_udp(_: &JsValue, args: &[JsValue], cx: &mut Context) -> JsResult<JsValue> 
     Ok(JsValue::undefined())
 }
 fn js_tcp(_: &JsValue, args: &[JsValue], cx: &mut Context) -> JsResult<JsValue> {
-    let conexion = entero(args, 0, u32::MAX, "la conexión")?;
+    let conexion = entero(args, 0, u32::MAX, "the connection")?;
     let datos = bytes(args, 1, TOPE_TCP, cx)?;
     puerta(cx)?.mandar(&AlPadre::Tcp { conexion, datos });
     Ok(JsValue::undefined())
 }
 fn js_cerrar(_: &JsValue, args: &[JsValue], cx: &mut Context) -> JsResult<JsValue> {
-    let conexion = entero(args, 0, u32::MAX, "la conexión")?;
+    let conexion = entero(args, 0, u32::MAX, "the connection")?;
     puerta(cx)?.mandar(&AlPadre::Cerrar { conexion });
     Ok(JsValue::undefined())
 }
 fn js_reloj(_: &JsValue, args: &[JsValue], cx: &mut Context) -> JsResult<JsValue> {
-    let reloj = entero(args, 0, u32::MAX, "el reloj")?;
+    let reloj = entero(args, 0, u32::MAX, "the timer")?;
     let ms = match args.get(1).and_then(JsValue::as_number) {
         Some(n) if (0.0..=86_400_000.0).contains(&n) => n as u32,
-        _ => return malo("el tiempo va en milisegundos, hasta 86400000 (un día)"),
+        _ => return malo("ms must be a number from 0 to 86400000 (one day)"),
     };
     puerta(cx)?.mandar(&AlPadre::Reloj {
         reloj,
@@ -437,7 +440,7 @@ fn js_reloj(_: &JsValue, args: &[JsValue], cx: &mut Context) -> JsResult<JsValue
     Ok(JsValue::undefined())
 }
 fn js_parar(_: &JsValue, args: &[JsValue], cx: &mut Context) -> JsResult<JsValue> {
-    let reloj = entero(args, 0, u32::MAX, "el reloj")?;
+    let reloj = entero(args, 0, u32::MAX, "the timer")?;
     puerta(cx)?.mandar(&AlPadre::Parar { reloj });
     Ok(JsValue::undefined())
 }

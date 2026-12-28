@@ -4,7 +4,7 @@ use super::{
     escenario::adentro,
     servicios::{Avance, Servicios},
 };
-use crate::piezas::Oferta;
+use crate::{iconos::Icono, piezas::Oferta};
 use eframe::egui::{Context, OpenUrl};
 use std::sync::mpsc::{Receiver, TryRecvError};
 use textos::{Frases, Lengua};
@@ -47,14 +47,19 @@ impl Novedad {
     }
 
     pub fn oferta(&self, t: &Frases) -> Oferta {
-        let (texto, boton) = match &self.paso {
+        let (icono, texto, boton) = match &self.paso {
             // De cinco en cinco: así se alcanza a leer, y un lector de pantalla no lo canta entero.
-            Paso::Bajando(_, va) => (t.bajando(u32::from(va - va % 5)), None),
-            Paso::Lista | Paso::Abriendo(_) => (t.abriendo_la_nueva.into(), None),
-            Paso::Fallo => (t.no_se_actualizo.into(), Some(t.abrir_la_pagina)),
-            _ => (t.hay_version.into(), Some(t.actualizar)),
+            Paso::Bajando(_, va) => (Icono::Girar, t.bajando(u32::from(va - va % 5)), None),
+            Paso::Lista | Paso::Abriendo(_) => (Icono::Girar, t.abriendo_la_nueva.into(), None),
+            Paso::Fallo => (
+                Icono::Atencion,
+                t.no_se_actualizo.into(),
+                Some(t.abrir_la_pagina),
+            ),
+            _ => (Icono::Bajar, t.hay_version.into(), Some(t.actualizar)),
         };
         Oferta {
+            icono,
             texto,
             boton,
             cerrar: t.cerrar,

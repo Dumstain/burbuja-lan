@@ -1,10 +1,10 @@
 //! Quién puede estar conectado y quién lo está. La puerta y el cable comparten estas reglas.
-use crate::cierre::Motivo;
+use crate::{cierre::Motivo, prestada::de_cloudflare, senas::privada};
 use comun::Id;
 use iroh::endpoint::{Connection, WeakConnectionHandle};
 use std::{
     collections::{HashMap, HashSet},
-    net::IpAddr,
+    net::{IpAddr, Ipv4Addr, SocketAddr},
     sync::{
         Arc, Mutex, MutexGuard, OnceLock, PoisonError,
         atomic::{AtomicBool, Ordering::Relaxed},
@@ -18,6 +18,8 @@ use tokio::sync::Notify;
 const POR_CONOCIDO: usize = 3;
 /// Direcciones que se recuerdan de cada persona permitida en el cable.
 const IPS_POR_PERSONA: usize = 32;
+/// Mientras no haya camino directo se avisa cada pocos segundos. Con este rato sin avisos, ya no le hace falta el faro cercano.
+const SIGUE_LEJOS: Duration = Duration::from_secs(60);
 
 /// Lo que se le aguanta a quien toca la puerta.
 #[derive(Clone, Copy, Debug)]
@@ -111,6 +113,10 @@ impl Viva {
 struct Dentro {
     conocidos: HashSet<Id>,
     ips: HashMap<Id, Vec<IpAddr>>,
+    /// Trajeron su propio faro: no se les pone otro.
+    con_faro: HashSet<Id>,
+    /// Con quién no hay camino directo, y cuándo se vio por última vez.
+    lejos: HashMap<Id, Instant>,
     vivas: Vec<Viva>,
     ultimo: u64,
 }
@@ -120,6 +126,10 @@ pub(crate) struct Registro {
     recibe_desconocidos: bool,
     limites: Limites,
     dentro: Mutex<Dentro>,
+    /// Las del faro cercano: iroh las toma por directas y no lo son.
+    prestadas: Mutex<HashSet<SocketAddr>>,
+    /// Alguien sigue por un faro lejano.
+    pub(crate) falta_faro: Notify,
     /// Milisegundos que se finge tardar entre saludar a quien llama y apuntarlo.
     #[cfg(any(test, feature = "pruebas"))]
     pub(crate) tarda: std::sync::atomic::AtomicU64,
@@ -150,6 +160,8 @@ impl Registro {
             recibe_desconocidos,
             limites,
             dentro,
+            prestadas: Mutex::default(),
+            falta_faro: Notify::new(),
             #[cfg(any(test, feature = "pruebas"))]
             tarda: Default::default(),
         })
@@ -178,6 +190,54 @@ impl Registro {
         }
     }
 
+    pub(crate) fn trae_faro(&self, id: &Id, trae: bool) {
+        let suyos = &mut candado(&self.dentro).con_faro;
+        if trae {
+            suyos.insert(*id);
+        } else {
+            suyos.remove(id);
+        }
+    }
+    /// Con esa persona no hay camino directo. `falta`: tampoco va por el faro cercano, y toca pedirlo aquí.
+    pub(crate) fn lejos(&self, id: &Id, falta: bool) {
+        candado(&self.dentro).lejos.insert(*id, Instant::now());
+        if falta {
+            self.falta_faro.notify_one();
+        }
+    }
+    /// Desde dónde escriben las personas sin camino directo, las únicas a las que se les abre el faro cercano. No sale nadie que vaya en
+    /// Oculta, porque de esa persona no se sabe ninguna IP, ni quien trajo su propio faro, porque ya eligió. Tampoco van las direcciones que se
+    /// repiten en todas las casas.
+    pub(crate) fn ips_lejos(&self, ahora: Instant, prueba: bool) -> Vec<Ipv4Addr> {
+        let d = candado(&self.dentro);
+        let sigue = |id: &Id, t: &Instant| {
+            ahora.saturating_duration_since(*t) < SIGUE_LEJOS && !d.con_faro.contains(id)
+        };
+        let mut v: Vec<Ipv4Addr> = (d.lejos.iter())
+            .filter(|(id, t)| sigue(id, t))
+            .filter_map(|(id, _)| d.ips.get(id))
+            .flatten()
+            .filter_map(|ip| match ip {
+                IpAddr::V4(v) if prueba || !(privada(*ip) || v.is_loopback()) => Some(*v),
+                _ => None,
+            })
+            .collect();
+        v.sort_unstable();
+        v.dedup();
+        v
+    }
+    pub(crate) fn prestar(&self, a: SocketAddr) {
+        candado(&self.prestadas).insert(a);
+    }
+    /// La dirección que nos prestaron, o una de las puertas por las que entra lo que llega a ella.
+    pub(crate) fn es_puerta(&self, a: SocketAddr) -> bool {
+        candado(&self.prestadas).contains(&SocketAddr::new(a.ip().to_canonical(), a.port()))
+    }
+    /// Quien usa WARP también sale por la red de Cloudflare y sí llega directo: su IP viene en sus señas, y la prestada nunca.
+    pub(crate) fn es_prestada(&self, a: SocketAddr) -> bool {
+        self.es_puerta(a) || (de_cloudflare(a.ip()) && !self.conoce_ip(a.ip()))
+    }
+
     pub(crate) fn poner(&self, conocidos: HashSet<Id>) {
         let mut d = candado(&self.dentro);
         d.conocidos = conocidos;
@@ -197,10 +257,14 @@ impl Registro {
         let Dentro {
             conocidos,
             ips,
+            con_faro,
+            lejos,
             vivas,
             ..
         } = d;
         ips.retain(|id, _| conocidos.contains(id));
+        con_faro.retain(|id| conocidos.contains(id));
+        lejos.retain(|id, _| conocidos.contains(id));
         for v in vivas {
             let conocido = conocidos.contains(&v.id);
             v.ficha.conocido.store(conocido, Relaxed);

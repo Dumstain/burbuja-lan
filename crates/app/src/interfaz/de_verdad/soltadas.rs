@@ -4,15 +4,15 @@ use std::path::{Path, PathBuf};
 
 /// Copias del mismo ejemplo con otro nombre, sin comprimir.
 fn copias(carpeta: &Carpeta, cuales: &[&str]) -> Vec<PathBuf> {
-    let ejemplo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../capsulas/ejemplos/saludo");
-    let ficha = std::fs::read_to_string(ejemplo.join("capsula.toml")).unwrap();
-    let guion = std::fs::read(ejemplo.join("servidor.js")).unwrap();
+    let ejemplo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../capsulas/ejemplos/hello");
+    let ficha = std::fs::read_to_string(ejemplo.join("capsule.toml")).unwrap();
+    let guion = std::fs::read(ejemplo.join("server.js")).unwrap();
     let copia = |id: &&str| {
         let c = carpeta.ruta().join(format!("{id}.burbuja"));
         std::fs::create_dir_all(&c).unwrap();
-        let suya = ficha.replace("\"saludo\"", &format!("\"{id}\""));
-        std::fs::write(c.join("capsula.toml"), suya).unwrap();
-        std::fs::write(c.join("servidor.js"), &guion).unwrap();
+        let suya = ficha.replace("\"hello\"", &format!("\"{id}\""));
+        std::fs::write(c.join("capsule.toml"), suya).unwrap();
+        std::fs::write(c.join("server.js"), &guion).unwrap();
         c
     };
     cuales.iter().map(copia).collect()

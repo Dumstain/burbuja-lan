@@ -9,7 +9,7 @@ use std::{
 };
 use tokio::time::timeout;
 
-pub const EJECUTABLE: &str = env!("CARGO_BIN_EXE_probar-capsula");
+pub const EJECUTABLE: &str = env!("CARGO_BIN_EXE_check-capsule");
 pub const YO: Ipv4Addr = Ipv4Addr::LOCALHOST;
 /// Solo se agota si algo no pasa nunca: con la PC llena, el encerrado va detrás de los demás y todo tarda.
 pub const PLAZO: Duration = Duration::from_secs(60);
@@ -34,12 +34,12 @@ impl Drop for Carpeta {
     }
 }
 
-/// Un puerto libre en UDP y en TCP que ninguna otra prueba va a recibir.
+/// Un puerto libre en UDP y en TCP que ninguna otra prueba va a recibir. Antes del 28790, que es de Burbuja y ninguna cápsula puede pedir.
 pub fn libre() -> u16 {
     static SIGUIENTE: AtomicU32 = AtomicU32::new(0);
     loop {
         let puerto = 21000
-            + ((std::process::id() + SIGUIENTE.fetch_add(1, Ordering::Relaxed)) % 9000) as u16;
+            + ((std::process::id() + SIGUIENTE.fetch_add(1, Ordering::Relaxed)) % 7000) as u16;
         if std::net::UdpSocket::bind((YO, puerto)).is_ok()
             && std::net::TcpListener::bind((YO, puerto)).is_ok()
         {
@@ -51,9 +51,9 @@ pub fn libre() -> u16 {
 /// Escribe una cápsula con ese guion. En él, `UDP` y `TCP` se cambian por los puertos.
 pub fn escribir(carpeta: &Path, guion: &str, udp: u16, tcp: u16, memoria: u32) {
     let toml = format!(
-        "formato = 1\nid = \"prueba\"\nnombre = \"Prueba\"\nautor = \"A\"\nversion = \"1\"\nlicencia = \"MIT\"\nclase = \"servidor\"\n[resumen]\nes = \"x\"\n[servidor]\narchivo = \"s.js\"\nescucha = [\"udp/{udp}\", \"tcp/{tcp}\"]\nmemoria_mb = {memoria}\n"
+        "format = 1\nid = \"prueba\"\nname = \"Prueba\"\nauthor = \"A\"\nversion = \"1\"\nlicense = \"MIT\"\nkind = \"server\"\n[summary]\nes = \"x\"\n[server]\nfile = \"s.js\"\nlisten = [\"udp/{udp}\", \"tcp/{tcp}\"]\nmemory_mb = {memoria}\n"
     );
-    fs::write(carpeta.join("capsula.toml"), toml).unwrap();
+    fs::write(carpeta.join("capsule.toml"), toml).unwrap();
     fs::write(
         carpeta.join("s.js"),
         guion

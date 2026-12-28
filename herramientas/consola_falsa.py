@@ -212,13 +212,13 @@ def consola():
             if dato != mirada:
                 decir("respuesta", {"Err": {"codigo": "CapsulaNoSirve", "dato": None}})
                 continue
-            lineas = (Path(dato) / "capsula.toml").read_text(encoding="utf-8").splitlines()
+            lineas = (Path(dato) / "capsule.toml").read_text(encoding="utf-8").splitlines()
             # En esos dos renglones, TOML y JSON se escriben igual.
-            capsula = {k: json.loads(v) for k, v in (x.split(" = ", 1) for x in lineas if " = " in x) if k in ("id", "invitado")}
+            capsula = {k: json.loads(v) for k, v in (x.split(" = ", 1) for x in lineas if " = " in x) if k in ("id", "guest")}
         elif nombre == "ElegirJuego":
             escribir(sala_en / "sala.json", json.dumps({**leer(sala_en / "sala.json"), "juego": mio["nombre"], "capsula": capsula["id"]}))
         elif nombre == "Jugar":
-            abierto = subprocess.Popen([mio["ruta"], *(x.replace("{ip_anfitrion}", IP_ANFITRION) for x in capsula["invitado"])],
+            abierto = subprocess.Popen([mio["ruta"], *(x.replace("{host_ip}", IP_ANFITRION) for x in capsula["guest"])],
                                        cwd=Path(mio["ruta"]).parent, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
         elif nombre == "ContestarSolicitud" and dato["acepta"]:
             escribir(sala_en / f"{dato['de']}+{yo['id']}.si", "")

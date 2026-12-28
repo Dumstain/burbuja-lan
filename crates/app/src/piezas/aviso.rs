@@ -29,6 +29,7 @@ impl Clase {
 /// Lo que ofrece un aviso que espera respuesta.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Oferta {
+    pub icono: Icono,
     pub texto: String,
     /// Sin él solo cuenta cómo va algo, y cerrarlo lo cancela.
     pub boton: Option<&'static str>,
@@ -237,8 +238,7 @@ impl Aviso {
         let ventana = ctx.viewport_rect();
         let (color, icono) = match (self.clase, &self.oferta) {
             (Clase::Mal, _) => (e.c.mal, Some(Icono::Atencion)),
-            (_, Some(Oferta { boton: None, .. })) => (e.c.tinta, Some(Icono::Girar)),
-            (_, Some(_)) => (e.c.tinta, Some(Icono::Atencion)),
+            (_, Some(o)) => (e.c.tinta, Some(o.icono)),
             (Clase::Bien, _) => (e.c.bien, Some(Icono::Palomita)),
             (Clase::Normal, _) => (e.c.tinta, None),
         };

@@ -16,7 +16,9 @@ const TOPE_ABIERTA: usize = 8 << 20;
 const TOPE_ARCHIVOS: usize = 64;
 const TOPE_NIVELES: usize = 2;
 const TOPE_MANIFIESTO: usize = 64 << 10;
-const MANIFIESTO: &str = "capsula.toml";
+const MANIFIESTO: &str = "capsule.toml";
+/// El del formato viejo, en español. Ya no se lee: solo se reconoce para decirlo.
+const MANIFIESTO_VIEJO: &str = "capsula.toml";
 /// Lo que tiene sentido en una cápsula. Todo lo demás (programas, instaladores, archivos de juegos) se rechaza.
 const EXTENSIONES: [&str; 11] = [
     "toml", "js", "json", "md", "txt", "png", "jpg", "jpeg", "webp", "svg", "csv",
@@ -31,7 +33,7 @@ pub struct Paquete {
     huella_del_programa: Option<String>,
 }
 
-/// Lee y comprueba una carpeta con `capsula.toml` o un archivo `.burbuja`. No escribe nada.
+/// Lee y comprueba una carpeta con `capsule.toml` o un archivo `.burbuja`. No escribe nada.
 pub fn leer(ruta: &Path) -> Resultado<Paquete> {
     let nombre = nombre_visible(ruta);
     let datos = fs::metadata(ruta).map_err(|e| no_se_pudo(&nombre, &e))?;
@@ -56,6 +58,13 @@ pub fn leer(ruta: &Path) -> Resultado<Paquete> {
 impl Paquete {
     pub(crate) fn nuevo(archivos: BTreeMap<String, Vec<u8>>) -> Resultado<Self> {
         let toml = archivos.get(MANIFIESTO).ok_or_else(|| {
+            if archivos.contains_key(MANIFIESTO_VIEJO) {
+                return Falla::nueva(
+                    MANIFIESTO_VIEJO,
+                    "Es del formato viejo, en español. Pídele la versión nueva a quien la hizo",
+                    "It uses the old Spanish format. Ask its author for the new version",
+                );
+            }
             Falla::nueva(
                 MANIFIESTO,
                 "la cápsula no trae este archivo",
@@ -97,7 +106,7 @@ impl Paquete {
         self.archivos == otro.archivos
     }
 
-    /// Solo en la clase `programa`: a qué dice que sí la persona. Es la sección `[programa]` con los archivos que trae la cápsula;
+    /// Solo en la clase `program`: a qué dice que sí la persona. Es la sección `[program]` con los archivos que trae la cápsula;
     /// los pasos, la versión o el autor pueden cambiar sin que cambie.
     pub fn huella_del_programa(&self) -> Option<&str> {
         self.huella_del_programa.as_deref()
@@ -251,10 +260,9 @@ fn ruta_segura(ruta: &str) -> Resultado<()> {
     let extension = archivo
         .rsplit_once('.')
         .map(|(_, e)| e.to_ascii_lowercase());
-    if !extension.map_or(
-        archivo.eq_ignore_ascii_case("license") || archivo.eq_ignore_ascii_case("licencia"),
-        |e| EXTENSIONES.contains(&e.as_str()),
-    ) {
+    if !extension.map_or(archivo.eq_ignore_ascii_case("license"), |e| {
+        EXTENSIONES.contains(&e.as_str())
+    }) {
         return mala(
             "una cápsula no lleva archivos de este tipo",
             "a capsule cannot contain this kind of file",
@@ -375,7 +383,7 @@ fn leer_zip(nombre: &str, zip: &[u8]) -> Resultado<BTreeMap<String, Vec<u8>>> {
     Ok(bolsa.archivos)
 }
 
-/// Mucha gente comprime la carpeta y no lo que lleva dentro: `cometa/capsula.toml`. Devuelve cuánto hay que quitar.
+/// Mucha gente comprime la carpeta y no lo que lleva dentro: `cometa/capsule.toml`. Devuelve cuánto hay que quitar.
 fn carpeta_comun(rutas: &[String]) -> usize {
     let Some((primera, _)) = rutas.first().and_then(|r| r.split_once('/')) else {
         return 0;
@@ -383,7 +391,9 @@ fn carpeta_comun(rutas: &[String]) -> usize {
     let raiz = format!("{primera}/");
     let sirve = !matches!(primera, "" | "." | "..")
         && rutas.iter().all(|r| r.starts_with(&raiz))
-        && rutas.contains(&format!("{raiz}{MANIFIESTO}"));
+        && [MANIFIESTO, MANIFIESTO_VIEJO]
+            .iter()
+            .any(|m| rutas.contains(&format!("{raiz}{m}")));
     if sirve { raiz.len() } else { 0 }
 }
 

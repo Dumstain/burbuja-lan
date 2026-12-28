@@ -7,7 +7,10 @@ use super::{
     mandados::Asunto,
     servicios::Copia,
 };
-use crate::piezas::{Clase, Oferta};
+use crate::{
+    iconos::Icono,
+    piezas::{Clase, Oferta},
+};
 use comun::{
     Id as Persona,
     api::{Ajustes, Entrada, Estado, Motivo, Orden, Problema, Suceso},
@@ -263,6 +266,7 @@ impl Interfaz {
             Pregunta::Copia => (t.copia_vieja.into(), t.actualizar_copia),
         };
         Oferta {
+            icono: Icono::Atencion,
             texto,
             boton: Some(boton),
             cerrar: t.cerrar,

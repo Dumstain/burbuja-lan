@@ -57,6 +57,7 @@ iconos! {
     Candado = "R4.8 10.6 14.4 9.8 3.2 M8 10.6 V7.6 U12 7.6 4 180 360 V10.6 P12 15.5 1.35",
     Girar = "A12 12 7.6 20 320 M18.2 3.3 V7.6 H13.9",
     Flecha = "M4.8 12 H19.2 M13.4 6.2 L19.2 12 L13.4 17.8",
+    Bajar = "M12 3.8 V14.6 M7.4 10 L12 14.6 L16.6 10 M4.4 15.6 V16.6 Q4.4 19.8 7.6 19.8 H16.4 Q19.6 19.8 19.6 16.6 V15.6",
 }
 
 /// Tramos rectos y puntos rellenos que salen de los trazos.

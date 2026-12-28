@@ -96,6 +96,7 @@ en 12 s, por el anfitrión mientras se sigue intentando.
 
 El camino directo se cae si la red o la PC se traban 3 s, y se sigue por el puente. La biblioteca de red solo lo busca otra vez cada minuto o con una conexión
 nueva (medido: 50 s para un corte de 4), así que quien había marcado vuelve a marcar a los 5, 15 y 30 s; si nunca hubo camino directo, una sola vez.
+El faro cercano, para esto, vale como directo: se cae y se busca igual.
 Si la PC de quien contesta está muy ocupada, el camino directo puede abrirse antes de que la biblioteca empiece a oír sus avisos: de ese lado se seguiría por el
 puente para siempre, y el que marcó no lo nota (medido: 1 de cada 200 llamadas con la PC llena). El que contestó lo ve y, a los 12 s, marca él.
 
@@ -106,6 +107,10 @@ entre. La red lo da por muerto a los 20 s.
 **Cortes.** Si se pierde el enlace con el anfitrión: `Reconectando`, sin quitar la tarjeta ni los demás enlaces, y se vuelve a llamar a su puerta diciendo de
 qué sala vengo; él guarda mi lugar 3 minutos. Si yo tengo internet y él no vuelve en 90 s, `SalaCerrada`. Si quien no tiene internet soy yo, se insiste esos
 3 minutos y al rendirse es `SinInternet`; si vuelve antes, los 90 s empiezan de nuevo. Si el anfitrión se despide, la sala termina para todos.
+
+**Otra IP.** Si a alguien le cambia sin que se corte nada (una VPN, el módem), el faro cercano no le abre hasta que los demás la sepan. El anfitrión reparte la
+lista otra vez. Un invitado le dice al anfitrión que vuelve y le manda sus señas nuevas, con los mismos mensajes: conserva su lugar y nadie lo ve salir ni
+entrar. No lo hace con la conexión en Oculta ni con un puente propio, que no usan ese faro.
 
 **Sacar.** Se renueva el enlace, se bloquea esa llave en esta sala, y la lista nueva hace que todos corten con esa persona.
 
@@ -163,14 +168,15 @@ uno nunca pasa a otro mientras la persona contesta. Lo que se recuerda es la rut
 Al elegir un juego se usa sola la cápsula que le corresponda, si está instalada. Usar una sin juego en la sala pone el suyo, y se va con ella si la persona no lo
 eligió después. A los invitados se les mandan los pasos ya escritos (texto plano con tope, en
 español e inglés), nunca la cápsula: no tienen que instalar nada. `MirarCapsula` dice también si es, archivo por archivo, la que ya está instalada. `InstalarCapsula` exige haberla mirado antes con `MirarCapsula`, y guarda lo que se miró
-aunque el archivo haya cambiado. Si trae servidor, corre solo en la PC del anfitrión y sus puertos se abren en el
+aunque el archivo haya cambiado. Una instalada que ya no se puede leer, como las del formato viejo en español, se salta al abrir: deja un renglón en el registro,
+no sale en la lista y no aparta su `id`. Si trae servidor, corre solo en la PC del anfitrión y sus puertos se abren en el
 Escudo como «de la sala».
 
-**El permiso para un programa** (clase `programa`) se recuerda con la ruta elegida y la huella (blake3) de la sección `[programa]` y de los archivos que trae la
+**El permiso para un programa** (`kind = "program"`) se recuerda con la ruta elegida y la huella (blake3) de la sección `[program]` y de los archivos que trae la
 cápsula. Una versión nueva con el mismo programa no vuelve a preguntar; si algo de eso cambia, el permiso ya no vale: `Capsula::programa` sale vacío y
 `UsarCapsula` pide elegirlo otra vez, viendo la orden.
 
-**Entrar directo.** Si los argumentos del invitado llevan `{ip_anfitrion}`, al abrir el juego ya está en la partida. El anfitrión solo cuenta un sí o un no; los
+**Entrar directo.** Si los argumentos del invitado llevan `{host_ip}`, al abrir el juego ya está en la partida. El anfitrión solo cuenta un sí o un no; los
 argumentos salen de la cápsula instalada en la PC del invitado, y solo si reconoce el juego que puso. Para cada invitado `entrada` es `Directa`, `FaltaCapsula`
 (la del anfitrión entra directo y aquí no está) o `PorPasos` (todo lo demás, como un juego de Epic, que no admite argumentos). El anfitrión siempre `PorPasos`.
 

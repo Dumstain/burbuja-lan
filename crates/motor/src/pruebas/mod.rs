@@ -43,7 +43,7 @@ use tokio::runtime::Runtime;
 
 /// Una cápsula con servidor. Abre un puerto de verdad en 127.0.0.1: las pruebas que la usan, de una en una.
 static TURNO_DE_SALUDO: Mutex<()> = Mutex::new(());
-const SALUDO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../capsulas/ejemplos/saludo");
+const SALUDO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../capsulas/ejemplos/hello");
 const PACIENCIA: Duration = Duration::from_secs(25);
 
 /// Una carpeta que se borra sola.

@@ -4,10 +4,13 @@
 
 Quién puede ver tu dirección IP y qué abre el Escudo está en el [README](../README.md#es-para-gente-de-confianza). Lo demás es esto.
 
-No hay cuentas, estadísticas ni servidor nuestro. Para que te encuentren por tu número, un directorio público guarda tu llave y el faro que usas, la computadora de internet que presenta
-a las de ustedes; nunca tu nombre ni tu IP. Con los faros públicos eso da una idea de tu región. Con un [faro propio](puente-propio.md), su nombre queda a la
-vista de quien tenga tu número, y si está en tu casa, ese nombre lleva a tu IP. Como cualquier servicio de internet, el faro y el directorio
-ven la IP desde la que te conectas, también con la conexión en Oculta.
+No hay cuentas ni estadísticas. Lo único nuestro en internet, aparte de la página, es un servicio que reparte pases temporales para el faro de Cloudflare.
+Burbuja se los pide solo cuando dos computadoras no logran ir directo, y nunca con la conexión en Oculta: el servicio ve la IP de quien pide, como cualquier
+página, y no la guarda. Mientras se usa, ese faro ve la IP de quienes están en la burbuja con la conexión en Rápida. Cloudflare guarda además cuánto se usó
+desde cada casa, para que ninguna se acabe lo de todos: lo apunta con una huella que cambia cada día y no lleva la IP. Para que te encuentren por tu número,
+un directorio público guarda tu llave y el faro que usas, la computadora de internet que presenta a las de ustedes; nunca tu nombre ni tu IP. Con los faros
+públicos eso da una idea de tu región. Con un [faro propio](puente-propio.md), su nombre queda a la vista de quien tenga tu número, y si está en tu casa, ese
+nombre lleva a tu IP. Como cualquier servicio de internet, el faro y el directorio ven la IP desde la que te conectas, también con la conexión en Oculta.
 
 Tu nombre y tu avatar los recibe quien agregas, quien está contigo en una burbuja y quien te busque con tu número o con un enlace tuyo. Esa persona
 también puede saber si tienes Burbuja abierta sin que a ti te aparezca nada; tu IP, no. Van escritos además en los enlaces que mandas, para que la página
@@ -28,10 +31,13 @@ Una vez al día, Burbuja le pregunta a GitHub si hay una versión nueva. GitHub 
 
 Who can see your IP address and what the Shield opens is in the [README](../README.en.md#its-for-people-you-trust). The rest is here.
 
-There are no accounts, no analytics and no server of ours. So that friends can find you by your number, a public directory keeps your key and the lighthouse you use, the computer on the internet that
-introduces yours; never your name or your IP. With the public lighthouses that hints at your region. With [your own lighthouse](puente-propio.md) (in Spanish), its name is visible to
-anyone who has your number, and if it runs at your home, that name leads to your IP. Like any internet service, the lighthouse and the directory see
-the IP you connect from, even with your connection on Hidden.
+There are no accounts and no analytics. The only thing of ours on the internet, besides the website, is a service that hands out temporary passes for
+Cloudflare's lighthouse. Burbuja asks for one only when two computers can't connect directly, and never on Hidden: the service sees the IP of whoever asks, like any web page, and
+doesn't keep it. While it's in use, that lighthouse sees the IP of whoever is in the bubble on Fast. Cloudflare also keeps how much each home used, so that no
+single one uses up everyone's share: it's filed under a fingerprint that changes every day and doesn't contain the IP. So that friends can find you by your number, a
+public directory keeps your key and the lighthouse you use, the computer on the internet that introduces yours; never your name or your IP. With the public
+lighthouses that hints at your region. With [your own lighthouse](puente-propio.md) (in Spanish), its name is visible to anyone who has your number, and if it runs
+at your home, that name leads to your IP. Like any internet service, the lighthouse and the directory see the IP you connect from, even with your connection on Hidden.
 
 Your name and avatar go to people you add, people in a bubble with you, and anyone who reaches you with your number or one of your links. That person can
 also tell whether you have Burbuja open without anything showing on your screen; they don't get your IP. Both are also written in the links you send, so the page

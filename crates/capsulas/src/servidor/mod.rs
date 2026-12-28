@@ -72,7 +72,7 @@ const RELOJ_MINIMO: Duration = Duration::from_millis(10);
 const TOPE_RELOJES: usize = 256;
 /// Lo que se espera a leer lo último que dijo un servidor que ya murió.
 const ULTIMAS_PALABRAS: Duration = Duration::from_millis(500);
-const DEMASIADO: &str = "manda demasiado; se descarta una parte";
+const DEMASIADO: &str = "sends too much; part of it is dropped";
 
 /// La red de la burbuja siempre es /24.
 fn de_la_burbuja(mia: Ipv4Addr, otra: Ipv4Addr) -> bool {
@@ -97,7 +97,7 @@ struct Obra {
     estado: watch::Sender<EstadoServidor>,
 }
 
-/// Enciende el servidor de una cápsula de clase `servidor`. Se llama dentro de tokio.
+/// Enciende el servidor de una cápsula de clase `server`. Se llama dentro de tokio.
 ///
 /// `ejecutable` es el de Burbuja, que con `--capsula` corre [`encerrado`]. `ip` es la de esta PC en la burbuja: los
 /// puertos se abren solo ahí. Si alguno está ocupado, la falla dice cuál.
@@ -109,7 +109,7 @@ pub async fn encender(
 ) -> Resultado<Marcha> {
     let (Clase::Servidor(ficha), Some(guion)) = (&paquete.manifiesto.clase, paquete.guion()) else {
         return Err(Falla::nueva(
-            "clase",
+            "kind",
             "esta cápsula no trae servidor",
             "this capsule has no server",
         ));
@@ -151,7 +151,7 @@ impl Obra {
                 Ok(None) => break,
                 Err(e) => {
                     self.diario
-                        .anotar(&format!("no se pudo encender: {:?}", e.kind()));
+                        .anotar(&format!("could not start: {:?}", e.kind()));
                     Motivo::Cayo
                 }
             };
@@ -250,7 +250,7 @@ impl Obra {
                     let total = proceso.procesador();
                     let (usado, aguanta) = total.map_or((Duration::ZERO, true), |t| vida.procesador.mirar(t));
                     if !aguanta {
-                        self.diario.anotar("usa demasiado procesador");
+                        self.diario.anotar("uses too much CPU");
                         return Some(Motivo::Lento);
                     }
                     let haciendo = match (encerrado, vida.en_vuelo.is_empty()) {
@@ -334,8 +334,8 @@ impl Obra {
         }
         // En hexadecimal, que es como se buscan los errores de Windows.
         self.diario.anotar(&fin.codigo.map_or_else(
-            || "lo cerró el sistema".into(),
-            |c| format!("se cerró con el código {c:#x}"),
+            || "closed by the system".into(),
+            |c| format!("exited with code {c:#x}"),
         ));
         Motivo::Cayo
     }
@@ -379,7 +379,7 @@ impl Obra {
                 let Some(destinos) = destinos.filter(|_| datos.len() <= TOPE_UDP) else {
                     vida.avisar_una_vez(
                         &self.diario,
-                        "quiso mandar a una dirección que no le toca; se descartó",
+                        "tried to send to an address it can't use; dropped",
                     );
                     return;
                 };

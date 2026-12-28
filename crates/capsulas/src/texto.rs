@@ -1,19 +1,20 @@
-//! Textos de la cápsula: limpieza y marcadores como `{anfitrion}`.
+//! Textos de la cápsula: limpieza y marcadores como `{host}`.
 use crate::{Falla, Resultado};
 use comun::api::Idioma;
 use serde::Serialize;
 use std::{collections::BTreeMap, net::Ipv4Addr};
 
-/// Un texto en varios idiomas. El español siempre está.
+/// Un texto en varios idiomas. Siempre está en inglés o en español.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Texto(pub(crate) BTreeMap<String, String>);
 impl Texto {
-    /// Si falta ese idioma: inglés, y si tampoco está, español. `Auto` cuenta como español.
+    /// Si falta ese idioma: inglés, luego español, luego el que haya. `Auto` cuenta como español.
     pub fn en(&self, idioma: Idioma) -> &str {
-        let clave = if idioma == Idioma::En { "en" } else { "es" };
-        self.0
-            .get(clave)
-            .or_else(|| self.0.get("es"))
+        let suyo = if idioma == Idioma::En { "en" } else { "es" };
+        [suyo, "en", "es"]
+            .iter()
+            .find_map(|i| self.0.get(*i))
+            .or_else(|| self.0.values().next())
             .map_or("", String::as_str)
     }
     pub(crate) fn todos(&self) -> impl Iterator<Item = (&String, &String)> {
@@ -43,11 +44,11 @@ pub(crate) fn limpio(campo: &str, s: &str, tope: usize) -> Resultado<()> {
         return Err(Falla::nueva(
             campo,
             format!(
-                "trae un carácter que no se ve (U+{:04X}); tampoco se permiten saltos de línea",
+                "trae un carácter que no se ve (U+{:04X}): aquí no van saltos de línea, y una \\ va entre comillas simples",
                 c as u32
             ),
             format!(
-                "contains an invisible character (U+{:04X}); line breaks are not allowed either",
+                "contains an invisible character (U+{:04X}): no line breaks here, and a \\ goes in single quotes",
                 c as u32
             ),
         ));
@@ -66,16 +67,16 @@ pub struct DatosSala {
     pub mi_ip: Ipv4Addr,
 }
 
-const MARCADORES: [&str; 5] = ["anfitrion", "ip_anfitrion", "mi_ip", "mi_nombre", "red"];
+const MARCADORES: [&str; 5] = ["host", "host_ip", "my_ip", "my_name", "network"];
 
 impl DatosSala {
     fn dato(&self, marcador: &str) -> Option<String> {
         Some(match marcador {
-            "anfitrion" => self.anfitrion.clone(),
-            "ip_anfitrion" => self.ip_anfitrion.to_string(),
-            "mi_ip" => self.mi_ip.to_string(),
-            "mi_nombre" => self.mi_nombre.clone(),
-            "red" => {
+            "host" => self.anfitrion.clone(),
+            "host_ip" => self.ip_anfitrion.to_string(),
+            "my_ip" => self.mi_ip.to_string(),
+            "my_name" => self.mi_nombre.clone(),
+            "network" => {
                 let [a, b, c, _] = self.ip_anfitrion.octets();
                 format!("{a}.{b}.{c}.0/24")
             }
@@ -93,7 +94,7 @@ impl DatosSala {
     pub(crate) fn llenar_argumento(&self, s: &str) -> String {
         llenar(s, |m| {
             let dato = self.dato(m)?;
-            Some(if m.contains("ip") || m == "red" {
+            Some(if m.contains("ip") || m == "network" {
                 dato
             } else {
                 nombre_manso(&dato)
@@ -116,7 +117,7 @@ fn nombre_manso(s: &str) -> String {
         .filter(|p| !p.is_empty())
         .collect();
     if palabras.is_empty() {
-        "amigo".into()
+        "player".into()
     } else {
         palabras.join(" ")
     }
@@ -150,22 +151,18 @@ pub(crate) fn marcadores_validos(campo: &str, s: &str) -> Resultado<()> {
         let lista = MARCADORES.map(|m| format!("{{{m}}}")).join(", ");
         Err(Falla::nueva(
             campo,
-            format!("no se conoce {que}; se pueden usar {lista}"),
-            format!("unknown {que}; you can use {lista}"),
+            format!("no se conoce «{que}»; se pueden usar {lista}"),
+            format!("unknown \"{que}\"; you can use {lista}"),
         ))
     };
     let mut resto = s;
     while let Some(i) = resto.find(['{', '}']) {
         let desde = &resto[i..];
         let Some((m, r)) = desde.strip_prefix('{').and_then(|d| d.split_once('}')) else {
-            return mala(if desde.starts_with('{') {
-                "«{»"
-            } else {
-                "«}»"
-            });
+            return mala(&desde[..1]);
         };
         if !MARCADORES.contains(&m) {
-            return mala(&format!("«{{{}}}»", m.chars().take(30).collect::<String>()));
+            return mala(&format!("{{{}}}", m.chars().take(30).collect::<String>()));
         }
         resto = r;
     }
@@ -189,22 +186,22 @@ mod pruebas {
     #[test]
     fn marcadores() {
         assert_eq!(
-            sala("Ana").llenar("{anfitrion} en {ip_anfitrion}, yo {mi_nombre} {mi_ip} {red}"),
+            sala("Ana").llenar("{host} en {host_ip}, yo {my_name} {my_ip} {network}"),
             "Ana en 192.168.213.1, yo Beto 192.168.213.4 192.168.213.0/24"
         );
-        for bueno in ["", "sin nada", "{anfitrion}{red}"] {
+        for bueno in ["", "sin nada", "{host}{network}"] {
             assert!(marcadores_validos("x", bueno).is_ok(), "{bueno}");
         }
         for malo in [
             "{",
             "}",
             "{}",
-            "{ anfitrion}",
-            "{clave}",
+            "{ host}",
+            "{mi_ip}",
             "a } b",
-            "{mi_ip",
-            "{{mi_ip}}",
-            "{mi_ip}}",
+            "{my_ip",
+            "{{my_ip}}",
+            "{my_ip}}",
         ] {
             assert!(marcadores_validos("x", malo).is_err(), "{malo}");
         }
@@ -213,19 +210,19 @@ mod pruebas {
     #[test]
     fn un_nombre_no_puede_inventar_marcadores_ni_ordenes() {
         // Lo que trae el nombre no se vuelve a leer como marcador.
-        assert_eq!(sala("{mi_ip}").llenar("{anfitrion}"), "{mi_ip}");
+        assert_eq!(sala("{my_ip}").llenar("{host}"), "{my_ip}");
         for (nombre, queda) in [
             ("-exec", "exec"),
             ("+set x;quit", "set xquit"),
             ("a\" & calc", "a calc"),
             ("%PATH%", "PATH"),
-            ("///", "amigo"),
+            ("///", "player"),
             ("Ñandú 7", "Ñandú 7"),
             ("a -insecure -dev", "a insecure dev"),
             ("a - --x\t+y _-z", "a x y z"),
             ("Ana-Li 2.0", "Ana-Li 2.0"),
         ] {
-            assert_eq!(sala(nombre).llenar_argumento("{anfitrion}"), queda);
+            assert_eq!(sala(nombre).llenar_argumento("{host}"), queda);
         }
     }
 

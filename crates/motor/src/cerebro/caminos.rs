@@ -28,20 +28,20 @@ const MARCAR_AL_REVES: Duration = Duration::from_secs(12);
 pub(super) struct Rodeo {
     lleva: Duration,
     veces: usize,
-    fue_directo: bool,
+    fue_bien: bool,
 }
 impl Rodeo {
-    /// Cada segundo. Si nunca hubo camino directo lo normal es que no se pueda: se intenta una sola vez.
-    fn toca_marcar(&mut self, camino: Camino, llame_yo: bool, paso: Duration) -> bool {
-        if camino == Camino::Directo {
+    /// Cada segundo. `bien`: directo o por el faro cercano. Si nunca lo hubo, lo normal es que no se pueda: se intenta una sola vez.
+    fn toca_marcar(&mut self, bien: bool, llame_yo: bool, paso: Duration) -> bool {
+        if bien {
             *self = Rodeo {
-                fue_directo: true,
+                fue_bien: true,
                 ..Rodeo::default()
             };
             return false;
         }
         self.lleva += paso;
-        let tope = if self.fue_directo {
+        let tope = if self.fue_bien {
             VOLVER_A_MARCAR.len()
         } else {
             1
@@ -146,7 +146,8 @@ impl Cerebro {
                 && (llame_yo || e.camino == Camino::Directo || e.enlace.directo_sin_ver())
                 && s.ocultando_ip != Some(true)
                 && !p.senas.sin_ip();
-            if puede && p.rodeo.toca_marcar(e.camino, llame_yo, paso) {
+            let bien = e.camino == Camino::Directo || v.cercano;
+            if puede && p.rodeo.toca_marcar(bien, llame_yo, paso) {
                 volver_a_marcar.push(p.id);
             }
         }
@@ -242,22 +243,22 @@ mod pruebas {
     #[test]
     fn cuando_volver_a_marcar() {
         let s = Duration::from_secs(1);
-        let veces = |r: &mut Rodeo, camino, n: usize| {
-            let v = (1..=n).filter(|_| r.toca_marcar(camino, true, s));
+        let veces = |r: &mut Rodeo, bien, n: usize| {
+            let v = (1..=n).filter(|_| r.toca_marcar(bien, true, s));
             v.count()
         };
         // Nunca fue directo: una sola vez.
         let mut r = Rodeo::default();
-        assert_eq!(veces(&mut r, Camino::Puente, 4), 0);
-        assert!(r.toca_marcar(Camino::Puente, true, s));
-        assert_eq!(veces(&mut r, Camino::Puente, 500), 0);
+        assert_eq!(veces(&mut r, false, 4), 0);
+        assert!(r.toca_marcar(false, true, s));
+        assert_eq!(veces(&mut r, false, 500), 0);
         // Lo fue: tres, cada vez más separadas; y volver a serlo empieza de nuevo.
         for _ in 0..2 {
-            assert_eq!(veces(&mut r, Camino::Directo, 9), 0);
-            assert_eq!(veces(&mut r, Camino::Puente, 5), 1);
-            assert_eq!(veces(&mut r, Camino::Puente, 14), 0);
-            assert_eq!(veces(&mut r, Camino::Puente, 31), 2);
-            assert_eq!(veces(&mut r, Camino::Puente, 500), 0);
+            assert_eq!(veces(&mut r, true, 9), 0);
+            assert_eq!(veces(&mut r, false, 5), 1);
+            assert_eq!(veces(&mut r, false, 14), 0);
+            assert_eq!(veces(&mut r, false, 31), 2);
+            assert_eq!(veces(&mut r, false, 500), 0);
         }
     }
 
@@ -266,7 +267,7 @@ mod pruebas {
         let s = Duration::from_secs(1);
         let mut r = Rodeo::default();
         let v: Vec<_> = (1..=60)
-            .filter(|_| r.toca_marcar(Camino::Puente, false, s))
+            .filter(|_| r.toca_marcar(false, false, s))
             .collect();
         assert_eq!(v, [12]);
     }

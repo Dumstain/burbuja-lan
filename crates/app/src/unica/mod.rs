@@ -225,8 +225,8 @@ fn tomar_o_entregar(datos: &Path, recado: &[u8], version: Version) -> anyhow::Re
         recados,
         aviso,
         puesto,
-        // Que le dijeron que sí se sabe porque la otra empezó a cerrar.
-        relevo: pregunto && cierra,
+        // Si le hubieran dicho que no, ya habría terminado: la que preguntó y tiene el lugar, lo tiene porque se lo dejaron.
+        relevo: pregunto,
         _cerrojo: cerrojo,
     }))
 }
@@ -489,6 +489,20 @@ mod pruebas {
         p.cerrar();
         std::thread::sleep(2 * VUELTA);
         assert!(!nueva.is_finished(), "la vieja todavía está guardando");
+        drop(p);
+        assert!(matches!(nueva.join().unwrap(), Copia::Primera(p) if p.relevo));
+    }
+
+    /// Sin una burbuja abierta, la vieja se cierra completa entre una pregunta y otra: la nueva no alcanza a oír que se está cerrando.
+    #[test]
+    fn a_la_nueva_le_dejan_el_lugar_aunque_la_vieja_se_cierre_de_golpe() {
+        let datos = crate::sistema::carpeta_de_prueba("unica-golpe");
+        let Copia::Primera(p) = abrir_como(&datos, None, [0, 9, 0]).unwrap() else {
+            panic!()
+        };
+        let nueva = abre(&datos, [0, 10, 0], None);
+        assert_eq!(espera(&p), Some(Recado::MasNueva));
+        p.cerrar();
         drop(p);
         assert!(matches!(nueva.join().unwrap(), Copia::Primera(p) if p.relevo));
     }

@@ -310,6 +310,7 @@ impl Cerebro {
             ocultar_ip: self.ajustes.ocultar_ip,
             puerto: self.ajustes.puerto,
         };
+        let pases = self.o.pases.clone();
         #[cfg(test)]
         let o_de_prueba = self.o.clone();
         tokio::spawn(async move {
@@ -322,7 +323,10 @@ impl Cerebro {
             }
             let mandar = |r| drop(buzon.send(Aviso::Sala(n, DeSala::Cable(r))));
             let cable = match Cable::abrir(o).await {
-                Ok(c) => Arc::new(c),
+                Ok(mut c) => {
+                    pases.into_iter().for_each(|p| c.usar_faro(p));
+                    Arc::new(c)
+                }
                 Err(e) => return mandar(Err(e)),
             };
             #[cfg(test)]

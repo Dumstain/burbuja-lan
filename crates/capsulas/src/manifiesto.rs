@@ -1,4 +1,4 @@
-//! `capsula.toml` ya comprobado. Lo que hay en un [`Manifiesto`] cumple docs/capsulas.md.
+//! `capsule.toml` ya comprobado. Lo que hay en un [`Manifiesto`] cumple docs/capsulas.md.
 use crate::{
     DatosSala, Falla, Puerto, Resultado, Texto, puerto::siempre_cerrado, tabla::Tabla,
     texto::marcadores_validos,
@@ -69,19 +69,19 @@ impl Manifiesto {
                     + 1
             });
             Falla::nueva(
-                "capsula.toml",
+                "capsule.toml",
                 format!("línea {linea}: no está bien escrito ({})", e.message()),
                 format!("line {linea}: not valid TOML ({})", e.message()),
             )
         })?;
         let t = Tabla::raiz(&datos);
         // El formato va primero: una cápsula de una versión futura tendrá campos que aquí parecerían errores.
-        match t.entero("formato")? {
+        match t.entero("format")? {
             Some(FORMATO) => {}
-            None => return Err(t.falta("formato")),
+            None => return Err(t.falta("format")),
             Some(n) => {
                 return Err(Falla::nueva(
-                    "formato",
+                    "format",
                     format!(
                         "esta versión de Burbuja solo entiende el formato {FORMATO}, no el {n}"
                     ),
@@ -90,8 +90,8 @@ impl Manifiesto {
             }
         }
         t.solo(&[
-            "formato", "id", "nombre", "autor", "version", "licencia", "clase", "resumen", "juego",
-            "red", "lanzar", "pasos", "servidor", "programa",
+            "format", "id", "name", "author", "version", "license", "kind", "summary", "game",
+            "network", "launch", "steps", "server", "program",
         ])?;
 
         let version = t.obligatorio("version", 20)?;
@@ -106,9 +106,9 @@ impl Manifiesto {
             ));
         }
         let (mut ejecutables, mut steam) = (Vec::new(), Vec::new());
-        if let Some(j) = t.tabla("juego")? {
-            j.solo(&["ejecutables", "steam"])?;
-            for (campo, s) in j.textos("ejecutables", 20, 100)? {
+        if let Some(j) = t.tabla("game")? {
+            j.solo(&["executables", "steam"])?;
+            for (campo, s) in j.textos("executables", 20, 100)? {
                 nombre_de_archivo(&campo, s)?;
                 ejecutables.push(s.to_string());
             }
@@ -127,34 +127,30 @@ impl Manifiesto {
             }
         }
         let (mut puertos, mut grupos) = (Vec::new(), Vec::new());
-        if let Some(r) = t.tabla("red")? {
-            r.solo(&["puertos", "grupos"])?;
-            puertos = leer_puertos(&r, "puertos", 32)?;
-            for (campo, s) in r.textos("grupos", 8, 15)? {
+        if let Some(r) = t.tabla("network")? {
+            r.solo(&["ports", "multicast"])?;
+            puertos = leer_puertos(&r, "ports", 32)?;
+            for (campo, s) in r.textos("multicast", 8, 15)? {
                 grupos.push(leer_grupo(campo, s)?);
             }
         }
         let (mut lanzar_anfitrion, mut lanzar_invitado) = (Vec::new(), Vec::new());
-        if let Some(l) = t.tabla("lanzar")? {
-            l.solo(&["anfitrion", "invitado"])?;
-            lanzar_anfitrion = leer_argumentos(&l, "anfitrion")?;
-            lanzar_invitado = leer_argumentos(&l, "invitado")?;
+        if let Some(l) = t.tabla("launch")? {
+            l.solo(&["host", "guest"])?;
+            lanzar_anfitrion = leer_argumentos(&l, "host")?;
+            lanzar_invitado = leer_argumentos(&l, "guest")?;
         }
         let pasos = t
-            .lista("pasos", 30)?
+            .lista("steps", 30)?
             .map(|(campo, v)| leer_paso(campo, v))
             .collect::<Resultado<Vec<_>>>()?;
         Ok(Manifiesto {
             id: leer_id(t.obligatorio("id", 40)?)?,
-            nombre: t.obligatorio("nombre", 60)?.into(),
-            autor: t.obligatorio("autor", 60)?.into(),
+            nombre: t.obligatorio("name", 60)?.into(),
+            autor: t.obligatorio("author", 60)?.into(),
             version: version.into(),
-            licencia: t.obligatorio("licencia", 40)?.into(),
-            resumen: leer_texto(
-                &t.tabla("resumen")?.ok_or_else(|| t.falta("resumen"))?,
-                &[],
-                400,
-            )?,
+            licencia: t.obligatorio("license", 40)?.into(),
+            resumen: leer_idiomas(&t, "summary", 400)?,
             ejecutables,
             steam,
             puertos,
@@ -251,9 +247,7 @@ impl Manifiesto {
 
     /// Al abrir el juego, un invitado queda en la partida del anfitrión: sus argumentos llevan la dirección.
     pub fn entra_directo(&self) -> bool {
-        self.lanzar_invitado
-            .iter()
-            .any(|a| a.contains("{ip_anfitrion}"))
+        self.lanzar_invitado.iter().any(|a| a.contains("{host_ip}"))
     }
 }
 
@@ -327,8 +321,8 @@ fn leer_puertos(t: &Tabla, clave: &str, tope: usize) -> Resultado<Vec<Puerto>> {
         if siempre_cerrado(p.numero) {
             return Err(Falla::nueva(
                 campo,
-                format!("el escudo nunca abre el puerto {}", p.numero),
-                format!("the shield never opens port {}", p.numero),
+                format!("el Escudo nunca abre el puerto {}", p.numero),
+                format!("the Shield never opens port {}", p.numero),
             ));
         }
         if p.udp && p.numero == PUERTO_SALUDO {
@@ -380,47 +374,64 @@ fn leer_argumentos(t: &Tabla, clave: &str) -> Resultado<Vec<String>> {
         .collect()
 }
 
+/// `[summary]` o `name = { en = "…" }`: una tabla que solo lleva idiomas.
+fn leer_idiomas(t: &Tabla, clave: &str, tope: usize) -> Resultado<Texto> {
+    let suya = t.tabla(clave).map_err(|e| {
+        Falla::nueva(
+            e.campo,
+            "lleva un texto por idioma, como { en = \"Hello\" }",
+            "needs one text per language, like { en = \"Hello\" }",
+        )
+    })?;
+    leer_texto(&suya.ok_or_else(|| t.falta(clave))?, &[], tope)
+}
+
 /// Una tabla de idiomas. `otras` son las llaves de la misma tabla que no son idiomas.
 fn leer_texto(t: &Tabla, otras: &[&str], tope: usize) -> Resultado<Texto> {
     let mut idiomas = BTreeMap::new();
     for clave in t.claves().filter(|c| !otras.contains(c)) {
-        if clave.len() != 2 || !clave.bytes().all(|b| b.is_ascii_lowercase()) {
+        // `sp` no es el código de ningún idioma: siempre es `es` mal escrito.
+        if clave.len() != 2 || !clave.bytes().all(|b| b.is_ascii_lowercase()) || clave == "sp" {
             let clave: String = clave.chars().take(40).collect();
             return Err(Falla::nueva(
                 t.campo(&clave),
-                "no se conoce este campo; los idiomas llevan dos letras, como es o en",
-                "unknown field; languages use two letters, like es or en",
+                "no se conoce este campo; los idiomas llevan dos letras, como en o es",
+                "unknown field; languages use two letters, like en or es",
             ));
         }
         idiomas.insert(clave.to_string(), t.obligatorio(clave, tope)?.to_string());
     }
-    if !idiomas.contains_key("es") {
-        return Err(t.falta("es"));
+    if !["en", "es"].iter().any(|i| idiomas.contains_key(*i)) {
+        return Err(Falla::nueva(
+            &t.ruta,
+            "necesita su texto en inglés (en) o en español (es)",
+            "needs its text in English (en) or in Spanish (es)",
+        ));
     }
     Ok(Texto(idiomas))
 }
 
 fn leer_paso(campo: String, v: &toml::Value) -> Resultado<PasoEscrito> {
     let t = Tabla::de(campo, v)?;
-    let (anfitrion, invitado) = match t.obligatorio("quien", 20)? {
-        "anfitrion" => (true, false),
-        "invitado" => (false, true),
-        "todos" => (true, true),
+    let (anfitrion, invitado) = match t.obligatorio("who", 20)? {
+        "host" => (true, false),
+        "guest" => (false, true),
+        "everyone" => (true, true),
         _ => {
             return Err(Falla::nueva(
-                t.campo("quien"),
-                "debe ser anfitrion, invitado o todos",
-                "must be anfitrion, invitado or todos",
+                t.campo("who"),
+                "debe ser host, guest o everyone",
+                "must be host, guest or everyone",
             ));
         }
     };
-    let texto = leer_texto(&t, &["quien", "copiar"], 400)?;
+    let texto = leer_texto(&t, &["who", "copy"], 400)?;
     for (idioma, s) in texto.todos() {
         marcadores_validos(&t.campo(idioma), s)?;
     }
-    let copiar = t.opcional("copiar", 200)?;
+    let copiar = t.opcional("copy", 200)?;
     if let Some(c) = copiar {
-        marcadores_validos(&t.campo("copiar"), c)?;
+        marcadores_validos(&t.campo("copy"), c)?;
     }
     Ok(PasoEscrito {
         anfitrion,
@@ -431,54 +442,55 @@ fn leer_paso(campo: String, v: &toml::Value) -> Resultado<PasoEscrito> {
 }
 
 fn leer_clase(t: &Tabla) -> Resultado<Clase> {
-    let clase = t.obligatorio("clase", 20)?;
-    for (seccion, de) in [("servidor", "servidor"), ("programa", "programa")] {
-        if t.tiene(seccion) && clase != de {
+    let clase = t.obligatorio("kind", 20)?;
+    // Cada sección se llama como su clase.
+    for seccion in ["server", "program"] {
+        if t.tiene(seccion) && clase != seccion {
             return Err(Falla::nueva(
                 seccion,
-                format!("esta sección solo va con clase = \"{de}\""),
-                format!("this section only goes with clase = \"{de}\""),
+                format!("esta sección solo va con kind = \"{seccion}\""),
+                format!("this section only goes with kind = \"{seccion}\""),
             ));
         }
     }
     match clase {
-        "receta" => Ok(Clase::Receta),
-        "servidor" => leer_servidor(&t.tabla("servidor")?.ok_or_else(|| t.falta("servidor"))?)
+        "recipe" => Ok(Clase::Receta),
+        "server" => leer_servidor(&t.tabla("server")?.ok_or_else(|| t.falta("server"))?)
             .map(Clase::Servidor),
-        "programa" => leer_programa(&t.tabla("programa")?.ok_or_else(|| t.falta("programa"))?)
+        "program" => leer_programa(&t.tabla("program")?.ok_or_else(|| t.falta("program"))?)
             .map(Clase::Programa),
         _ => Err(Falla::nueva(
-            "clase",
-            "debe ser receta, servidor o programa",
-            "must be receta, servidor or programa",
+            "kind",
+            "debe ser recipe, server o program",
+            "must be recipe, server or program",
         )),
     }
 }
 
 fn leer_servidor(s: &Tabla) -> Resultado<FichaServidor> {
-    s.solo(&["archivo", "escucha", "memoria_mb"])?;
-    let archivo = s.obligatorio("archivo", 100)?;
+    s.solo(&["file", "listen", "memory_mb"])?;
+    let archivo = s.obligatorio("file", 100)?;
     if !archivo.ends_with(".js") {
         return Err(Falla::nueva(
-            s.campo("archivo"),
+            s.campo("file"),
             "debe ser un archivo .js de la cápsula",
             "must be a .js file inside the capsule",
         ));
     }
-    let escucha = leer_puertos(s, "escucha", 16)?;
+    let escucha = leer_puertos(s, "listen", 16)?;
     if escucha.is_empty() {
         return Err(Falla::nueva(
-            s.campo("escucha"),
+            s.campo("listen"),
             "hace falta al menos un puerto",
             "at least one port is needed",
         ));
     }
-    let memoria_mb = match s.entero("memoria_mb")? {
+    let memoria_mb = match s.entero("memory_mb")? {
         None => 64,
         Some(n @ 16..=256) => n as u32,
         Some(_) => {
             return Err(Falla::nueva(
-                s.campo("memoria_mb"),
+                s.campo("memory_mb"),
                 "debe estar entre 16 y 256",
                 "must be between 16 and 256",
             ));
@@ -495,7 +507,7 @@ fn leer_servidor(s: &Tabla) -> Resultado<FichaServidor> {
 pub(crate) fn comprobar_guion(ficha: &FichaServidor, datos: Option<&Vec<u8>>) -> Resultado<()> {
     let guion = datos.ok_or_else(|| {
         Falla::nueva(
-            "servidor.archivo",
+            "server.file",
             format!("la cápsula no trae {}", ficha.archivo),
             format!("the capsule has no {}", ficha.archivo),
         )

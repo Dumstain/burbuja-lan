@@ -4,7 +4,7 @@
 //! De fuera no se le cree a nadie. `release.json` vale solo con la firma de quien publica ([`firma`]), y el programa solo si
 //! mide y suma lo que dice ahí. Lo que quedó en el disco se comprueba otra vez antes de usarlo.
 pub mod firma;
-mod red;
+pub(crate) mod red;
 mod release;
 
 pub use red::Plazos;

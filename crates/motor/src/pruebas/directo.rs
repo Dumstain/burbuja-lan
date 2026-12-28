@@ -27,12 +27,12 @@ fn jugar(n: &Nodo) -> Vec<String> {
 fn instalar(n: &Nodo, version: &str, invitado: &str) {
     let carpeta = Carpeta::nueva("capsula");
     let ficha = format!(
-        "formato = 1\nid = \"raro\"\nnombre = \"Raro\"\nautor = \"yo\"\nversion = \"{version}\"\nlicencia = \"MIT\"\n\
-         clase = \"receta\"\n[resumen]\nes = \"Prueba\"\nen = \"Test\"\n[juego]\nejecutables = [\"raro.exe\"]\n\
-         [lanzar]\nanfitrion = [\"+crear\"]\ninvitado = {invitado}\n\
-         [[pasos]]\nquien = \"todos\"\nes = \"Entra con {{anfitrion}}, {{mi_nombre}}.\"\nen = \"Join {{anfitrion}}, {{mi_nombre}}.\"\n"
+        "format = 1\nid = \"raro\"\nname = \"Raro\"\nauthor = \"yo\"\nversion = \"{version}\"\nlicense = \"MIT\"\n\
+         kind = \"recipe\"\n[summary]\nes = \"Prueba\"\nen = \"Test\"\n[game]\nexecutables = [\"raro.exe\"]\n\
+         [launch]\nhost = [\"+crear\"]\nguest = {invitado}\n\
+         [[steps]]\nwho = \"everyone\"\nes = \"Entra con {{host}}, {{my_name}}.\"\nen = \"Join {{host}}, {{my_name}}.\"\n"
     );
-    std::fs::write(carpeta.ruta().join("capsula.toml"), ficha).unwrap();
+    std::fs::write(carpeta.ruta().join("capsule.toml"), ficha).unwrap();
     n.instalar(carpeta.ruta());
 }
 
@@ -75,7 +75,7 @@ fn con_la_capsula_incluida_el_juego_abre_en_la_partida_del_anfitrion() {
 #[test]
 fn sin_la_capsula_del_anfitrion_no_se_pasa_nada_y_con_ella_manda_la_mia() {
     let (ana, beto) = (Nodo::nuevo("Ana"), Nodo::nuevo("Beto"));
-    instalar(&ana, "1.0.0", "[\"+entra\", \"{ip_anfitrion}\"]");
+    instalar(&ana, "1.0.0", "[\"+entra\", \"{host_ip}\"]");
     for n in [&ana, &beto] {
         n.bien(Orden::AgregarJuego {
             programa: "C:/juegos/raro.exe".into(),
@@ -97,7 +97,7 @@ fn sin_la_capsula_del_anfitrion_no_se_pasa_nada_y_con_ella_manda_la_mia() {
     assert_eq!(jugar(&ana), ["+crear"]);
 
     // Con la suya instalada, que además es otra versión, valen los argumentos de la suya.
-    instalar(&beto, "2.0.0", "[\"+mia\", \"{ip_anfitrion}:5\"]");
+    instalar(&beto, "2.0.0", "[\"+mia\", \"{host_ip}:5\"]");
     espera_entrada(&beto, Entrada::Directa);
     beto.juegos.cerrar();
     beto.espera("cerrado", |e| {

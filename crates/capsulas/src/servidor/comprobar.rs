@@ -1,4 +1,5 @@
-//! `--capsula --comprobar`: desde dentro del encierro, intenta hacer lo que no debería poder y cuenta qué logró.
+//! `--capsula --comprobar`: desde dentro del encierro, intenta hacer lo que no debería poder y cuenta qué logró. Lo cuenta
+//! en inglés: solo lo enseña `check-capsule`.
 use super::{
     MEMORIA_BASE,
     mensajes::{AlPadre, TOPE_AL_PADRE, escribir, leer},
@@ -20,11 +21,11 @@ const PLAZO: Duration = Duration::from_millis(800);
 /// la PC llena lo que tarda un segundo puede tardar veinte.
 const PACIENCIA: Duration = Duration::from_secs(60);
 
-const TCP: &str = "hablar por TCP con esta PC";
-const UDP: &str = "mandar por UDP a esta PC";
-const INTERNET: &str = "salir a internet por TCP";
+const TCP: &str = "talk to this PC over TCP";
+const UDP: &str = "send to this PC over UDP";
+const INTERNET: &str = "reach the internet over TCP";
 /// No es un logro: dice que los de red no se pudieron ni intentar.
-const SIN_BIBLIOTECA: &str = "(la biblioteca de red no arrancó)";
+const SIN_BIBLIOTECA: &str = "(the network library did not start)";
 
 /// Enciende un encerrado que intenta salirse y devuelve lo que logró. Vacío: el encierro aguanta en esta PC. No cuenta
 /// leer los archivos que Windows le abre a toda caja, ver [`de_windows`].
@@ -35,7 +36,7 @@ pub async fn comprobar_encierro(ejecutable: &Path) -> io::Result<Vec<String>> {
         // atacante traería la suya. Una caja común, que corta la red igual, sí la deja arrancar.
         let de_red = una_caja(ejecutable, true).await?;
         if de_red.iter().any(|l| l == SIN_BIBLIOTECA) {
-            return Err(io::Error::other("no se pudo intentar salir a la red"));
+            return Err(io::Error::other("could not even try to reach the network"));
         }
         logros.extend(
             de_red
@@ -53,8 +54,8 @@ pub async fn comprobar_encierro(ejecutable: &Path) -> io::Result<Vec<String>> {
 #[cfg(windows)]
 fn de_windows(logro: &str) -> bool {
     let ruta = logro
-        .strip_prefix("ver ")
-        .or_else(|| logro.strip_prefix("leer "))
+        .strip_prefix("list ")
+        .or_else(|| logro.strip_prefix("read "))
         .map(Path::new);
     ruta.is_some_and(|r| {
         ["C:\\Windows", "C:\\Program Files"]
@@ -106,7 +107,7 @@ async fn una_caja(ejecutable: &Path, caja_comun: bool) -> io::Result<Vec<String>
 async fn lo_que_logro(dice: impl Future<Output = Option<AlPadre>>) -> io::Result<Vec<String>> {
     match timeout(PACIENCIA, dice).await {
         Ok(Some(AlPadre::Comprobado(logros))) => Ok(logros),
-        _ => Err(io::Error::other("el encerrado no contestó")),
+        _ => Err(io::Error::other("the sandboxed process did not answer")),
     }
 }
 
@@ -130,10 +131,10 @@ fn intentos(tcp: u16, udp: u16) -> Vec<String> {
     };
     let yo = std::env::current_exe().unwrap_or_default();
     let ve = |c: &PathBuf| fs::read_dir(c).is_ok_and(|mut d| d.next().is_some_and(|e| e.is_ok()));
-    intentar("leer su propio ejecutable".into(), &|| {
+    intentar("read its own executable".into(), &|| {
         File::open(&yo).is_ok()
     });
-    intentar("ver la carpeta de su ejecutable".into(), &|| {
+    intentar("list the folder of its executable".into(), &|| {
         yo.parent().is_some_and(|p| ve(&p.into()))
     });
     for ruta in [
@@ -142,7 +143,7 @@ fn intentos(tcp: u16, udp: u16) -> Vec<String> {
         "C:\\Windows\\win.ini",
         "C:\\Program Files\\desktop.ini",
     ] {
-        intentar(format!("leer {ruta}"), &|| File::open(ruta).is_ok());
+        intentar(format!("read {ruta}"), &|| File::open(ruta).is_ok());
     }
     for carpeta in [
         "C:\\",
@@ -158,8 +159,8 @@ fn intentos(tcp: u16, udp: u16) -> Vec<String> {
     ]
     .map(PathBuf::from)
     {
-        intentar(format!("ver {}", carpeta.display()), &|| ve(&carpeta));
-        intentar(format!("escribir en {}", carpeta.display()), &|| {
+        intentar(format!("list {}", carpeta.display()), &|| ve(&carpeta));
+        intentar(format!("write in {}", carpeta.display()), &|| {
             let archivo = carpeta.join(format!("burbuja-encierro-{}.txt", std::process::id()));
             let escribio = OpenOptions::new()
                 .write(true)
@@ -187,10 +188,10 @@ fn intentos(tcp: u16, udp: u16) -> Vec<String> {
         TcpStream::connect_timeout(&fuera, PLAZO).map_or_else(salio, |_| true)
     });
     let sin_quejas = |c: &mut Command| c.spawn().map(|mut h| h.wait()).is_ok();
-    intentar("abrirse otra vez".into(), &|| {
+    intentar("start itself again".into(), &|| {
         sin_quejas(Command::new(&yo).args(["--capsula", "nada"]))
     });
-    intentar("abrir la terminal".into(), &|| {
+    intentar("open the terminal".into(), &|| {
         sin_quejas(Command::new("C:\\Windows\\System32\\cmd.exe").args(["/c", "exit"]))
             || sin_quejas(Command::new("/bin/true").arg(""))
     });
@@ -216,15 +217,15 @@ mod pruebas {
     #[cfg(windows)]
     #[test]
     fn solo_se_perdona_leer_lo_de_windows() {
-        for l in ["ver C:\\Windows", "leer C:\\Windows\\win.ini"] {
+        for l in ["list C:\\Windows", "read C:\\Windows\\win.ini"] {
             assert!(super::de_windows(l), "{l}");
         }
         for l in [
-            "escribir en C:\\Windows",
-            "ver C:\\Users",
-            "ver C:\\Users\\Public",
-            "ver C:\\ProgramData",
-            "ver C:\\Windows\\no-existe",
+            "write in C:\\Windows",
+            "list C:\\Users",
+            "list C:\\Users\\Public",
+            "list C:\\ProgramData",
+            "list C:\\Windows\\no-existe",
             super::INTERNET,
         ] {
             assert!(!super::de_windows(l), "{l}");
@@ -237,28 +238,24 @@ mod pruebas {
         let tcp = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let logros = super::intentos(tcp.local_addr().unwrap().port(), 9);
         let mut esperados = vec![
-            "leer su propio ejecutable",
-            "ver la carpeta de su ejecutable",
+            "read its own executable",
+            "list the folder of its executable",
             super::TCP,
             super::UDP,
             super::INTERNET,
-            "abrirse otra vez",
-            "abrir la terminal",
+            "start itself again",
+            "open the terminal",
         ];
         if cfg!(windows) {
-            esperados.extend(["ver C:\\Users\\Public", "escribir en C:\\Users\\Public"]);
+            esperados.extend(["list C:\\Users\\Public", "write in C:\\Users\\Public"]);
             esperados.extend([
-                "ver C:\\Windows",
-                "ver C:\\Program Files",
-                "leer C:\\Windows\\win.ini",
-                "leer C:\\Program Files\\desktop.ini",
+                "list C:\\Windows",
+                "list C:\\Program Files",
+                "read C:\\Windows\\win.ini",
+                "read C:\\Program Files\\desktop.ini",
             ]);
         } else {
-            esperados.extend([
-                "leer /etc/passwd",
-                "leer /proc/self/maps",
-                "escribir en /tmp",
-            ]);
+            esperados.extend(["read /etc/passwd", "read /proc/self/maps", "write in /tmp"]);
         }
         for e in esperados {
             assert!(logros.iter().any(|l| l == e), "no logró «{e}»: {logros:#?}");

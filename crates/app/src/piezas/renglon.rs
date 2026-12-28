@@ -1,5 +1,5 @@
 //! Un renglón de lista: cara, nombre, detalle y una acción a la derecha.
-use super::{Cara, Imagen, Toque, cara, estampa, parrafo, poner, renglon_de};
+use super::{Cara, Imagen, Toque, cara, estampa, parrafo, poner};
 use crate::{
     iconos::{self, Icono, TRAZO},
     letra::{Peso, trabajo},
@@ -26,7 +26,7 @@ pub struct Renglon<'a> {
     figura: Figura,
     nombre: &'a str,
     detalle: Option<(&'a str, Option<Color32>)>,
-    /// El detalle ocupa hasta dos renglones.
+    /// El nombre o el detalle, el que lo necesite, ocupa hasta dos renglones.
     largo: bool,
     tocable: bool,
     id: Option<Id>,
@@ -77,7 +77,7 @@ impl<'a> Renglon<'a> {
             ..self
         }
     }
-    /// Para un detalle que pasa de un renglón. Lo que ni así cabe se lee completo al pasar encima.
+    /// Para un nombre o un detalle que pasan de un renglón. Lo que ni así cabe del detalle se lee completo al pasar encima.
     pub fn largo(self) -> Self {
         Renglon {
             largo: true,
@@ -151,14 +151,14 @@ impl<'a> Renglon<'a> {
             pos2(hueco.left() + 26., hueco.center().y),
         );
         let x = hueco.left() + 52. + 14.;
-        let nombre = renglon_de(
-            p,
-            self.nombre,
-            Peso::Normal,
-            letra::NOMBRE,
-            e.c.tinta,
-            fin - x,
-        );
+        let ancho = (fin - x).max(0.);
+        let fuente = Peso::Normal.id(letra::NOMBRE);
+        let nombre = p.layout_job(trabajo(self.nombre, fuente, e.c.tinta, ancho, renglones));
+        // El nombre completo vale más que el segundo renglón del detalle.
+        let (renglones, baja) = match nombre.rows.len() {
+            0 | 1 => (renglones, 0.),
+            _ => (1, nombre.size().y / 4.),
+        };
         let mut cortado = None;
         match self.detalle {
             None => {
@@ -174,7 +174,7 @@ impl<'a> Renglon<'a> {
             Some((d, color)) => {
                 let color = color.unwrap_or(e.c.suave);
                 let fuente = Peso::Normal.id(letra::DETALLE);
-                let g = p.layout_job(trabajo(d, fuente, color, fin - x, renglones));
+                let g = p.layout_job(trabajo(d, fuente, color, ancho, renglones));
                 cortado = g.elided.then_some(d);
                 let sube = if g.rows.len() > 1 { crece / 2. } else { 0. };
                 poner(
@@ -187,7 +187,7 @@ impl<'a> Renglon<'a> {
                 );
                 poner(
                     p,
-                    pos2(x, hueco.center().y + 13.5),
+                    pos2(x, hueco.center().y + 13.5 + baja),
                     Align2::LEFT_CENTER,
                     g,
                     letra::DETALLE,

@@ -4,7 +4,7 @@ use std::fmt;
 /// Lo que está mal en una cápsula, con el campo exacto y en palabras que entienda quien la escribió.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Falla {
-    /// Dónde está el error: `red.puertos[2]`, `pasos[1].es`, `servidor.js`…
+    /// Dónde está el error: `network.ports[2]`, `steps[1].en`, `server.js`…
     pub campo: String,
     pub es: String,
     pub en: String,

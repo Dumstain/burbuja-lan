@@ -174,7 +174,7 @@ fn lo_de_otro_programa_llamado_burbuja_no_se_toca() {
     for corriendo in [&bajado, &m.l.programa()] {
         m.l.instalar(&bajado).unwrap();
         if m.l.quitar(corriendo).unwrap().is_some() {
-            borrar_al_terminar(&m.l.carpeta).unwrap();
+            borrar_al_terminar(&m.l.carpeta, &[]).unwrap();
         }
         se_va(&m.l.carpeta);
     }
@@ -254,7 +254,7 @@ fn la_copia_instalada_se_borra_al_terminar() {
         .share_mode(1)
         .open(&programa)
         .unwrap();
-    borrar_al_terminar(&m.l.carpeta).unwrap();
+    borrar_al_terminar(&m.l.carpeta, &[]).unwrap();
     std::thread::sleep(Duration::from_millis(400));
     assert!(programa.exists());
     // Y con la carpeta todavía ocupada, como la deja un antivirus que la mira.
@@ -270,6 +270,29 @@ fn la_copia_instalada_se_borra_al_terminar() {
     assert!(m.l.carpeta.exists());
     drop(ocupada);
     se_va(&m.l.carpeta);
+}
+
+/// Lo que se bajó para actualizar vive dos carpetas adentro de los datos.
+#[test]
+fn las_carpetas_que_quedan_vacias_tambien_se_van() {
+    let m = DeMentira::nueva("vacias");
+    let datos = m.base.join("datos de Inés");
+    let nuevas = datos.join("version-nueva");
+    let suya = nuevas.join("9.9.9");
+    for conserva in [true, false] {
+        std::fs::create_dir_all(&suya).unwrap();
+        std::fs::write(suya.join(programa()), "x").unwrap();
+        let perfil = datos.join("perfil.json");
+        std::fs::write(&perfil, "mío").unwrap();
+        if !conserva {
+            std::fs::remove_file(&perfil).unwrap();
+        }
+        borrar_al_terminar(&suya, &[&nuevas, &datos]).unwrap();
+        se_va(if conserva { &nuevas } else { &datos });
+        // Con algo de la persona adentro, se queda.
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(perfil.exists(), conserva);
+    }
 }
 
 /// Espera lo que aguanta la terminal con cada cosa: treinta intentos, uno por segundo.
@@ -290,7 +313,7 @@ fn lo_que_se_instala_despues_de_quitar_no_se_borra() {
     std::fs::write(&programa, "viejo").unwrap();
     let ajeno = m.l.carpeta.join("ajeno.txt");
     std::fs::write(&ajeno, "").unwrap();
-    borrar_al_terminar(&m.l.carpeta).unwrap();
+    borrar_al_terminar(&m.l.carpeta, &[]).unwrap();
     se_va(&programa);
     std::thread::sleep(Duration::from_millis(500));
     std::fs::write(&programa, "nuevo").unwrap();

@@ -129,8 +129,12 @@ fn cumplir(que: AlCerrar, datos: &Path) -> anyhow::Result<()> {
 /// Lo que se bajó para ponerse al día.
 #[cfg(feature = "completa")]
 fn quitar_bajadas(datos: &Path) -> anyhow::Result<()> {
-    let queda = app::novedad::quitar(datos, &std::env::current_exe()?)?;
-    queda.map_or(Ok(()), |c| registro::borrar_al_terminar(&c))
+    let Some(suya) = app::novedad::quitar(datos, &std::env::current_exe()?)? else {
+        return Ok(());
+    };
+    // Mientras el programa viva ahí, tampoco se pueden borrar las dos carpetas que la contienen.
+    let arriba: Vec<&Path> = suya.ancestors().skip(1).take(2).collect();
+    registro::borrar_al_terminar(&suya, &arriba)
 }
 
 /// El motor de mentira no toca los datos de verdad.
@@ -165,7 +169,7 @@ fn encender(pedido: &Pedido, datos: &Path) -> Encender {
     Box::new(move || {
         #[cfg(feature = "completa")]
         {
-            let motor = motor::encender(motor::Opciones::nuevas(datos))?;
+            let motor = motor::encender(opciones(datos))?;
             let suyo = Arc::downgrade(&motor);
             let dice = move || {
                 let idioma = suyo.upgrade().map(|m| m.estado().ajustes.idioma);
@@ -196,7 +200,7 @@ fn consola(datos: PathBuf) -> ExitCode {
     };
     sistema::usar_consola();
     #[cfg(feature = "completa")]
-    let r = motor::consola(motor::Opciones::nuevas(datos));
+    let r = motor::consola(opciones(datos));
     #[cfg(not(feature = "completa"))]
     let r: anyhow::Result<()> = Err(anyhow::anyhow!("esta copia no trae motor: {datos:?}"));
     match r {
@@ -223,4 +227,13 @@ fn quejarse(texto: &str) -> ExitCode {
         .set_description(texto)
         .show();
     ExitCode::FAILURE
+}
+
+/// Lo de siempre y, para quien no logre ir directo, el faro de Cloudflare.
+#[cfg(feature = "completa")]
+fn opciones(datos: PathBuf) -> motor::Opciones {
+    motor::Opciones {
+        pases: Some(app::faro::pases()),
+        ..motor::Opciones::nuevas(datos)
+    }
 }

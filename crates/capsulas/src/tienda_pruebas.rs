@@ -5,9 +5,9 @@ use super::{
 
 fn capsula(id: &str, version: &str) -> Vec<u8> {
     let toml = format!(
-        "formato = 1\nid = \"{id}\"\nnombre = \"N\"\nautor = \"A\"\nversion = \"{version}\"\nlicencia = \"MIT\"\nclase = \"receta\"\n[resumen]\nes = \"x\"\n[juego]\nejecutables = [\"IW3MP.exe\", \"{id}.exe\"]\nsteam = [777]\n"
+        "format = 1\nid = \"{id}\"\nname = \"N\"\nauthor = \"A\"\nversion = \"{version}\"\nlicense = \"MIT\"\nkind = \"recipe\"\n[summary]\nes = \"x\"\n[game]\nexecutables = [\"IW3MP.exe\", \"{id}.exe\"]\nsteam = [777]\n"
     );
-    zip_con(&[("capsula.toml", toml.as_bytes())])
+    zip_con(&[("capsule.toml", toml.as_bytes())])
 }
 
 #[test]
@@ -99,6 +99,27 @@ fn instalar_actualizar_y_quitar() {
     for malo in ["mia", "blur", "../tienda", ""] {
         assert!(tienda.quitar(malo).is_err(), "{malo}");
     }
+}
+
+#[test]
+fn una_instalada_del_formato_viejo_no_estorba() {
+    let t = Temporal::nueva("vieja");
+    let (carpeta, archivo) = (t.0.join("instaladas"), t.0.join("nueva.burbuja"));
+    let vieja = b"formato = 1\nid = \"mia\"\n[juego]\nsteam = [777]\n";
+    fs::create_dir_all(&carpeta).unwrap();
+    fs::write(
+        carpeta.join("mia.burbuja"),
+        zip_con(&[("capsula.toml", vieja)]),
+    )
+    .unwrap();
+    let mut tienda = Tienda::abrir(&carpeta);
+    assert!(tienda.listar(Idioma::Es).iter().all(|c| c.incluida));
+    assert!(tienda.dar("mia").is_none() && tienda.para_juego(None, Some(777)).is_none());
+    // La nueva, con el mismo id, ocupa su lugar.
+    fs::write(&archivo, capsula("mia", "2")).unwrap();
+    tienda.instalar(&archivo, Idioma::Es).unwrap();
+    let puesta = Tienda::abrir(&carpeta).dar("mia").unwrap();
+    assert_eq!(puesta.manifiesto.version, "2");
 }
 
 #[test]

@@ -1,0 +1,24 @@
+# A sample server. Copy it, change its id and make your own. Try it without opening Burbuja:
+#   cargo run -p capsulas --bin check-capsule -- crates/capsulas/ejemplos/hello
+format = 1
+id = "hello"
+name = "Hello"
+author = "Burbuja"
+version = "1.0.0"
+license = "MIT"
+kind = "server"
+
+[summary]
+en = "A learning example: tells who is in the room, plus a plain-text TCP chat."
+es = "Ejemplo para aprender: contesta quién está en la sala y un chat de texto por TCP."
+
+[server]
+file = "server.js"
+listen = ["udp/47800", "tcp/47800"]    # the only ports your server gets
+memory_mb = 32
+
+[[steps]]
+who = "everyone"
+en = "Connect with any text client to this address, port 47800."
+es = "Conéctate con cualquier programa de texto a esta dirección, puerto 47800."
+copy = "{host_ip}"

@@ -4,9 +4,10 @@ use crate::{
     cierre::{Error, Motivo},
     freno::Freno,
     llave::{a_iroh, id_de},
+    prestada::{Pases, atender as atender_faro},
     puentes::solo_por_puente,
     registro::Registro,
-    senas::{Secreto, protocolo},
+    senas::{Secreto, privada, protocolo},
 };
 use comun::Id;
 use iroh::{
@@ -20,7 +21,7 @@ use iroh::{
 use std::sync::atomic::Ordering::Relaxed;
 use std::{
     collections::{HashMap, HashSet},
-    net::{IpAddr, Ipv4Addr, Ipv6Addr},
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     sync::Arc,
     time::Duration,
 };
@@ -60,7 +61,7 @@ pub struct Cable {
     registro: Arc<Registro>,
     llegan: Mutex<mpsc::Receiver<Enlace>>,
     /// Se cancelan al soltar el cable.
-    _tareas: JoinSet<()>,
+    tareas: JoinSet<()>,
 }
 
 /// Última palabra sobre quién pasa, ya con la llave comprobada por TLS.
@@ -135,8 +136,18 @@ impl Cable {
             secreto,
             registro,
             llegan: Mutex::new(llegan),
-            _tareas: tareas,
+            tareas,
         })
+    }
+
+    /// Con quien no haya camino directo, probar el faro de Cloudflare antes que los lejanos. Le enseña a esta PC la IP de los demás,
+    /// así que no se usa con la IP oculta; y quien puso su propio faro ya eligió.
+    pub fn usar_faro(&mut self, pases: Pases) {
+        if !self.ocultar_ip && !matches!(self.puentes, Puentes::Propio(_)) {
+            let (ep, registro) = (self.ep.clone(), self.registro.clone());
+            let prueba = self.puentes.es_prueba();
+            self.tareas.spawn(atender_faro(ep, registro, pases, prueba));
+        }
     }
 
     /// La llave de este cable: distinta en cada sala y sin relación con la de identidad.
@@ -151,7 +162,7 @@ impl Cable {
             return Err(Error::Cerrada);
         }
         let _ = timeout(PARA_HALLAR_PUENTE, self.ep.online()).await;
-        let s = Senas::de(&self.ep.addr(), self.secreto, self.puentes.es_prueba());
+        let s = Senas::de(&self.aqui(), self.secreto, self.puentes.es_prueba());
         #[cfg(any(test, feature = "pruebas"))]
         let s = match self.registro.tarda.load(Relaxed) {
             0 => s,
@@ -164,10 +175,32 @@ impl Cable {
         }
     }
 
+    /// Las señas de ahora, si desde `antes` este cable sale a internet por otra IP: se encendió una VPN, se reinició el módem.
+    pub fn senas_si_cambio(&self, antes: &Senas) -> Option<Senas> {
+        let prueba = self.puentes.es_prueba();
+        let ahora = Senas::de(&self.aqui(), self.secreto, prueba);
+        let es_nueva = |a: SocketAddr| {
+            let mut suyas = antes.directas(prueba);
+            a.is_ipv4() && !privada(a.ip()) && !suyas.any(|b| b.ip() == a.ip())
+        };
+        let cambio = ahora.puente().is_some() && ahora.directas(prueba).any(es_nueva);
+        cambio.then_some(ahora)
+    }
+
+    /// Dónde está este cable, sin la dirección prestada: esa la avisa iroh, y solo a quien ya está conectado.
+    fn aqui(&self) -> EndpointAddr {
+        let mut a = self.ep.addr();
+        a.addrs
+            .retain(|a| !matches!(a, TransportAddr::Ip(a) if self.registro.es_puerta(*a)));
+        a
+    }
+
     /// Deja entrar a ese cable (y solo a su llave). Si ya estaba, actualiza sus direcciones.
     pub fn permitir(&self, s: &Senas) {
         self.registro.agregar(s.id());
-        s.ips_creibles(&self.ep.addr(), self.puentes.es_prueba())
+        let ajeno = s.puente().is_some_and(|u| !self.puentes.de_confianza(&u));
+        self.registro.trae_faro(&s.id(), ajeno);
+        s.ips_creibles(&self.aqui(), self.puentes.es_prueba())
             .for_each(|ip| self.registro.recordar_ip(&s.id(), ip));
     }
     /// Deja de permitirlo y corta en el acto su enlace, si lo hay.
@@ -266,6 +299,10 @@ impl Cable {
     }
 
     #[cfg(test)]
+    pub(crate) fn pide_faro(&self, por: Id) {
+        self.registro.lejos(&por, true);
+    }
+    #[cfg(test)]
     pub(crate) fn extremo(&self) -> &Endpoint {
         &self.ep
     }
@@ -353,8 +390,10 @@ async fn atender(ep: Endpoint, registro: Arc<Registro>, llegan: mpsc::Sender<Enl
             }
             // Por IP no se sabe quién es hasta terminar el saludo. A una IP que no es de nadie permitido ni se le
             // contesta: si es alguien de la sala desde una dirección nueva, entra por el puente y pasa a directo
-            // después.
-            IncomingAddr::Ip(a) if registro.conoce_ip(a.ip()) => De::Ip(a.ip().to_canonical()),
+            // después. Por el faro cercano solo llega gente de la sala.
+            IncomingAddr::Ip(a) if registro.conoce_ip(a.ip()) || registro.es_puerta(a) => {
+                De::Ip(a.ip().to_canonical())
+            }
             _ => {
                 toca.ignore();
                 continue;

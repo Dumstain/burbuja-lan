@@ -95,11 +95,7 @@ fn lo_mio_nombra_todo_lo_que_escribe_un_motor_muy_usado() {
         cuantos("imagenes") >= 2,
         "la suya y la de Beto: {nombres:?}"
     );
-    assert_eq!(
-        (cuantos("iconos"), cuantos("saludo")),
-        (1, 1),
-        "{nombres:?}"
-    );
+    assert_eq!((cuantos("iconos"), cuantos("hello")), (1, 1), "{nombres:?}");
 
     let mio = crate::lo_mio(carpeta.ruta());
     let sin_nombrar: Vec<_> = hay.iter().filter(|r| !mio.archivos.contains(r)).collect();

@@ -192,17 +192,17 @@ fn los_argumentos_ajenos_se_ensenan_antes() {
 #[test]
 fn se_instala_la_capsula_que_se_miro() {
     let ana = Nodo::nuevo("Ana");
-    let carpeta = ana.carpeta.ruta().join("saludo");
-    let ficha = std::fs::read_to_string(Path::new(SALUDO).join("capsula.toml")).unwrap();
-    let guion = std::fs::read(Path::new(SALUDO).join("servidor.js")).unwrap();
+    let carpeta = ana.carpeta.ruta().join("hello");
+    let ficha = std::fs::read_to_string(Path::new(SALUDO).join("capsule.toml")).unwrap();
+    let guion = std::fs::read(Path::new(SALUDO).join("server.js")).unwrap();
     let escribir = |ficha: &str| {
         std::fs::create_dir_all(&carpeta).unwrap();
-        std::fs::write(carpeta.join("capsula.toml"), ficha).unwrap();
-        std::fs::write(carpeta.join("servidor.js"), &guion).unwrap();
+        std::fs::write(carpeta.join("capsule.toml"), ficha).unwrap();
+        std::fs::write(carpeta.join("server.js"), &guion).unwrap();
     };
     let instalada = || {
         let e = ana.estado();
-        let c = e.capsulas.iter().find(|c| c.id == "saludo");
+        let c = e.capsulas.iter().find(|c| c.id == "hello");
         c.map(|c| c.version.clone())
     };
     let mirar = || {
@@ -236,18 +236,18 @@ fn se_instala_la_capsula_que_se_miro() {
     escribir(&ficha.replace(&format!("\"{version}\""), "\"9.9.9\""));
     assert_eq!(mirar(), ("9.9.9".into(), true), "archivo por archivo");
     // Con la misma versión y el mismo nombre, pero con otro guion, no es la que tengo.
-    std::fs::write(carpeta.join("servidor.js"), "// otro").unwrap();
+    std::fs::write(carpeta.join("server.js"), "// otro").unwrap();
     assert_eq!(mirar(), ("9.9.9".into(), false));
 
     // Con otra a la vista, la primera ya no.
     let otra = ana.carpeta.ruta().join("otra");
     std::fs::create_dir_all(&otra).unwrap();
     std::fs::write(
-        otra.join("capsula.toml"),
-        ficha.replace("\"saludo\"", "\"otra\""),
+        otra.join("capsule.toml"),
+        ficha.replace("\"hello\"", "\"otra\""),
     )
     .unwrap();
-    std::fs::write(otra.join("servidor.js"), &guion).unwrap();
+    std::fs::write(otra.join("server.js"), &guion).unwrap();
     assert!(ana.pedir(Orden::MirarCapsula(otra)).is_ok());
     assert!(instalar().is_err());
 }

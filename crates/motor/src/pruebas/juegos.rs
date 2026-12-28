@@ -1,6 +1,6 @@
 use super::{intruso::*, *};
 use crate::mensajes::{Como, MsjSala};
-use comun::api::{ClaseCapsula, Codigo, EstadoServidor, Respuesta};
+use comun::api::{Ajustes, ClaseCapsula, Codigo, EstadoServidor, Idioma, Respuesta};
 use std::net::UdpSocket;
 
 fn con_juegos(nombre: &str, v: &[(&str, &str, Option<u32>)]) -> Nodo {
@@ -341,15 +341,15 @@ fn capsula_con_servidor() {
     else {
         panic!()
     };
-    assert_eq!((c.id.as_str(), c.clase), ("saludo", ClaseCapsula::Servidor));
+    assert_eq!((c.id.as_str(), c.clase), ("hello", ClaseCapsula::Servidor));
     assert!(
-        ana.estado().capsulas.iter().all(|c| c.id != "saludo"),
+        ana.estado().capsulas.iter().all(|c| c.id != "hello"),
         "mirar no instala"
     );
     ana.instalar(&saludo);
     sala_de(&[&ana, &beto]);
     ana.bien(Orden::UsarCapsula {
-        id: "saludo".into(),
+        id: "hello".into(),
         programa: None,
     });
     ana.espera("encendido", |e| {
@@ -365,15 +365,15 @@ fn capsula_con_servidor() {
         suya.pasos[0].copiar.as_deref(),
         Some(ip_ana.to_string().as_str())
     );
-    assert!(beto.estado().capsulas.iter().all(|c| c.id != "saludo"));
-    assert_eq!(puesto(&beto).unwrap().nombre, "Saludo");
+    assert!(beto.estado().capsulas.iter().all(|c| c.id != "hello"));
+    assert_eq!(puesto(&beto).unwrap().nombre, "Hello");
 
     // El servidor contesta de verdad, y sabe quién está.
     let s = UdpSocket::bind("127.0.0.1:0").unwrap();
     s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
     let estan = |esperados: &str| {
         ana.espera(&format!("que el servidor vea a {esperados}"), |_| {
-            s.send_to(b"quien", "127.0.0.1:47800").unwrap();
+            s.send_to(b"who", "127.0.0.1:47800").unwrap();
             let mut b = [0; 200];
             let n = s.recv(&mut b).unwrap();
             &b[..n] == esperados.as_bytes()
@@ -403,8 +403,8 @@ fn capsula_con_servidor() {
     beto.espera("sin cápsula", |e| {
         e.sala.as_ref().unwrap().capsula.is_none()
     });
-    ana.bien(Orden::QuitarCapsula("saludo".into()));
-    assert!(ana.estado().capsulas.iter().all(|c| c.id != "saludo"));
+    ana.bien(Orden::QuitarCapsula("hello".into()));
+    assert!(ana.estado().capsulas.iter().all(|c| c.id != "hello"));
 }
 
 #[test]
@@ -416,12 +416,12 @@ fn capsula_que_pide_un_programa() {
     std::fs::create_dir_all(&carpeta).unwrap();
     let instalar = |version: &str, argumento: &str| {
         let ficha = format!(
-            "formato = 1\nid = \"mio\"\nnombre = \"Mio\"\nautor = \"yo\"\nversion = \"{version}\"\nlicencia = \"MIT\"\n\
-             clase = \"programa\"\n[resumen]\nes = \"Prueba\"\nen = \"Test\"\n\
-             [programa]\nbusca = [\"{archivo}\"]\nargumentos = [\"no\", \"{argumento}\"]\n\
-             [programa.nombre]\nes = \"El servidor\"\nen = \"The server\"\n"
+            "format = 1\nid = \"mio\"\nname = \"Mio\"\nauthor = \"yo\"\nversion = \"{version}\"\nlicense = \"MIT\"\n\
+             kind = \"program\"\n[summary]\nes = \"Prueba\"\nen = \"Test\"\n\
+             [program]\nfiles = [\"{archivo}\"]\nargs = [\"no\", \"{argumento}\"]\n\
+             [program.name]\nes = \"El servidor\"\nen = \"The server\"\n"
         );
-        std::fs::write(carpeta.join("capsula.toml"), ficha).unwrap();
+        std::fs::write(carpeta.join("capsule.toml"), ficha).unwrap();
         ana.instalar(&carpeta);
     };
     instalar("1.0.0", "sirve");
@@ -488,8 +488,16 @@ fn capsula_que_pide_un_programa() {
     assert_eq!(recordado(), Some(programa.clone()));
     instalar("2.0.0", "borra");
     assert_eq!(recordado(), None, "ahora correría otra orden");
+    ana.bien(Orden::Ajustar(Ajustes {
+        idioma: Idioma::En,
+        ..Ajustes::default()
+    }));
     let sin = ana.pedir(usar(None)).unwrap_err();
     assert_eq!(sin.codigo, Codigo::CapsulaNoSirve);
+    assert_eq!(
+        sin.dato.as_deref(),
+        Some("program: its file has not been picked yet")
+    );
     assert!(ana.estado().sala.as_ref().unwrap().capsula.is_none());
 }
 

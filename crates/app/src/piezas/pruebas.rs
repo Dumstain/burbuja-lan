@@ -287,6 +287,7 @@ fn los_avisos_duran_lo_suyo_y_no_se_amontonan() {
 #[test]
 fn un_aviso_con_accion_espera_la_respuesta() {
     let oferta = Oferta {
+        icono: Icono::Atencion,
         texto: "Quedó algo puesto y hace falta que alguien diga qué hacer con ello.".into(),
         boton: Some("Quitarla"),
         cerrar: "Cerrar",
@@ -350,6 +351,7 @@ fn un_aviso_que_cuenta_como_va_no_se_mueve() {
     let mut m = Mesa::nueva();
     let (mut a, ctx) = (Avisos::default(), m.ctx.clone());
     let va = |n: u32| Oferta {
+        icono: Icono::Girar,
         texto: format!("Va en {n}"),
         boton: None,
         cerrar: "Cerrar",
@@ -531,6 +533,14 @@ fn un_detalle_largo_ocupa_dos_renglones_y_completo_se_lee_encima() {
     let sale = m.cuadro(vec![], 0.01, pinta);
     let entero = textos(&sale).into_iter().find(|t| t.0 > 2);
     assert_eq!(entero.map(|t| t.1), Some(false));
+    // Si el nombre no cabe, sale completo y el detalle cede su segundo renglón.
+    let nombre = "palabra ".repeat(20);
+    let sale = m.cuadro(vec![], 0.01, |ui| {
+        let r = Renglon::icono(Icono::Mando, &nombre).detalle(&largo);
+        r.largo().ver(ui);
+    });
+    let v = textos(&sale);
+    assert!(v.contains(&(2, false)) && v.contains(&(1, true)), "{v:?}");
 }
 
 #[test]

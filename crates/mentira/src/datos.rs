@@ -70,7 +70,7 @@ pub(crate) const GENTE: [Persona; 12] = [
 ];
 
 /// Una cápsula que se lo pasa al juego de los invitados los mete directo en la partida.
-pub(crate) const IP_DEL_ANFITRION: &str = "{ip_anfitrion}";
+pub(crate) const IP_DEL_ANFITRION: &str = "{host_ip}";
 
 /// El juego de la burbuja de Valentina.
 pub(crate) const JUEGO_DE_VALENTINA: &str = "Isla de Cubos";
@@ -258,7 +258,7 @@ pub(crate) fn capsulas(en: bool) -> Vec<Capsula> {
                 },
                 Permiso::CodigoEncerrado,
                 Permiso::Argumentos {
-                    lineas: vec![format!("--unirse {IP_DEL_ANFITRION}")],
+                    lineas: vec![format!("--join {IP_DEL_ANFITRION}")],
                 },
             ],
         ),
@@ -276,7 +276,7 @@ pub(crate) fn capsulas(en: bool) -> Vec<Capsula> {
                 Permiso::AbrirPrograma {
                     nombre: "Servidor de la comunidad".into(),
                     busca: vec!["servidor.exe".into()],
-                    linea: Some("--host {mi_ip} --puerto 27900".into()),
+                    linea: Some("--host {my_ip} --port 27900".into()),
                 },
             ],
         ),

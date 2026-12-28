@@ -21,21 +21,21 @@ fn no_se_queda_con_un_nucleo() {
     let _turno = TURNO.blocking_lock();
     let nacio = Instant::now();
     let p = Probador::nuevo(
-        "cada(10, () => { const t = Date.now(); while (Date.now() - t < 1500) {} });",
+        "every(10, () => { const t = Date.now(); while (Date.now() - t < 1500) {} });",
     );
-    assert!(p.dice("Listo", PLAZO));
+    assert!(p.dice("Ready", PLAZO));
     let listo = Instant::now();
     let hijo = p.hijo();
     let mut murio = false;
     while !murio && listo.elapsed() < PLAZO {
-        murio = p.dice("  | usa demasiado procesador", Duration::from_millis(200));
+        murio = p.dice("  | uses too much CPU", Duration::from_millis(200));
         let Some(usado) = procesador(hijo).filter(|_| !murio) else {
             continue;
         };
         // Contado desde antes de que naciera: Burbuja ya le lleva por lo menos esto.
         let de_mas = usado.as_secs_f64() - 0.3 * nacio.elapsed().as_secs_f64();
         if de_mas > 5. {
-            murio = p.dice("  | usa demasiado procesador", PLAZO);
+            murio = p.dice("  | uses too much CPU", PLAZO);
             assert!(murio, "lleva {de_mas:.1} segundos de más y sigue vivo");
         }
     }
@@ -44,7 +44,7 @@ fn no_se_queda_con_un_nucleo() {
     }
     println!("murió a los {:?}", listo.elapsed());
     assert!(listo.elapsed() > Duration::from_secs(5), "muy pronto");
-    assert!(p.dice("Encendiendo (Lento)", PLAZO));
+    assert!(p.dice("Starting again: it was too slow", PLAZO));
 }
 
 /// El tope se cuenta en bytes: con datagramas grandes, pocos mensajes ya son una inundación.
@@ -53,9 +53,9 @@ async fn no_inunda_con_mensajes_grandes() {
     let p = Prueba::encender(
         r#"
         const grande = new Uint8Array(8000);
-        try { udp.mandar(UDP, { ip: "127.0.0.2", puerto: 9 }, new Uint8Array(60000)); registro("LOGRADO"); }
-        catch (e) { registro("no cabe: " + e.message); }
-        udp.alRecibir(UDP, de => cada(10, () => { for (let i = 0; i < 40; i++) udp.mandar(UDP, de, grande); }));
+        try { udp.send(UDP, { ip: "127.0.0.2", port: 9 }, new Uint8Array(60000)); log("LOGRADO"); }
+        catch (e) { log("no cabe: " + e.message); }
+        udp.onMessage(UDP, de => every(10, () => { for (let i = 0; i < 40; i++) udp.send(UDP, de, grande); }));
         "#,
     )
     .await
@@ -73,7 +73,7 @@ async fn no_inunda_con_mensajes_grandes() {
     println!("{} KB en {:?}", bytes >> 10, nacio.elapsed());
     assert!(bytes > 1 << 20, "ni lo permitido: {bytes}");
     assert!(bytes < 11 << 20, "{bytes}");
-    p.dice("manda demasiado").await;
+    p.dice("sends too much").await;
 }
 
 /// Hablar sin parar no debe tapar ni el reloj que lo mata ni las órdenes de Burbuja: un cambio en la sala, o apagarlo. Que se atiendan antes
@@ -82,14 +82,14 @@ async fn no_inunda_con_mensajes_grandes() {
 async fn hablar_sin_parar_no_lo_salva() {
     let guion = r#"
         const grande = new Uint8Array(4000);
-        const sin_parar = (de, cuanto) => { const t = Date.now(); while (Date.now() - t < cuanto) udp.mandar(UDP, de, grande); };
+        const sin_parar = (de, cuanto) => { const t = Date.now(); while (Date.now() - t < cuanto) udp.send(UDP, de, grande); };
         let cambio = false;
-        sala.alCambiar(() => { cambio = true; });
-        udp.alRecibir(UDP, (de, d) => {
+        room.onChange(() => { cambio = true; });
+        udp.onMessage(UDP, (de, d) => {
           if (d.length === 1) sin_parar(de, Infinity);
           // Entre los cuatro no se calla. Lo repite porque, a quien habla de más, también se le pierden renglones.
-          for (let i = 0; i < 4; i++) cada(10, () => { if (cambio) registro("se enteró"); sin_parar(de, 100); });
-          registro("empieza");
+          for (let i = 0; i < 4; i++) every(10, () => { if (cambio) log("se enteró"); sin_parar(de, 100); });
+          log("empieza");
         });
     "#;
     let mut p = Prueba::encender(guion).await.listo().await;
@@ -125,8 +125,8 @@ fn se_nota_que_murio_aunque_otro_tenga_su_tuberia() {
         },
     };
     let _turno = TURNO.blocking_lock();
-    let p = Probador::nuevo("registro('ya')");
-    assert!(p.dice("Listo", PLAZO));
+    let p = Probador::nuevo("log('ya')");
+    assert!(p.dice("Ready", PLAZO));
     let hijo = p.hijo();
     let mut tuberias = Vec::new();
     // SAFETY: cada resultado se comprueba antes de adueñarse de él.
@@ -155,6 +155,6 @@ fn se_nota_que_murio_aunque_otro_tenga_su_tuberia() {
         assert!(tuberias.len() >= 2, "la entrada y la salida");
         assert_ne!(TerminateProcess(h.as_raw_handle(), 9), 0);
     }
-    let se_entero = p.dice("Encendiendo", PLAZO) && p.dice("Listo", PLAZO);
+    let se_entero = p.dice("Starting again", PLAZO) && p.dice("Ready", PLAZO);
     assert!(se_entero, "sigue creyendo que el servidor funciona");
 }

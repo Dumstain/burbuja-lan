@@ -4,9 +4,9 @@ use std::fs;
 
 fn paquete(seccion: &str) -> Paquete {
     let toml = format!(
-        "formato = 1\nid = \"uno\"\nnombre = \"Uno\"\nautor = \"A\"\nversion = \"1\"\nlicencia = \"MIT\"\nclase = \"programa\"\n[resumen]\nes = \"x\"\n[programa]\nnombre = {{ es = \"S\" }}\n{seccion}"
+        "format = 1\nid = \"uno\"\nname = \"Uno\"\nauthor = \"A\"\nversion = \"1\"\nlicense = \"MIT\"\nkind = \"program\"\n[summary]\nes = \"x\"\n[program]\nname = {{ es = \"S\" }}\n{seccion}"
     );
-    Paquete::nuevo([("capsula.toml".to_string(), toml.into_bytes())].into()).unwrap()
+    Paquete::nuevo([("capsule.toml".to_string(), toml.into_bytes())].into()).unwrap()
 }
 fn sala() -> DatosSala {
     DatosSala {
@@ -24,7 +24,7 @@ fn la_orden_exacta() {
     let elegido = t.0.join("mi servidor.exe");
     fs::write(&elegido, "").unwrap();
     let p = paquete(
-        "busca = [\"mi servidor.exe\"]\nargumentos = [\"--host\", \"{mi_ip}\", \"--titulo\", \"Sala de {anfitrion}\"]",
+        "files = [\"mi servidor.exe\"]\nargs = [\"--host\", \"{my_ip}\", \"--titulo\", \"Sala de {host}\"]",
     );
     let o = preparar(&p, &elegido, &sala()).unwrap();
     assert_eq!(
@@ -68,7 +68,7 @@ fn la_orden_exacta() {
 #[test]
 fn lo_de_windows_no_es_un_servidor() {
     let sistema = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32");
-    let p = paquete("busca = [\"where.exe\"]\nargumentos = [\"/?\"]");
+    let p = paquete("files = [\"where.exe\"]\nargs = [\"/?\"]");
     for elegido in [
         sistema.join("where.exe"),
         sistema.join(r"..\SYSTEM32\where.exe"),
@@ -76,7 +76,7 @@ fn lo_de_windows_no_es_un_servidor() {
         assert!(elegido.is_file());
         assert_eq!(
             preparar(&p, &elegido, &sala()).unwrap_err().campo,
-            "programa"
+            "program"
         );
     }
     let t = Temporal::nueva("where");

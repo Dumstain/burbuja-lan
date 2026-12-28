@@ -35,12 +35,13 @@ pone reglas en el firewall, y está hecha para una máquina desechable. El flujo
 
 ## Reglas
 
-- Código y comentarios en español sencillo. Comentarios solo donde el código no se explica solo. Sin código muerto.
-  Procura que un archivo no pase de unas 600 líneas.
+- Código y comentarios en español sencillo. Lo que lee o escribe quien hace una cápsula va en inglés: claves, API, ejemplos y
+  `check-capsule`. Comentarios solo donde el código no se explica solo. Sin código muerto. Procura que un archivo no pase de unas
+  600 líneas.
 - Lo que llega de otra persona o de otro proceso es basura hasta comprobarlo: largos acotados antes de reservar memoria, sin
   `unwrap` ni índices sin comprobar sobre datos ajenos.
 - Nunca se escribe una IP real en pantalla, en registros ni en informes.
-- Sin telemetría, cuentas ni servidores nuestros.
+- Sin telemetría ni cuentas, y nada nuevo nuestro en internet: solo la página y el servicio que reparte pases del faro cercano.
 - La ventana y el motor nunca piden permisos de administrador.
 - Las pruebas comprueban comportamiento, incluidos los casos malos.
 - Dependencias: pocas, de crates.io, mantenidas y con licencia permisiva (o MPL-2.0 sin modificar);
@@ -71,11 +72,12 @@ de anunciar, abre desde otra cuenta el enlace de [SECURITY.md](SECURITY.md): es 
 
 ## In English
 
-Bug reports with real games, [capsules](docs/capsulas.md), translations and fixes are welcome. Open an issue before a large
-change; report security problems [privately](SECURITY.md). Code and comments are in plain Spanish; issues and pull requests
-may be in English. You need Rust; on Windows, also the Visual Studio C++ build tools; on Debian and Ubuntu, run
-`sudo bash herramientas/linux-dependencias.sh` first and have `python3`. Run `cargo fmt`, `cargo clippy ... -D warnings` and
-the tests. Do not run `crates/adaptador/examples/prueba_real` on your own PC: it installs and removes a driver on Windows, adds
-firewall rules on Linux, and is meant for a disposable machine. The website is in `pagina/` (`npm ci`, `npm run dev`, Node
-22.12 or newer). Treat remote data as hostile, never log real IP addresses, add no telemetry, and use only permissively
-licensed (or unmodified MPL-2.0) dependencies. Contributions are released under the MIT license.
+Bug reports with real games, [capsules](docs/capsules.md), translations and fixes are welcome. Open an issue before a
+large change; report security problems [privately](SECURITY.md). Code and comments are in plain Spanish, except what
+capsule authors read or write, which is in English; issues and pull requests may be in English. You need Rust; on Windows,
+also the Visual Studio C++ build tools; on Debian and Ubuntu, run `sudo bash herramientas/linux-dependencias.sh` first and
+have `python3`. Run `cargo fmt`, `cargo clippy ... -D warnings` and the tests. Do not run
+`crates/adaptador/examples/prueba_real` on your own PC: it installs and removes a driver on Windows, adds firewall rules
+on Linux, and is meant for a disposable machine. The website is in `pagina/` (`npm ci`, `npm run dev`, Node 22.12 or
+newer). Treat remote data as hostile, never log real IP addresses, add no telemetry, and use only permissively licensed
+(or unmodified MPL-2.0) dependencies. Contributions are released under the MIT license.

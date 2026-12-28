@@ -152,6 +152,9 @@ impl Cerebro {
     pub(super) fn no_sirve(&self, f: &Falla) -> Problema {
         Problema::con(Codigo::CapsulaNoSirve, f.texto(self.idioma()))
     }
+    pub(super) fn no_instalada(&self) -> Problema {
+        self.no_sirve(&Falla::nueva("id", "no está instalada", "is not installed"))
+    }
 
     pub(super) fn datos_de_muestra(&self) -> DatosSala {
         let ip = Ipv4Addr::new(192, 168, 213, ANFITRION);
@@ -200,7 +203,7 @@ impl Cerebro {
             return interno("la cápsula la pone quien abrió la burbuja");
         }
         let Some(p) = self.tienda.dar(id) else {
-            return Err(Problema::con(Codigo::CapsulaNoSirve, "no está instalada"));
+            return Err(self.no_instalada());
         };
         let mut autorizado = None;
         if let Some(huella) = p.huella_del_programa() {
@@ -213,10 +216,11 @@ impl Cerebro {
             }
             autorizado = self.programa_de(&p);
             if autorizado.is_none() {
-                return Err(Problema::con(
-                    Codigo::CapsulaNoSirve,
-                    "falta elegir el programa",
-                ));
+                return Err(self.no_sirve(&Falla::nueva(
+                    "program",
+                    "falta elegir su archivo",
+                    "its file has not been picked yet",
+                )));
             }
         }
         self.poner_juego_de_capsula(&p.manifiesto.nombre);

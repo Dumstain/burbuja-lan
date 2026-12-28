@@ -1,8 +1,9 @@
 use super::*;
 use crate::tienda::ayuda::{Temporal, zip_con};
+use comun::api::Idioma;
 
-const TOML: &str = "formato = 1\nid = \"uno\"\nnombre = \"Uno\"\nautor = \"A\"\nversion = \"1\"\nlicencia = \"MIT\"\nclase = \"receta\"\n[resumen]\nes = \"x\"\n";
-const CON_SERVIDOR: &str = "formato = 1\nid = \"uno\"\nnombre = \"Uno\"\nautor = \"A\"\nversion = \"1\"\nlicencia = \"MIT\"\nclase = \"servidor\"\n[resumen]\nes = \"x\"\n[servidor]\narchivo = \"js/s.js\"\nescucha = [\"udp/9000\"]\n";
+const TOML: &str = "format = 1\nid = \"uno\"\nname = \"Uno\"\nauthor = \"A\"\nversion = \"1\"\nlicense = \"MIT\"\nkind = \"recipe\"\n[summary]\nes = \"x\"\n";
+const CON_SERVIDOR: &str = "format = 1\nid = \"uno\"\nname = \"Uno\"\nauthor = \"A\"\nversion = \"1\"\nlicense = \"MIT\"\nkind = \"server\"\n[summary]\nes = \"x\"\n[server]\nfile = \"js/s.js\"\nlisten = [\"udp/9000\"]\n";
 
 #[track_caller]
 fn zip_falla(entradas: &[(&str, &[u8])], pista: &str) {
@@ -16,7 +17,7 @@ fn zip_falla(entradas: &[(&str, &[u8])], pista: &str) {
 fn carpeta_y_zip_dan_lo_mismo() {
     let t = Temporal::nueva("igual");
     fs::create_dir_all(t.0.join("js/.git")).unwrap();
-    fs::write(t.0.join("capsula.toml"), format!("\u{feff}{CON_SERVIDOR}")).unwrap();
+    fs::write(t.0.join("capsule.toml"), format!("\u{feff}{CON_SERVIDOR}")).unwrap();
     fs::write(t.0.join("js/s.js"), "1").unwrap();
     fs::write(t.0.join("js/.git/config"), "x").unwrap();
     let a = leer(&t.0).unwrap();
@@ -29,7 +30,7 @@ fn carpeta_y_zip_dan_lo_mismo() {
         &ruta,
         zip_con(&[
             ("uno/", b""),
-            ("uno/capsula.toml", CON_SERVIDOR.as_bytes()),
+            ("uno/capsule.toml", CON_SERVIDOR.as_bytes()),
             ("uno/js/", b""),
             ("uno/js/s.js", b"1"),
         ]),
@@ -39,38 +40,57 @@ fn carpeta_y_zip_dan_lo_mismo() {
 }
 
 #[test]
+fn una_del_formato_viejo_lo_dice() {
+    let viejo = b"formato = 1\nid = \"uno\"\n";
+    // Suelta o dentro de su carpeta, como la comprime mucha gente.
+    for ruta in ["capsula.toml", "uno/capsula.toml"] {
+        let e = leer_zip("x", &zip_con(&[(ruta, viejo)]))
+            .and_then(Paquete::nuevo)
+            .unwrap_err();
+        assert_eq!(
+            e.texto(Idioma::Es) + ".",
+            "capsula.toml: Es del formato viejo, en español. Pídele la versión nueva a quien la hizo."
+        );
+        assert_eq!(
+            e.texto(Idioma::En) + ".",
+            "capsula.toml: It uses the old Spanish format. Ask its author for the new version."
+        );
+    }
+}
+
+#[test]
 fn la_huella_es_de_lo_que_se_enciende() {
     let con = |version: &str, orden: &str, demas: &[(&str, &[u8])]| {
         let toml = format!(
-            "formato = 1\nid = \"uno\"\nnombre = \"Uno\"\nautor = \"A\"\nversion = \"{version}\"\nlicencia = \"MIT\"\nclase = \"programa\"\n[resumen]\nes = \"x\"\n[programa]\nnombre = {{ es = \"S\" }}\n{orden}"
+            "format = 1\nid = \"uno\"\nname = \"Uno\"\nauthor = \"A\"\nversion = \"{version}\"\nlicense = \"MIT\"\nkind = \"program\"\n[summary]\nes = \"x\"\n[program]\nname = {{ es = \"S\" }}\n{orden}"
         );
-        let mut archivos = vec![("capsula.toml", toml.as_bytes())];
+        let mut archivos = vec![("capsule.toml", toml.as_bytes())];
         archivos.extend(demas);
         let p = leer_zip("x", &zip_con(&archivos)).and_then(Paquete::nuevo);
         p.unwrap().huella_del_programa().unwrap().to_string()
     };
-    let orden = "busca = [\"s.exe\"]\nargumentos = [\"a\", \"b\"]";
+    let orden = "files = [\"s.exe\"]\nargs = [\"a\", \"b\"]";
     let una = con("1", orden, &[]);
     assert_eq!(con("2", orden, &[]), una, "la versión no cambia la orden");
     for otra in [
-        "busca = [\"t.exe\"]\nargumentos = [\"a\", \"b\"]",
-        "busca = [\"s.exe\"]\nargumentos = [\"a\", \"c\"]",
-        "busca = [\"s.exe\"]\nargumentos = [\"a b\"]",
-        "busca = [\"s.jar\"]\ncon = \"java\"\nargumentos = [\"a\", \"b\"]",
-        "busca = [\"s.exe\"]\nargumentos = [\"a\", \"b\"]\nlisto = \"ya\"",
+        "files = [\"t.exe\"]\nargs = [\"a\", \"b\"]",
+        "files = [\"s.exe\"]\nargs = [\"a\", \"c\"]",
+        "files = [\"s.exe\"]\nargs = [\"a b\"]",
+        "files = [\"s.jar\"]\nrun_with = \"java\"\nargs = [\"a\", \"b\"]",
+        "files = [\"s.exe\"]\nargs = [\"a\", \"b\"]\nready = \"ya\"",
     ] {
         assert_ne!(con("1", otra, &[]), una, "{otra}");
     }
     let trae = con("1", orden, &[("x.json", b"1")]);
     assert_ne!(trae, una);
     assert_ne!(con("1", orden, &[("x.json", b"2")]), trae);
-    let receta = Paquete::nuevo([("capsula.toml".into(), TOML.into())].into()).unwrap();
+    let receta = Paquete::nuevo([("capsule.toml".into(), TOML.into())].into()).unwrap();
     assert_eq!(receta.huella_del_programa(), None);
 }
 
 #[test]
 fn rutas_hostiles() {
-    let toml = ("capsula.toml", TOML.as_bytes());
+    let toml = ("capsule.toml", TOML.as_bytes());
     for ruta in [
         "../fuera.txt",
         "a/../../fuera.txt",
@@ -132,14 +152,11 @@ fn rutas_hostiles() {
         )
         .is_ok()
     );
-    zip_falla(&[("otra.txt", b"x")], "capsula.toml");
-    zip_falla(
-        &[("capsula.toml", CON_SERVIDOR.as_bytes())],
-        "servidor.archivo",
-    );
+    zip_falla(&[("otra.txt", b"x")], "capsule.toml");
+    zip_falla(&[("capsule.toml", CON_SERVIDOR.as_bytes())], "server.file");
     zip_falla(
         &[
-            ("capsula.toml", CON_SERVIDOR.as_bytes()),
+            ("capsule.toml", CON_SERVIDOR.as_bytes()),
             ("js/s.js", b"\xff\xfe"),
         ],
         "UTF-8",
@@ -148,7 +165,7 @@ fn rutas_hostiles() {
 
 #[test]
 fn bombas() {
-    let toml = ("capsula.toml", TOML.as_bytes());
+    let toml = ("capsule.toml", TOML.as_bytes());
     // 9 MB de ceros caben en unos cuantos KB comprimidos.
     let ceros = vec![0u8; 9 << 20];
     let bomba = zip_con(&[toml, ("x.txt", &ceros)]);
@@ -180,7 +197,7 @@ fn bombas() {
 #[test]
 fn una_bomba_que_miente_sobre_su_peso() {
     let mut z = zip_con(&[
-        ("capsula.toml", TOML.as_bytes()),
+        ("capsule.toml", TOML.as_bytes()),
         ("x.txt", &vec![0u8; 9 << 20]),
     ]);
     // Se cambia el peso declarado en la cabecera y en el índice: de 9 MB a 1 byte.
@@ -199,7 +216,7 @@ fn una_bomba_que_miente_sobre_su_peso() {
 #[test]
 fn zips_retorcidos() {
     let bueno = zip_con(&[
-        ("capsula.toml", TOML.as_bytes()),
+        ("capsule.toml", TOML.as_bytes()),
         ("a.txt", b"aaaa"),
         ("b.txt", b"bbbb"),
     ]);
@@ -227,7 +244,7 @@ fn zips_retorcidos() {
 #[test]
 fn enlaces() {
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
-    zip.start_file("capsula.toml", SimpleFileOptions::default())
+    zip.start_file("capsule.toml", SimpleFileOptions::default())
         .unwrap();
     zip.write_all(TOML.as_bytes()).unwrap();
     zip.add_symlink("x.txt", "/etc/passwd", SimpleFileOptions::default())
@@ -243,7 +260,7 @@ fn enlaces_en_una_carpeta() {
     let (capsula, ajena) = (t.0.join("capsula"), t.0.join("ajena"));
     fs::create_dir_all(&capsula).unwrap();
     fs::create_dir_all(&ajena).unwrap();
-    fs::write(capsula.join("capsula.toml"), TOML).unwrap();
+    fs::write(capsula.join("capsule.toml"), TOML).unwrap();
     fs::write(ajena.join("secreto.txt"), "x").unwrap();
     assert!(leer(&capsula).is_ok());
     let enlace = capsula.join("adentro");

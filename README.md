@@ -53,7 +53,8 @@ Las computadoras se conectan directo entre ellas. Por eso es rápido, y por eso 
   herramientas de trabajo que Burbuja conoce, como las bases de datos más comunes; Java, Python, Node, .NET y Mono sí se abren, porque con ellos corren
   juegos. Instala solo cápsulas de gente en la que confías.
 
-No hay cuentas, estadísticas ni servidor nuestro. Para que te encuentren por tu número, un directorio público guarda tu llave y el faro que usas; nunca
+No hay cuentas ni estadísticas. Lo único nuestro en internet, aparte de la página, es un servicio que reparte pases temporales para el faro de Cloudflare: Burbuja lo usa solo
+cuando dos computadoras no logran ir directo, nunca con la conexión en Oculta, y no guarda quién los pidió. Para que te encuentren por tu número, un directorio público guarda tu llave y el faro que usas; nunca
 tu nombre ni tu IP. Como cualquier servicio de internet, el faro y el directorio ven la IP desde la que te conectas, también con la conexión en Oculta. Quién
 recibe tu nombre, tu avatar y tu foto, y qué más se puede saber de ti: [privacidad](docs/privacidad.md).
 

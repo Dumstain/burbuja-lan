@@ -112,7 +112,7 @@ dependencies = [
 
 [[package]]
 name = "adaptador"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "bytes",
  "comun",
@@ -312,7 +312,7 @@ checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
 name = "app"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "adaptador",
  "anyhow",
@@ -1050,7 +1050,7 @@ dependencies = [
 
 [[package]]
 name = "capsulas"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "blake3",
  "boa_engine",
@@ -1241,7 +1241,7 @@ dependencies = [
 
 [[package]]
 name = "comun"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde",
 ]
@@ -2012,7 +2012,7 @@ checksum = "0b5343afd4a8365a643ac588dab4cf234a190c7f6c88c9f6dd6ffe00837661b7"
 
 [[package]]
 name = "escena"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "glow",
@@ -2022,7 +2022,7 @@ dependencies = [
 
 [[package]]
 name = "escudo"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "comun",
  "tracing",
@@ -3256,7 +3256,7 @@ dependencies = [
 
 [[package]]
 name = "juegos"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "comun",
  "image",
@@ -3346,7 +3346,7 @@ dependencies = [
 
 [[package]]
 name = "lienzo"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "glow",
@@ -3514,7 +3514,7 @@ dependencies = [
 
 [[package]]
 name = "mentira"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "comun",
 ]
@@ -3593,7 +3593,7 @@ dependencies = [
 
 [[package]]
 name = "motor"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "adaptador",
  "anyhow",
@@ -5015,7 +5015,7 @@ dependencies = [
 
 [[package]]
 name = "red"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "argon2",
  "blake3",
@@ -5025,6 +5025,7 @@ dependencies = [
  "n0-future",
  "noq-proto",
  "postcard",
+ "ring",
  "serde",
  "tokio",
  "tracing",
@@ -5818,7 +5819,7 @@ dependencies = [
 
 [[package]]
 name = "sonido"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "cpal",
  "tracing",
@@ -6004,7 +6005,7 @@ dependencies = [
 
 [[package]]
 name = "textos"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "comun",
  "windows-sys 0.61.2",

@@ -46,6 +46,8 @@ pub struct Opciones {
     pub ejecutable: PathBuf,
     /// `None`: lo que digan los ajustes. Las pruebas ponen los suyos.
     pub puentes: Option<red::Puentes>,
+    /// De dónde salen los pases del faro cercano. `None`: solo los faros de siempre.
+    pub pases: Option<red::Pases>,
     /// Publicar mi número en el directorio, para que me encuentren con él.
     pub anunciar_numero: bool,
     pub equipo: Arc<dyn Equipo>,
@@ -85,6 +87,7 @@ impl Opciones {
             datos: datos.into(),
             ejecutable: std::env::current_exe().unwrap_or_default(),
             puentes: None,
+            pases: None,
             anunciar_numero: true,
             equipo: Arc::new(sistema::EstaPc),
             ludoteca: Arc::<sistema::MisJuegos>::default(),

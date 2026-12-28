@@ -1,5 +1,5 @@
 //! El servidor de una cápsula de verdad: un proceso encerrado que contesta por la red a través de Burbuja.
-use crate::apoyo::{EJECUTABLE, PLAZO, Prueba, YO};
+use crate::apoyo::{Carpeta, EJECUTABLE, PLAZO, Prueba, YO, escribir, libre};
 use capsulas::{Motivo, Persona};
 use comun::api::EstadoServidor;
 use std::{net::Ipv4Addr, path::Path, time::Duration};
@@ -27,17 +27,17 @@ async fn pregunta(s: &UdpSocket, puerto: u16, que: &[u8]) -> Vec<u8> {
 async fn contesta_por_udp_y_tcp() {
     let p = Prueba::encender(
         r#"
-        udp.alRecibir(UDP, (de, datos) => {
+        udp.onMessage(UDP, (de, datos) => {
           if (!(datos instanceof Uint8Array)) throw new Error("no es Uint8Array");
-          udp.mandar(UDP, de, texto.aBytes(`${de.ip} dijo ${texto.deBytes(datos)}`));
+          udp.send(UDP, de, text.toBytes(`${de.ip} dijo ${text.fromBytes(datos)}`));
         });
-        tcp.alConectar(TCP, conexion => {
-          conexion.mandar(texto.aBytes("hola " + conexion.de.ip + "\n"));
-          conexion.alRecibir(datos => {
-            conexion.mandar(datos.map(b => b ^ 1));
-            if (datos.includes(33)) conexion.cerrar();
+        tcp.onConnection(TCP, conn => {
+          conn.send(text.toBytes("hola " + conn.from.ip + "\n"));
+          conn.onData(datos => {
+            conn.send(datos.map(b => b ^ 1));
+            if (datos.includes(33)) conn.close();
           });
-          conexion.alCerrar(() => registro("se fue"));
+          conn.onClose(() => log("se fue"));
         });
         "#,
     )
@@ -95,19 +95,19 @@ async fn relojes_y_sala() {
         r#"
         let n = 0;
         // El segundo empieza cuando el primero para: cuánto tarda cada vuelta depende de lo ocupada que esté la PC.
-        const parar = cada(20, () => { n++; if (n === 5) { parar(); registro("cinco"); tras(300, () => registro("van " + n)); } });
-        const nunca = tras(50, () => registro("esto no debía salir"));
+        const parar = every(20, () => { n++; if (n === 5) { parar(); log("cinco"); after(300, () => log("van " + n)); } });
+        const nunca = after(50, () => log("esto no debía salir"));
         nunca();
-        registro(sala.gente());
-        sala.alCambiar(gente => registro("ahora", gente.map(g => g.nombre + (g.anfitrion ? "*" : "")).join(",")));
-        udp.alRecibir(UDP, async () => { await null; throw new Error("en una promesa"); });
-        tcp.alConectar(TCP, () => { algo.que.no.existe(); });
+        log(room.people());
+        room.onChange(gente => log("ahora", gente.map(g => g.name + (g.host ? "*" : "")).join(",")));
+        udp.onMessage(UDP, async () => { await null; throw new Error("en una promesa"); });
+        tcp.onConnection(TCP, () => { algo.que.no.existe(); });
         "#,
     )
     .await
     .listo()
     .await;
-    p.dice(r#"[{"nombre":"Ana","ip":"127.0.0.1","anfitrion":true}]"#)
+    p.dice(r#"[{"name":"Ana","ip":"127.0.0.1","host":true}]"#)
         .await;
     p.marcha.poner_gente(vec![
         Persona {
@@ -137,22 +137,21 @@ async fn relojes_y_sala() {
 async fn no_puede_salirse_de_la_burbuja() {
     let p = Prueba::encender(
         r#"
-        const intenta = (que, f) => { try { f(); registro("LOGRADO " + que); } catch (e) { registro("no: " + que + ": " + e.message); } };
+        const intenta = (que, f) => { try { f(); log("LOGRADO " + que); } catch (e) { log("no: " + que + ": " + e.message); } };
         for (const ip of ["8.8.8.8", "192.168.0.1", "127.0.1.1", "224.0.2.60", "::1", "localhost", ""]) {
-          intenta("mandar a " + ip, () => udp.mandar(UDP, { ip, puerto: 53 }, texto.aBytes("x")));
+          intenta("mandar a " + ip, () => udp.send(UDP, { ip, port: 53 }, text.toBytes("x")));
         }
-        intenta("puerto ajeno", () => udp.mandar(53, { ip: "127.0.0.2", puerto: 53 }, texto.aBytes("x")));
-        intenta("escuchar en otro", () => udp.alRecibir(1, () => {}));
-        intenta("tcp en otro", () => tcp.alConectar(1, () => {}));
-        intenta("datos que no son bytes", () => udp.mandar(UDP, { ip: "127.0.0.2", puerto: 53 }, "texto"));
-        intenta("cambiar la API", () => { "use strict"; udp = 1; if (udp === 1) throw 1; throw new Error("sigue igual"); });
+        intenta("puerto ajeno", () => udp.send(53, { ip: "127.0.0.2", port: 53 }, text.toBytes("x")));
+        intenta("escuchar en otro", () => udp.onMessage(1, () => {}));
+        intenta("tcp en otro", () => tcp.onConnection(1, () => {}));
+        intenta("datos que no son bytes", () => udp.send(UDP, { ip: "127.0.0.2", port: 53 }, "texto"));
         for (const n of ["fetch", "require", "process", "Deno", "XMLHttpRequest", "WebSocket", "setTimeout", "performance", "console", "Temporal", "Intl"]) {
-          if (n in globalThis) registro("LOGRADO " + n);
+          if (n in globalThis) log("LOGRADO " + n);
         }
-        import("./capsula.toml").then(() => registro("LOGRADO import"), e => registro("sin módulos: " + e.message));
-        registro("zona " + new Date().getTimezoneOffset());
+        import("./capsule.toml").then(() => log("LOGRADO import"), e => log("sin módulos: " + e.message));
+        log("zona " + new Date().getTimezoneOffset());
         // Hablarle sin que preguntara a un programa de esta misma PC: lo frena Burbuja, no el guion.
-        udp.alRecibir(UDP, (de, datos) => udp.mandar(UDP, { ip: "127.0.0.1", puerto: Number(texto.deBytes(datos)) }, texto.aBytes("x")));
+        udp.onMessage(UDP, (de, datos) => udp.send(UDP, { ip: "127.0.0.1", port: Number(text.fromBytes(datos)) }, text.toBytes("x")));
         "#,
     )
     .await
@@ -167,7 +166,7 @@ async fn no_puede_salirse_de_la_burbuja() {
     );
     assert_eq!(
         registro.iter().filter(|r| r.starts_with("no: ")).count(),
-        12,
+        11,
         "{registro:#?}"
     );
 
@@ -179,7 +178,7 @@ async fn no_puede_salirse_de_la_burbuja() {
     )
     .await
     .unwrap();
-    p.dice("no le toca").await;
+    p.dice("it can't use").await;
     assert!(
         timeout(Duration::from_millis(300), ajeno.recv_from(&mut [0; 9]))
             .await
@@ -190,21 +189,56 @@ async fn no_puede_salirse_de_la_burbuja() {
 #[tokio::test]
 async fn un_guion_que_no_carga_se_rinde_a_la_primera() {
     for (guion, pista) in [
-        ("udp.alRecibir(UDP, () => {", "SyntaxError"),
-        ("registro('a');\nno.existe();", "ReferenceError"),
+        ("udp.onMessage(UDP, () => {", "SyntaxError"),
+        ("log('a');\nno.existe();", "ReferenceError"),
         ("throw 5", "5"),
+        ("\nafter('ya', () => {});", "s.js:2"),
     ] {
         let mut p = Prueba::encender(guion).await;
         p.hasta(EstadoServidor::Cayo).await;
         assert_eq!(p.marcha.motivo(), Some(Motivo::Guion));
         p.dice(pista).await;
+        // Dice dónde del guion; lo de adentro de Burbuja, que está en español, no.
+        assert!(!p.marcha.registro().concat().contains("at reloj"));
+    }
+}
+
+/// Quien no lee lo que dice, como una IA, se guía por el código de salida.
+#[test]
+fn check_capsule_termina_mal_si_el_guion_no_carga() {
+    let carpeta = Carpeta::nueva();
+    escribir(&carpeta.0, "no.existe();", libre(), libre(), 32);
+    let r = std::process::Command::new(EJECUTABLE)
+        .arg(&carpeta.0)
+        .output()
+        .unwrap();
+    let dice = [r.stdout, r.stderr].map(|d| String::from_utf8_lossy(&d).into_owned());
+    assert_eq!(r.status.code(), Some(1), "{dice:?}");
+    assert!(dice[0].contains("ReferenceError"), "{dice:?}");
+    assert_eq!(dice[1].trim(), "Stopped: its script has an error");
+}
+
+#[tokio::test]
+async fn el_guion_puede_usar_los_nombres_de_la_api() {
+    for (guion, dice) in [
+        (
+            "let text = 'mío'; const room = 1; function every() {} var after = 2; log(text, room, typeof every(), after);",
+            "mío 1 undefined 2",
+        ),
+        // Con uno cambiado, los demás siguen sirviendo.
+        (
+            "var text = 'hola, '; after(10, () => log(text + room.people()[0].name));",
+            "hola, Ana",
+        ),
+    ] {
+        Prueba::encender(guion).await.dice(dice).await;
     }
 }
 
 #[tokio::test]
 async fn un_bucle_infinito_se_apaga_a_las_tres() {
     let nacio = std::time::Instant::now();
-    let mut p = Prueba::encender("registro('vida'); while (true) {}").await;
+    let mut p = Prueba::encender("log('vida'); while (true) {}").await;
     p.hasta(EstadoServidor::Cayo).await;
     assert_eq!(p.marcha.motivo(), Some(Motivo::Lento));
     assert_eq!(
@@ -221,7 +255,7 @@ async fn un_bucle_infinito_se_apaga_a_las_tres() {
 #[tokio::test]
 async fn tras_una_caida_vuelve_solo() {
     let mut p = Prueba::encender(
-        "udp.alRecibir(UDP, (de, d) => { while (d[0] === 33) {} udp.mandar(UDP, de, d); });",
+        "udp.onMessage(UDP, (de, d) => { while (d[0] === 33) {} udp.send(UDP, de, d); });",
     )
     .await
     .listo()
@@ -241,9 +275,9 @@ async fn el_que_se_come_la_memoria() {
     // tiempo que la memoria.
     let mut p = Prueba::con_memoria(
         r#"
-        registro("vida");
+        log("vida");
         const v = [];
-        cada(10, () => {
+        every(10, () => {
           const t = Date.now();
           while (Date.now() - t < 200) for (let i = 0; i < 200; i++) v.push({ a: [1, 2, 3], s: "x" + v.length });
         });
@@ -265,7 +299,7 @@ async fn el_que_se_come_la_memoria() {
     let vidas = p.marcha.registro().iter().filter(|r| *r == "vida").count();
     assert_eq!(vidas, 3);
     // En pedazos grandes, el motor se entera a tiempo y el guion recibe un error normal.
-    let p = Prueba::con_memoria("const v = []; try { while (true) v.push(new Uint8Array(1 << 20)); } catch (e) { registro(e.name, v.length); }", 16).await.listo().await;
+    let p = Prueba::con_memoria("const v = []; try { while (true) v.push(new Uint8Array(1 << 20)); } catch (e) { log(e.name, v.length); }", 16).await.listo().await;
     p.dice("RangeError").await;
     let mb: usize = p.marcha.registro()[0]
         .split_once(' ')
@@ -282,7 +316,7 @@ async fn el_que_se_come_la_memoria() {
 async fn el_encierro_no_le_estorba_al_motor() {
     let p = Prueba::encender(
         r#"
-        const prueba = (que, f) => { try { registro(`${f() === true ? "bien" : "MAL"} ${que}`); } catch (e) { registro(`MAL ${que}: ${e}`); } };
+        const prueba = (que, f) => { try { log(`${f() === true ? "bien" : "MAL"} ${que}`); } catch (e) { log(`MAL ${que}: ${e}`); } };
         const antes = Date.now();
         prueba("reloj", () => antes > 1.7e12 && new Date(0).toISOString() === "1970-01-01T00:00:00.000Z");
         prueba("azar", () => new Set(Array.from({ length: 50 }, Math.random)).size === 50);
@@ -299,7 +333,7 @@ async fn el_encierro_no_le_estorba_al_motor() {
           return bien === 60;
         });
         (async () => { let n = 0; for (let i = 0; i < 100; i++) { await null; n++; } prueba("promesas", () => n === 100); })();
-        tras(30, () => prueba("esperas", () => Date.now() - antes >= 25));
+        after(30, () => prueba("esperas", () => Date.now() - antes >= 25));
         "#,
     )
     .await
@@ -326,10 +360,10 @@ async fn recursion_y_tamanos_absurdos() {
           arreglo() { new Uint8Array(2 ** 40); },
           json() { let o = {}; for (let i = 0; i < 50000; i++) o = { o }; JSON.stringify(o); },
         };
-        udp.alRecibir(UDP, (de, d) => {
-          const cual = texto.deBytes(d);
-          if (cual === "vivo") return udp.mandar(UDP, de, d);
-          registro("va " + cual);
+        udp.onMessage(UDP, (de, d) => {
+          const cual = text.fromBytes(d);
+          if (cual === "vivo") return udp.send(UDP, de, d);
+          log("va " + cual);
           trucos[cual]();
         });
         "#,
@@ -364,10 +398,10 @@ async fn el_que_manda_demasiado() {
     let p = Prueba::encender(
         r#"
         const grande = new Uint8Array(8192);
-        udp.alRecibir(UDP, (de, d) => {
-          if (d.length > 1) return udp.mandar(UDP, de, d);
-          for (let i = 0; i < 20; i++) udp.mandar(UDP, { ip: "255.255.255.255", puerto: de.puerto }, grande);
-          registro("ya mandó");
+        udp.onMessage(UDP, (de, d) => {
+          if (d.length > 1) return udp.send(UDP, de, d);
+          for (let i = 0; i < 20; i++) udp.send(UDP, { ip: "255.255.255.255", port: de.port }, grande);
+          log("ya mandó");
         });
         "#,
     )
@@ -384,7 +418,7 @@ async fn el_que_manda_demasiado() {
     let s = UdpSocket::bind((OTRO, 0)).await.unwrap();
     s.send_to(b"1", (YO, p.udp)).await.unwrap();
     p.dice("ya mandó").await;
-    p.dice("manda demasiado").await;
+    p.dice("sends too much").await;
     // Lo de después sí sale. Lo que se manda por UDP se puede perder, así que se vuelve a preguntar.
     let (mut avisos, mut lugar) = (0, vec![0; 9000]);
     let contesta = async {
@@ -414,7 +448,7 @@ async fn el_encierro_aguanta() {
 
 #[tokio::test]
 async fn el_ejemplo_que_se_reparte_funciona() {
-    let p = capsulas::leer(&Path::new(env!("CARGO_MANIFEST_DIR")).join("ejemplos/saludo")).unwrap();
+    let p = capsulas::leer(&Path::new(env!("CARGO_MANIFEST_DIR")).join("ejemplos/hello")).unwrap();
     // El ejemplo trae puertos fijos; si algo los ocupa en esta PC, la prueba no puede decir nada.
     let mut marcha = match capsulas::encender(
         &p,
@@ -440,7 +474,7 @@ async fn el_ejemplo_que_se_reparte_funciona() {
         );
     }
     let s = UdpSocket::bind((OTRO, 0)).await.unwrap();
-    assert_eq!(pregunta(&s, 47800, b"quien").await, b"Ana");
+    assert_eq!(pregunta(&s, 47800, b"who").await, b"Ana");
     let mut t = TcpStream::connect((YO, 47800)).await.unwrap();
     t.write_all(b"hola\n").await.unwrap();
     let mut lugar = [0; 64];

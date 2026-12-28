@@ -86,7 +86,7 @@ Depends: $dependencias
 Recommends: xdg-utils, xdg-desktop-portal | zenity
 Description: LAN games with your friends over the internet
  Burbuja LAN puts your friends' computers in one private, encrypted network so that
- games with a LAN mode find each other. No accounts, no server of its own.
+ games with a LAN mode find each other. No accounts.
  .
  Junta las computadoras de tus amigos en una red privada para jugar juegos LAN
  por internet, sin cuentas.

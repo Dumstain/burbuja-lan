@@ -1,9 +1,10 @@
-//! Lectura de `capsula.toml` campo por campo, para que cada error diga exactamente dónde está.
+//! Lectura de `capsule.toml` campo por campo, para que cada error diga exactamente dónde está.
 use crate::{Falla, Resultado, texto};
 use toml::{Table, Value};
 
 pub(crate) struct Tabla<'a> {
-    ruta: String,
+    /// Su campo, como `steps[1]`. Vacía si es la raíz.
+    pub ruta: String,
     datos: &'a Table,
 }
 
@@ -87,7 +88,7 @@ impl<'a> Tabla<'a> {
             .map(Some)
             .ok_or_else(|| tipo(&self.campo(clave), "un número entero", "a whole number"))
     }
-    /// Los elementos de una lista, cada uno con su campo (`red.puertos[2]`). Si falta, vacía.
+    /// Los elementos de una lista, cada uno con su campo (`network.ports[2]`). Si falta, vacía.
     pub fn lista(
         &self,
         clave: &str,
@@ -96,6 +97,14 @@ impl<'a> Tabla<'a> {
         let campo = self.campo(clave);
         let v = match self.datos.get(clave) {
             None => &[][..],
+            // `[steps]` en vez de `[[steps]]`.
+            Some(v) if v.is_table() => {
+                return Err(tipo(
+                    &campo,
+                    &format!("una lista: escribe [[{campo}]]"),
+                    &format!("a list: write [[{campo}]]"),
+                ));
+            }
             Some(v) => v
                 .as_array()
                 .ok_or_else(|| tipo(&campo, "una lista entre corchetes", "a list in brackets"))?,

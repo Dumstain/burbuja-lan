@@ -69,6 +69,11 @@ impl SalaViva {
             gente,
         }
     }
+    /// Mis señas de ahora, si ya no salgo a internet por la IP de las últimas que di: el faro cercano no le abre a esta PC hasta que los demás
+    /// la sepan.
+    pub(super) fn me_mude(&self) -> Option<Senas> {
+        self.cable.as_ref()?.senas_si_cambio(self.senas.as_ref()?)
+    }
 }
 
 impl Cerebro {
@@ -382,7 +387,16 @@ impl Cerebro {
         for id in perdidos {
             self.quitar_de_la_sala(id, false);
         }
+        self.contar_si_me_mude();
         self.contar_como_estan();
+    }
+
+    fn contar_si_me_mude(&mut self) {
+        let Some(s) = self.mi_sala() else { return };
+        let Some(senas) = s.me_mude() else { return };
+        tracing::info!("cambió mi dirección de internet: la lista se reparte otra vez");
+        s.senas = Some(senas);
+        self.repartir_lista();
     }
 }
 

@@ -92,10 +92,7 @@ impl Cerebro {
 
     pub(super) fn mirar_programa(&mut self, id: &str, programa: PathBuf, responde: Responde) {
         let Some(paquete) = self.tienda.dar(id) else {
-            return self.contestar(
-                responde,
-                Err(Problema::con(Codigo::CapsulaNoSirve, "no está instalada")),
-            );
+            return self.contestar(responde, Err(self.no_instalada()));
         };
         // Sin sala todavía no hay dirección: se enseña con una de muestra.
         let datos = self

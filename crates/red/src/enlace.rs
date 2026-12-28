@@ -21,10 +21,15 @@ use std::{
     },
     time::{Duration, Instant},
 };
-use tokio::sync::{Mutex, watch};
+use tokio::{
+    sync::{Mutex, watch},
+    time::interval_at,
+};
 
 /// Datagramas que se recogen de una vez.
 const TANDA: usize = 32;
+/// Rato sin camino directo antes de pedir el faro cercano. Si se puede ir directo, para entonces ya se sabe.
+const SIN_DIRECTO: Duration = Duration::from_secs(4);
 /// Los caminos se numeran según se abren; el que se pierde es siempre de los primeros.
 const PRIMEROS_CAMINOS: u32 = 16;
 
@@ -41,6 +46,8 @@ pub struct EstadoEnlace {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Vista {
     pub camino: Camino,
+    /// Por el faro cercano. Para quien mira es un faro como los demás, y por eso `camino` dice `Puente`.
+    pub cercano: bool,
     pub ida_y_vuelta: Option<Duration>,
     /// Bytes de paquetes del juego recibidos desde que se abrió. No cuenta cifrado ni control.
     pub entrada: u64,
@@ -63,6 +70,7 @@ pub struct Enlace {
     entrada: AtomicU64,
     salida: AtomicU64,
     avisos: watch::Receiver<EstadoEnlace>,
+    registro: Arc<Registro>,
 }
 
 impl Enlace {
@@ -76,7 +84,7 @@ impl Enlace {
         let conn = control.conexion();
         // Primero suscribirse y luego mirar: así no se escapa un cambio entre medias.
         let cambios = conn.path_events();
-        let camino = camino_de(conn);
+        let camino = camino_de(conn, &registro);
         let (tx, avisos) = watch::channel(EstadoEnlace {
             camino,
             cierre: None,
@@ -85,9 +93,10 @@ impl Enlace {
             conn.weak_handle(),
             cambios,
             control.id(),
-            registro,
+            registro.clone(),
             ficha,
             tx,
+            llame_yo,
         ));
         Ok(Enlace {
             control,
@@ -99,6 +108,7 @@ impl Enlace {
             entrada: AtomicU64::new(0),
             salida: AtomicU64::new(0),
             avisos,
+            registro,
         })
     }
 
@@ -171,9 +181,12 @@ impl Enlace {
 
     pub fn vista(&self) -> Vista {
         let caminos = self.control.conexion().paths();
+        let elegido = caminos.iter().find(|p| p.is_selected());
+        let camino = self.avisos.borrow().camino;
         Vista {
-            camino: self.avisos.borrow().camino,
-            ida_y_vuelta: caminos.iter().find(|p| p.is_selected()).map(|p| p.rtt()),
+            camino,
+            cercano: camino == Camino::Puente && elegido.as_ref().is_some_and(|p| p.is_ip()),
+            ida_y_vuelta: elegido.map(|p| p.rtt()),
             entrada: self.entrada.load(Relaxed),
             salida: self.salida.load(Relaxed),
             oidos: self.control.conexion().stats().udp_rx.datagrams,
@@ -194,7 +207,7 @@ impl Enlace {
     /// Las direcciones de la otra PC a las que se llega sin puente. No son para enseñarlas ni para el registro.
     pub fn ips_directas(&self) -> Vec<IpAddr> {
         let ip = |a: &TransportAddr| match a {
-            TransportAddr::Ip(a) => Some(a.ip()),
+            TransportAddr::Ip(a) if !self.registro.es_prestada(*a) => Some(a.ip()),
             _ => None,
         };
         let caminos = self.control.conexion().paths();
@@ -216,11 +229,26 @@ impl Enlace {
     }
 }
 
-fn camino_de(conn: &Connection) -> Camino {
+/// El faro cercano es para iroh una dirección cualquiera, pero no es ir directo.
+fn camino_de(conn: &Connection, registro: &Registro) -> Camino {
     match conn.paths().iter().find(|p| p.is_selected()) {
-        Some(p) if p.is_ip() => Camino::Directo,
-        Some(_) => Camino::Puente,
+        Some(p) => match p.remote_addr() {
+            TransportAddr::Ip(a) if !registro.es_prestada(*a) => Camino::Directo,
+            _ => Camino::Puente,
+        },
         None => Camino::Buscando,
+    }
+}
+
+/// Para el registro: sin direcciones, pero que se sepa cuál de los dos faros.
+fn por_donde(conn: &Connection, camino: Camino) -> &'static str {
+    match camino {
+        Camino::Directo => "directo",
+        Camino::Puente if conn.paths().iter().any(|p| p.is_selected() && p.is_ip()) => {
+            "por el faro cercano"
+        }
+        Camino::Puente => "por un faro lejano",
+        _ => "sin camino",
     }
 }
 
@@ -231,17 +259,32 @@ async fn vigilar(
     registro: Arc<Registro>,
     ficha: Arc<Ficha>,
     tx: watch::Sender<EstadoEnlace>,
+    llame_yo: bool,
 ) {
+    let mut antes = "";
+    let mut pulso = interval_at(tokio::time::Instant::now() + SIN_DIRECTO, SIN_DIRECTO);
     let mut fin = std::pin::pin!(debil.closed());
     let mut cambios = std::pin::pin!(cambios.fuse());
     loop {
         if let Some(conn) = debil.upgrade() {
             for p in conn.paths().iter() {
-                if let TransportAddr::Ip(a) = p.remote_addr() {
+                if let TransportAddr::Ip(a) = p.remote_addr()
+                    && !registro.es_prestada(*a)
+                {
                     registro.recordar_ip(&id, a.ip());
                 }
             }
-            let camino = camino_de(&conn);
+            let camino = camino_de(&conn, &registro);
+            let por = por_donde(&conn, camino);
+            if por != antes {
+                antes = por;
+                let ms = conn
+                    .paths()
+                    .iter()
+                    .find(|p| p.is_selected())
+                    .map(|p| p.rtt().as_millis());
+                tracing::info!("{}: {por}, {} ms", id.corta(), ms.unwrap_or_default());
+            }
             // Entre un camino y otro hay un instante sin ninguno elegido: no merece un parpadeo en la pantalla.
             if camino != Camino::Buscando || conn.paths().is_empty() {
                 tx.send_if_modified(|e| std::mem::replace(&mut e.camino, camino) != camino);
@@ -257,6 +300,16 @@ async fn vigilar(
                 return;
             }
             Some(_) = cambios.next() => {}
+            // La dirección la pide quien contestó: a quien llamó se la avisa iroh, y es él quien abre los caminos. Pero si aquí ya hay una,
+            // también le sirve a quien llamamos. Se sigue avisando mientras se usa, o se devolvería.
+            _ = pulso.tick() => {
+                if let Some(c) = debil.upgrade()
+                    && camino_de(&c, &registro) == Camino::Puente
+                {
+                    let lejano = c.paths().iter().any(|p| p.is_selected() && !p.is_ip());
+                    registro.lejos(&id, lejano && !llame_yo);
+                }
+            }
         }
     }
 }

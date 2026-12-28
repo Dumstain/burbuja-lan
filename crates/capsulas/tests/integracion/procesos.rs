@@ -198,8 +198,8 @@ fn si_muere_burbuja_muere_el_encerrado() {
     let _turno = TURNO.blocking_lock();
     // Uno tranquilo y uno dando vueltas, que no se enteraría de que le cerraron la entrada.
     for guion in [
-        "registro('ya')",
-        "registro('ya'); tras(10, () => { while (true) {} });",
+        "log('ya')",
+        "log('ya'); after(10, () => { while (true) {} });",
     ] {
         let c = capsula_ocupada(guion);
         let mut padre = Command::new(EJECUTABLE)
@@ -208,7 +208,7 @@ fn si_muere_burbuja_muere_el_encerrado() {
             .spawn()
             .unwrap();
         let mut salida = BufReader::new(padre.stdout.take().unwrap()).lines();
-        assert!(salida.any(|r| r.unwrap().starts_with("Listo")));
+        assert!(salida.any(|r| r.unwrap().starts_with("Ready")));
         std::thread::sleep(Duration::from_millis(100));
         assert_eq!(hijos(padre.id()).len(), 1, "{guion}");
         padre.kill().unwrap(); // de golpe, sin que alcance a despedirse
@@ -221,15 +221,15 @@ fn si_muere_burbuja_muere_el_encerrado() {
 async fn el_programa_muere_con_la_sala_y_con_sus_hijos() {
     let _turno = TURNO.lock().await;
     // El «servidor de la persona» es el propio probador, que a su vez abre un hijo.
-    let c = capsula_ocupada("registro('ya')");
+    let c = capsula_ocupada("log('ya')");
     let programa = Path::new(EJECUTABLE);
     let nombre = programa.file_name().unwrap().to_str().unwrap();
     let ficha = Carpeta::nueva();
     let escribir_ficha = |argumento: &str, listo: &str| {
         let toml = format!(
-            "formato = 1\nid = \"prog\"\nnombre = \"P\"\nautor = \"A\"\nversion = \"1\"\nlicencia = \"MIT\"\nclase = \"programa\"\n[resumen]\nes = \"x\"\n[programa]\nnombre = {{ es = \"S\" }}\nbusca = [\"{nombre}\"]\nargumentos = ['{argumento}']\n{listo}"
+            "format = 1\nid = \"prog\"\nname = \"P\"\nauthor = \"A\"\nversion = \"1\"\nlicense = \"MIT\"\nkind = \"program\"\n[summary]\nes = \"x\"\n[program]\nname = {{ es = \"S\" }}\nfiles = [\"{nombre}\"]\nargs = ['{argumento}']\n{listo}"
         );
-        fs::write(ficha.0.join("capsula.toml"), toml).unwrap();
+        fs::write(ficha.0.join("capsule.toml"), toml).unwrap();
         capsulas::leer(&ficha.0).unwrap()
     };
     let sala = DatosSala {
@@ -240,7 +240,7 @@ async fn el_programa_muere_con_la_sala_y_con_sus_hijos() {
         mi_ip: crate::apoyo::YO,
     };
 
-    let p = escribir_ficha(c.0.to_str().unwrap(), "listo = \"Listo\"");
+    let p = escribir_ficha(c.0.to_str().unwrap(), "ready = \"Ready\"");
     let orden = capsulas::preparar(&p, programa, &sala).unwrap();
     let mut marcha = orden.encender().await.unwrap();
     assert_eq!(marcha.estado(), EstadoServidor::Encendiendo);
@@ -268,7 +268,7 @@ async fn el_programa_muere_con_la_sala_y_con_sus_hijos() {
     assert_eq!(marcha.cambio().await, EstadoServidor::Cayo);
     let dijo = marcha.registro();
     assert!(
-        matches!(&dijo[..], [porque, codigo] if porque.contains("no existe") && codigo.contains("código 1")),
+        matches!(&dijo[..], [porque, codigo] if porque.contains("does not exist") && codigo.contains("code 1")),
         "{dijo:?}"
     );
 }
@@ -279,14 +279,14 @@ async fn el_programa_muere_con_la_sala_y_con_sus_hijos() {
 #[test]
 fn el_encerrado_se_deja_mirar_y_no_tiene_red() {
     let _turno = TURNO.blocking_lock();
-    let c = capsula_ocupada("registro('ya')");
+    let c = capsula_ocupada("log('ya')");
     let mut padre = Command::new(EJECUTABLE)
         .arg(&c.0)
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
     let mut salida = BufReader::new(padre.stdout.take().unwrap()).lines();
-    assert!(salida.any(|r| r.unwrap().starts_with("Listo")));
+    assert!(salida.any(|r| r.unwrap().starts_with("Ready")));
     let [encerrado] = hijos(padre.id())[..] else {
         panic!("se esperaba un solo hijo: {:?}", hijos(padre.id()))
     };

@@ -20,20 +20,20 @@ FUERA = ("SinTarjeta", "Abierta")
 # Donde escucha el anfitrión de juego_lan.py: (puerto, es UDP).
 PUERTOS = {(28301, True), (28302, False), (28304, True)}
 JUEGO = "Partida de prueba"
-CAPSULA = """formato = 1
+CAPSULA = """format = 1
 id = "partida-de-prueba"
-nombre = "Partida de prueba"
-autor = "Burbuja"
+name = "Partida de prueba"
+author = "Burbuja"
 version = "1.0.0"
-licencia = "MIT"
-clase = "receta"
-[resumen]
-es = "Para red_real.py"
+license = "MIT"
+kind = "recipe"
+[summary]
 en = "For red_real.py"
-[juego]
-ejecutables = ["partida.exe", "partida"]
-[lanzar]
-invitado = ["juego_lan.py", "entrar", "--anfitrion", "{ip_anfitrion}"]
+es = "Para red_real.py"
+[game]
+executables = ["partida.exe", "partida"]
+[launch]
+guest = ["juego_lan.py", "entrar", "--anfitrion", "{host_ip}"]
 """
 # De este lado del corte se tiene que notar antes de que la red dé el enlace por muerto, que son unos 20 s.
 SE_NOTA = 6
@@ -81,7 +81,7 @@ def agregar_juego(a, c):
 def instalar_capsula(a, c):
     carpeta = Path(a.datos, "capsula-de-prueba").resolve()
     carpeta.mkdir(parents=True, exist_ok=True)
-    (carpeta / "capsula.toml").write_text(CAPSULA, encoding="utf-8")
+    (carpeta / "capsule.toml").write_text(CAPSULA, encoding="utf-8")
     # Solo se instala lo que se miró.
     c.mandar({"MirarCapsula": str(carpeta)})
     c.mandar({"InstalarCapsula": str(carpeta)})
@@ -465,7 +465,7 @@ def main():
         s.add_argument("--nombre")
         s.add_argument("--juego", default=str(Path(__file__).with_name("juego_lan.py")))
         s.add_argument("--plazo", type=float, default=1.0, help="multiplica todos los límites de tiempo")
-    papeles.choices["invitado"].add_argument("--ocultar-ip", action="store_true", help="la segunda vez entra con «Ocultar mi IP» encendido")
+    papeles.choices["invitado"].add_argument("--ocultar-ip", action="store_true", help="la segunda vez entra con la conexión en Oculta")
     papeles.choices["anfitrion"].add_argument("--invitados", type=int, default=2)
     papeles.choices["anfitrion"].add_argument("--segundos-juego", type=int, default=240)
     s = papeles.add_parser("juntar")

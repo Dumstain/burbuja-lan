@@ -99,7 +99,7 @@ async fn al_que_no_suelta_el_procesador_se_le_apaga_por_lento() {
         if cae {
             assert_eq!(motivo, Ok(Some(Motivo::Lento)));
             assert_eq!(nacio.elapsed().as_secs(), 7);
-            assert_eq!(marcha.registro(), ["usa demasiado procesador"]);
+            assert_eq!(marcha.registro(), ["uses too much CPU"]);
         } else {
             assert!(motivo.is_err(), "usaba lo permitido: {motivo:?}");
         }

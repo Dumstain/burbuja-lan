@@ -1,5 +1,5 @@
 # A mano. Abre una burbuja de verdad por internet entre tres máquinas de GitHub (anfitrión Windows, invitados Linux y
-# Windows), con la tarjeta de red de verdad. El de Linux entra la segunda vez con «Ocultar mi IP». El resumen queda en el trabajo «Informe».
+# Windows), con la tarjeta de red de verdad. El de Linux entra la segunda vez con su conexión en Oculta. El resumen queda en el trabajo «Informe».
 # En un repositorio público cualquiera con cuenta puede bajar los artefactos mientras corre, incluido el enlace de la sala:
 # por eso el anfitrión lo renueva en cuanto entran los invitados, y la sala no vive más que esta prueba.
 name: Red real

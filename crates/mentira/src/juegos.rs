@@ -282,7 +282,7 @@ fn leer_capsula(ruta: &Path, en: bool) -> Result<Capsula, Problema> {
         .split_at_checked(corte)
         .filter(|(_, fin)| fin.eq_ignore_ascii_case(".burbuja"))
         .map(|(stem, _)| stem)
-        .or_else(|| (nombre == "capsula.toml").then_some("capsula"));
+        .or_else(|| (nombre == "capsule.toml").then_some("capsule"));
     let Some(stem) = stem.filter(|s| !s.is_empty() && ruta.is_file()) else {
         return Err(Problema::con(
             Codigo::CapsulaNoSirve,

@@ -35,5 +35,5 @@ windows-sys = { workspace = true, features = ["Win32_Storage_FileSystem", "Win32
 # Para quien hace cápsulas: comprueba una y prueba su servidor sin abrir Burbuja. También lo usan las pruebas, que
 # necesitan un ejecutable que entienda `--capsula`.
 [[bin]]
-name = "probar-capsula"
-path = "src/bin/probar-capsula.rs"
+name = "check-capsule"
+path = "src/bin/check-capsule.rs"

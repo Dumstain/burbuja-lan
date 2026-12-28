@@ -153,7 +153,7 @@ fn util(a: &SocketAddr, prueba: bool) -> bool {
     a.port() != 0 && !mala && (prueba || !ip.is_loopback())
 }
 
-fn privada(ip: IpAddr) -> bool {
+pub(crate) fn privada(ip: IpAddr) -> bool {
     match ip.to_canonical() {
         // 100.64.0.0/10 es de operadores: tampoco se llega desde fuera.
         IpAddr::V4(v) => {

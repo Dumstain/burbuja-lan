@@ -10,7 +10,7 @@ use comun::{
     api::{Codigo, Conexion, Presencia, Resultado},
     enlace::Pase,
 };
-use red::Senas;
+use red::{Puentes, Senas};
 use std::time::{Duration, Instant};
 
 /// Entre un «¿sigues ahí?» y otro.
@@ -254,6 +254,22 @@ impl Cerebro {
         self.decir(anfitrion, MsjPuerta::Aqui { sala, senas, firma });
     }
 
+    /// Es volver sin haberme ido: quien abrió la burbuja me da el lugar que ya tengo, apunta las señas nuevas y reparte la lista. Si ahora no
+    /// hay cómo decírselo, será en otro pulso.
+    fn avisar_si_me_mude(&mut self) {
+        let Some(s) = self.sala.as_ref().filter(|s| s.ocultando_ip != Some(true)) else {
+            return;
+        };
+        let Some(senas) = s.me_mude() else { return };
+        let (anfitrion, vuelvo) = (s.anfitrion, Some(s.clave));
+        // Quien puso su propio faro no usa el cercano.
+        let propio = matches!(self.puentes(), Puentes::Propio(_));
+        if !propio && self.decir(anfitrion, MsjPuerta::QuieroEntrar { pase: None, vuelvo }) {
+            tracing::info!("cambió mi dirección de internet: se le dice a quien abrió la burbuja");
+            self.dar_senas(senas);
+        }
+    }
+
     /// Insiste, y se rinde cuando ya no tiene sentido.
     pub(super) fn pulso_de_invitado(&mut self) {
         let t = &self.o.tiempos;
@@ -265,7 +281,7 @@ impl Cerebro {
         if s.etapa == Etapa::Dentro {
             if ve {
                 (s.espero_desde, s.con_red_desde) = (None, None);
-                return;
+                return self.avisar_si_me_mude();
             }
             let desde = *s.espero_desde.get_or_insert_with(Instant::now);
             if self.red == Conexion::Lista {
@@ -299,5 +315,116 @@ impl Cerebro {
             s.ultimo_toque = Instant::now();
             self.buscar_al_anfitrion();
         }
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use crate::{
+        Opciones,
+        guardado::{Escritor, Recuerdos},
+        hilos::Hilos,
+        imagenes::Album,
+        pruebas::Carpeta,
+    };
+    use comun::api::Suceso;
+    use red::{Cable, Escenario, OpcionesCable, OpcionesPuerta, Puerta};
+    use std::sync::Arc;
+    use tokio::{
+        sync::mpsc::unbounded_channel,
+        time::{sleep, timeout},
+    };
+
+    fn cerebro(c: &Carpeta) -> Cerebro {
+        Cerebro::nuevo(
+            Opciones::nuevas(c.ruta()),
+            Recuerdos::leer(c.ruta()).unwrap(),
+            Escritor::nuevo(c.ruta().into(), Duration::ZERO, |_| {}).unwrap(),
+            Arc::new(Album::abrir(c.ruta())),
+            Arc::default(),
+            Hilos::default(),
+            unbounded_channel().0,
+        )
+    }
+
+    /// Beto ya juega en la burbuja de Ana cuando su módem le da otra IP.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn si_me_mudo_se_sabe_una_vez_y_sigo_en_mi_lugar() {
+        let prueba = async {
+            let mundo = Escenario::nuevo().await;
+            let carpetas = ["Ana", "Beto"].map(Carpeta::nueva);
+            let [mut ana, mut beto] = carpetas.each_ref().map(cerebro);
+            let puerta = async |de: &Cerebro, otro: Id| {
+                let mut o =
+                    OpcionesPuerta::nuevas(de.llave.clone(), mundo.puentes(), [otro].into());
+                o.anunciar_numero = false;
+                Puerta::abrir(o).await.unwrap()
+            };
+            let (pa, pb) = (puerta(&ana, beto.yo).await, puerta(&beto, ana.yo).await);
+            let hilo = loop {
+                match pb.llamar(ana.yo).await {
+                    Ok(h) => break h,
+                    Err(_) => sleep(Duration::from_millis(100)).await,
+                }
+            };
+            let oye = pa.contestar().await.unwrap();
+            beto.adoptar(Arc::new(hilo));
+
+            let o = OpcionesCable {
+                puentes: mundo.puentes(),
+                ..OpcionesCable::default()
+            };
+            let cable = Arc::new(Cable::abrir(o).await.unwrap());
+            // Lo que dijo al entrar, sin la IP de ahora.
+            let de_antes = Senas::inventadas(cable.id(), None, vec![]);
+            ana.estrenar_sala(ana.yo, "Ana".into(), true, Etapa::Dentro);
+            let a = ana.sala.as_mut().unwrap();
+            (a.red, a.senas) = (Some(7), Some(Senas::inventadas(ana.yo, None, vec![])));
+            let (clave, pase) = (a.clave, a.pase);
+            ana.quiere_entrar(beto.yo, Some(pase), None);
+            let firma = Firma::nueva(&beto.llave, &clave, ana.yo, de_antes.id());
+            ana.trajo_senas(beto.yo, clave, de_antes.clone(), firma);
+            let version = ana.sala.as_ref().unwrap().version;
+            beto.estrenar_sala(ana.yo, "Ana".into(), false, Etapa::Dentro);
+            let b = beto.sala.as_mut().unwrap();
+            (b.clave, b.red, b.lugar) = (clave, Some(7), 2);
+            (b.cable, b.senas) = (Some(cable.clone()), Some(de_antes.clone()));
+            while cable.senas_si_cambio(&de_antes).is_none() {
+                sleep(Duration::from_millis(50)).await;
+            }
+
+            let mut avisa = |oculta, faro: Option<&str>| {
+                beto.sala.as_mut().unwrap().ocultando_ip = Some(oculta);
+                beto.ajustes.puente = faro.map(Into::into);
+                beto.avisar_si_me_mude();
+                beto.sala.as_ref().unwrap().senas.clone().unwrap()
+            };
+            assert_eq!(avisa(true, None), de_antes, "va en Oculta");
+            let propio = Some("https://faro.ejemplo.org");
+            assert_eq!(avisa(false, propio), de_antes, "tiene su propio faro");
+            let nuevas = avisa(false, None);
+            assert!(!nuevas.sin_ip());
+            assert_eq!(avisa(false, None), nuevas);
+            beto.decir(ana.yo, MsjPuerta::YaNoQuiero);
+
+            let mut dichos = 0;
+            loop {
+                match oye.recibir::<MsjPuerta>().await.unwrap() {
+                    MsjPuerta::YaNoQuiero => break,
+                    m => ana.por_la_puerta(beto.yo, m),
+                }
+                dichos += 1;
+            }
+            assert_eq!(dichos, 3, "hola, quiero volver y aquí estoy");
+            let s = ana.sala.as_ref().unwrap();
+            let p = s.persona(beto.yo).unwrap();
+            assert_eq!((s.gente.len(), p.lugar, &p.senas), (1, 2, &nuevas));
+            assert!(s.version > version && s.lugares.is_empty());
+            assert_eq!(ana.sucesos, [Suceso::Entro(beto.yo)], "no entró otra vez");
+        };
+        timeout(Duration::from_secs(90), prueba)
+            .await
+            .expect("tardó demasiado");
     }
 }

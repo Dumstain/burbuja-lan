@@ -56,7 +56,7 @@ impl fmt::Display for OrdenPrograma {
 pub fn preparar(paquete: &Paquete, elegido: &Path, sala: &DatosSala) -> Resultado<OrdenPrograma> {
     let Clase::Programa(ficha) = &paquete.manifiesto.clase else {
         return Err(Falla::nueva(
-            "clase",
+            "kind",
             "esta cápsula no enciende un programa",
             "this capsule does not start a program",
         ));
@@ -75,21 +75,21 @@ pub fn preparar(paquete: &Paquete, elegido: &Path, sala: &DatosSala) -> Resultad
     if !ficha.busca.iter().any(es_ese) {
         let lista = ficha.busca.join(", ");
         return Err(Falla::nueva(
-            "programa",
+            "program",
             format!("hay que elegir uno de estos archivos: {lista}"),
             format!("pick one of these files: {lista}"),
         ));
     }
     if !elegido.is_absolute() || !elegido.is_file() {
         return Err(Falla::nueva(
-            "programa",
+            "program",
             format!("no existe {nombre}"),
             format!("{nombre} does not exist"),
         ));
     }
     if es_de_windows(elegido) {
         return Err(Falla::nueva(
-            "programa",
+            "program",
             format!("{nombre} es una herramienta de Windows, no un servidor"),
             format!("{nombre} is a Windows tool, not a server"),
         ));
@@ -103,7 +103,7 @@ pub fn preparar(paquete: &Paquete, elegido: &Path, sala: &DatosSala) -> Resultad
             }
             let archivo = elegido.to_str().ok_or_else(|| {
                 Falla::nueva(
-                    "programa",
+                    "program",
                     "la ruta tiene letras ilegibles",
                     "the path has unreadable characters",
                 )
@@ -111,7 +111,7 @@ pub fn preparar(paquete: &Paquete, elegido: &Path, sala: &DatosSala) -> Resultad
             argumentos.push(archivo.into());
             buscar(i).ok_or_else(|| {
                 Falla::nueva(
-                    "programa.con",
+                    "program.run_with",
                     format!("hace falta tener instalado {}", i.nombre()),
                     format!("{} must be installed", i.nombre()),
                 )
@@ -185,13 +185,13 @@ impl OrdenPrograma {
         let falla = |e: io::Error| {
             if e.raw_os_error() == Some(740) && cfg!(windows) {
                 return Falla::nueva(
-                    "programa",
+                    "program",
                     "pide permisos de administrador; Burbuja no los da",
                     "asks for administrator rights; Burbuja does not grant them",
                 );
             }
             Falla::nueva(
-                "programa",
+                "program",
                 format!("no se pudo abrir ({:?})", e.kind()),
                 format!("could not be opened ({:?})", e.kind()),
             )
@@ -282,7 +282,7 @@ async fn cuidar(
             fin = &mut proceso.fin => {
                 let _ = timeout(LO_ULTIMO, callado).await;
                 if let Some(codigo) = fin.ok().and_then(|f| f.codigo) {
-                    diario.anotar(&format!("(terminó con el código {codigo})"));
+                    diario.anotar(&format!("(exited with code {codigo})"));
                 }
                 diario.poner_motivo(Motivo::Cayo);
                 estado.send_replace(EstadoServidor::Cayo);

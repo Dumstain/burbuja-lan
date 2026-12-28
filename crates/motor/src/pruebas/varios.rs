@@ -119,7 +119,7 @@ fn apagar_con_todo_encendido() {
     sala_de(&[ana, beto, caro]);
     ana.instalar(SALUDO.as_ref());
     ana.bien(Orden::UsarCapsula {
-        id: "saludo".into(),
+        id: "hello".into(),
         programa: None,
     });
     ana.espera("con servidor", |e| {
