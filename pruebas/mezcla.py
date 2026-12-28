@@ -211,9 +211,10 @@ class Persona:
         return self.c.sala().get("capsula") or {}
 
     def pasos(self):
-        """La dirección que dan los pasos y si nombran a esa persona."""
-        p = next(iter(self.capsula().get("pasos", [])), {})
-        return next((q for q in self.gente if self.ids.get(q) and self.nombre(q) in p.get("texto", "") and p.get("copiar") == self.ip(q)), None)
+        """Con quién dicen los pasos que entre: el que la nombra y da su dirección. Puede no ser el primero."""
+        pasos = self.capsula().get("pasos", [])
+        dice = lambda q: any(self.nombre(q) in p.get("texto", "") and p.get("copiar") == self.ip(q) for p in pasos)
+        return next((q for q in self.gente if self.ids.get(q) and dice(q)), None)
 
     def reparto(self, cual):
         """A quién le llegó la cápsula que comparto (`tienen`), o a quién no le puede llegar (`no_pueden`)."""
@@ -517,6 +518,7 @@ class Persona:
         c.esperar("los pasos para entrar con la invitada", lambda: self.pasos() == NUEVA or None, PLAZOS["orden"])
         cap = self.capsula()
         exige((cap["id"], cap["entrada"]) == ("", "PorPasos"), f"su cápsula dice {cap['id']!r}, {cap['entrada']}")
+        exige(cap["pasos"][0]["copiar"] is None, "antes de la dirección no le explica que entre a mano")
         detalle["pasos"] = [p["texto"] for p in cap["pasos"]]
 
     def no_se_puede_alojar(self):
