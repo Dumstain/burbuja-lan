@@ -206,7 +206,8 @@ impl Mesa {
             .map(|n| n.caja.center());
         lugares.find(|p| alturas.iter().any(|y| (y - p.y).abs() < 20.))
     }
-    pub fn apretar(&mut self, p: eframe::egui::Pos2) {
+    /// Falso si en el cuadro del clic nada contestó y eso ya no se podía tocar.
+    pub fn apretar(&mut self, p: eframe::egui::Pos2, se_puede: impl Fn(&Mesa) -> bool) -> bool {
         let aprieta = |pressed| Event::PointerButton {
             pos: p,
             button: PointerButton::Primary,
@@ -214,9 +215,14 @@ impl Mesa {
             modifiers: Modifiers::NONE,
         };
         self.cuadro(vec![Event::PointerMoved(p)]);
+        let van = self.sonidos.len();
         // En el mismo cuadro: con la PC ocupada, dos cuadros pueden tardar tanto que ya no cuenta como un toque.
         self.cuadro(vec![aprieta(true), aprieta(false)]);
+        // Todo lo que contesta a un toque suena en ese mismo cuadro.
+        let suena = |s: &Sonido| matches!(s, Sonido::Gota | Sonido::Hoja | Sonido::Cambio(_));
+        let conto = self.sonidos[van..].iter().any(suena) || se_puede(self);
         self.cuadro(vec![]);
+        conto
     }
     pub fn tecla(&mut self, key: Key) {
         for pressed in [true, false] {

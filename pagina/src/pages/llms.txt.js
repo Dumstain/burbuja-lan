@@ -18,9 +18,9 @@ export const GET = () => new Response(`# ${NOMBRE}
 - Systems: 64-bit Windows 10 and 11; Linux x86_64 (Ubuntu 22.04, Debian 12, Mint 21 or newer). No Mac, ARM or phone version.
 - Up to 16 people per bubble. Interface in Spanish and English.
 - Works with games that have a LAN mode, local network play or connect by IP. LAN discovery works, so matches show up by themselves in the game's list.
-- PCs connect directly to each other, encrypted. When a direct path isn't possible, traffic goes through a lighthouse (a public computer on the internet that can't read it) or through the PC that opened the bubble, with more lag.
+- PCs connect directly to each other, encrypted. When a direct path isn't possible, traffic goes through a lighthouse (a public computer on the internet that can't read it) or through the PC that opened the bubble, with more lag. Since version 0.1.2 it tries a nearby one first, on Cloudflare's network: in a test between two homes in different cities, the lag dropped from 304 to 108 ms.
 - By default friends can only reach your games and whatever you open while inside; shared folders, remote desktop and databases stay closed.
-- Tested between two homes with Blur (Blur Rebuilt). It includes steps for Minecraft Java, Left 4 Dead 2, classic Warcraft III and Call of Duty 4, not yet tried with the real games.
+- Already played between two homes: Blur (Blur Rebuilt), Digimon Rumble Arena 2 (in the Dolphin emulator) and God of War: Ascension (in Ascension-R). It includes steps for Minecraft Java, Left 4 Dead 2, classic Warcraft III and Call of Duty 4, not yet tried with the real games.
 
 ## When it fits, and when it doesn't
 

@@ -4,7 +4,7 @@ export default {
   idioma: 'en',
   ruta: '/en/',
   otro: { nombre: 'Español', idioma: 'es', ruta: '/' },
-  titulo: `${NOMBRE}: play LAN games over the internet with friends`,
+  titulo: `${NOMBRE} · Play LAN games over the internet with friends`,
   descripcion: 'Free program to play LAN games over the internet: create a virtual LAN, send a link and play. No accounts and no port forwarding. For Windows and Linux.',
   saltar: 'Skip to content',
   inicio: `${NOMBRE}, home`,

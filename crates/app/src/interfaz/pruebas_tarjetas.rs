@@ -115,3 +115,35 @@ fn un_doble_clic_contesta_a_una_sola_persona() {
         }
     }
 }
+
+/// Al saberse el número de quien pide amistad, su tarjeta crece. Si pasa justo al contestar, hay que volver a leerla.
+#[test]
+fn el_toque_no_contesta_una_tarjeta_que_cambio_en_ese_momento() {
+    if lienzo::se_salta() {
+        return;
+    }
+    let l = Lienzo::nuevo(8, 8).unwrap();
+    for boton_de in ["Aceptar", "Ahora no"] {
+        let mut m = ante_la_escena(&l, "casa", MEDIDAS[1]);
+        let mut e = (*m.motor.estado()).clone();
+        e.solicitudes = vec![Solicitud {
+            de: Persona([7; 32]),
+            nombre: "Beto".into(),
+            numero: String::new(),
+            foto: e.yo.foto.clone(),
+            cuando: 0,
+        }];
+        let motor = m.con_estado(e.clone());
+        m.pasar(3.);
+        let p = m.caja(boton_de).center();
+        m.cuadro(vec![Event::PointerMoved(p)]);
+        e.solicitudes[0].numero = format!("{:016}", 7);
+        *motor.estado.lock().unwrap() = Arc::new(e);
+        m.cuadro(vec![boton(p, true), boton(p, false)]);
+        m.pasar(0.3);
+        assert_eq!(atender(&motor), 0, "«{boton_de}»");
+        m.pasar(1.);
+        m.tocar(boton_de);
+        assert_eq!(atender(&motor), 1, "«{boton_de}»");
+    }
+}

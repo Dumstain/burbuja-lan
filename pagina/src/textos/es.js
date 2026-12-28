@@ -4,7 +4,7 @@ export default {
   idioma: 'es',
   ruta: '/',
   otro: { nombre: 'English', idioma: 'en', ruta: '/en/' },
-  titulo: `${NOMBRE}: juega juegos LAN por internet con tus amigos`,
+  titulo: `${NOMBRE} · Juega juegos LAN por internet con tus amigos`,
   descripcion: 'Programa gratis para jugar juegos LAN por internet: crea una red LAN virtual, manda un enlace y jueguen. Sin cuentas ni abrir puertos. Windows y Linux.',
   saltar: 'Ir al contenido',
   inicio: `${NOMBRE}, inicio`,

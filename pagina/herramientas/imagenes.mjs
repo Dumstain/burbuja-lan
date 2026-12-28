@@ -57,7 +57,7 @@ if (!que || que === 'iconos') {
   const grande = readFileSync(join(PUBLICO, 'icono.svg')), chico = readFileSync(join(PUBLICO, 'icono-chico.svg'));
   const elChico = lado => sharp(chico, { density: 72 * lado / 32 * 4 }).resize(lado);
   const dibujar = lado => lado < 40 ? elChico(lado) : sharp(grande, { density: 72 * lado / 256 * 4 }).resize(lado);
-  for (const lado of [48, 192, 512]) await dibujar(lado).png().toFile(join(PUBLICO, `icono-${lado}.png`));
+  for (const lado of [48, 96, 192, 512]) await dibujar(lado).png().toFile(join(PUBLICO, `icono-${lado}.png`));
   await dibujar(256).png().toFile(join(RECURSOS, 'icono.png'));
   // La burbujita del techo mide 20 puntos: aquí va a 100, 125, 150 y 200 %.
   for (const lado of [20, 25, 30, 40]) await elChico(lado).png({ compressionLevel: 9 }).toFile(join(RECURSOS, 'marca', `${lado}.png`));
@@ -71,6 +71,8 @@ if (!que || que === 'iconos') {
   const imagenes = [];
   for (const lado of [16, 20, 24, 32, 40, 48, 64, 128, 256]) imagenes.push({ lado, datos: lado === 256 ? await dibujar(lado).png().toBuffer() : mapaDeBits(lado, await dibujar(lado).ensureAlpha().raw().toBuffer()) });
   writeFileSync(join(RECURSOS, 'icono.ico'), ico(imagenes));
+  // Los buscadores también lo piden en /favicon.ico, aunque la página diga otra dirección.
+  writeFileSync(join(PUBLICO, 'favicon.ico'), ico(imagenes.filter(({ lado }) => [16, 32, 48].includes(lado))));
   console.log('iconos listos');
 }
 

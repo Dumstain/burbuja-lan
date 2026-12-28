@@ -66,7 +66,8 @@ Does the game need something else? That's what **capsules** are for. The communi
 on the host's PC, or a way to start a server the host already has, if they approve it. Some take you straight into your friend's match with one tap.
 [How to make one](docs/capsules.md).
 
-This is a first release. Blur has already been played between two homes; many other real games haven't been tried that way yet. If the match doesn't show up,
+It's a young program. Blur, Digimon Rumble Arena 2 (in Dolphin) and God of War: Ascension (in Ascension-R) have already been played between two homes; many other
+games haven't been tried that way yet. If the match doesn't show up,
 close the game and open it again with the bubble already open. If the game accepts an IP, click your friend and copy "Their address here". In the **Shield**, "Test the network" tells you who can hear you.
 Still nothing? [Tell us](https://github.com/Dumstain/burbuja-lan/issues).
 

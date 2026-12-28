@@ -46,7 +46,7 @@ export const GUIAS = [
 <li><strong>Apaga otras redes virtuales</strong> para probar. Burbuja funciona con Radmin VPN o Hamachi encendidos, pero así descartas una causa.</li>
 </ul>
 <h2>¿Va a ir lento?</h2>
-<p>Las computadoras se conectan directo entre ellas siempre que se puede, así que el retraso es el que hay entre tu internet y el de tus amigos. Si no se puede ir directo, todo pasa por un faro, una computadora pública de internet que no puede leer lo que mandas: hay más retraso, y si el faro queda lejos solo alcanza para juegos ligeros. Toca a esa persona y Burbuja te dice por dónde van.</p>
+<p>Las computadoras se conectan directo entre ellas siempre que se puede, así que el retraso es el que hay entre tu internet y el de tus amigos. Si no se puede ir directo, todo pasa por un faro, una computadora pública de internet que no puede leer lo que mandas, y hay más retraso. Primero busca uno cercano; si solo queda uno lejano, alcanza para juegos ligeros. Toca a esa persona y Burbuja te dice por dónde van.</p>
 <h2>¿Es seguro?</h2>
 <p>Tus amigos solo alcanzan tu juego y lo que abras estando dentro. Tus carpetas compartidas, tu impresora y el escritorio remoto quedan cerrados. Aun así, es para jugar con gente de confianza: quien entra a tu burbuja podría averiguar tu dirección de internet. Si no quieres eso, elige la conexión «Oculta, más lenta» antes de entrar.</p>
 <h2>Guías por juego</h2>
@@ -88,7 +88,7 @@ export const GUIAS = [
 <li><strong>Turn off other virtual networks</strong> as a test. Burbuja works with Radmin VPN or Hamachi running, but this rules out one cause.</li>
 </ul>
 <h2>Will it be slow?</h2>
-<p>Your computers connect directly to each other whenever they can, so the lag is whatever there is between your internet and your friends’. If a direct path isn’t possible, everything goes through a lighthouse, a public computer on the internet that can’t read what you send: there is more lag, and if the lighthouse is far away it’s only enough for light games. Tap that person and Burbuja tells you which way you’re going.</p>
+<p>Your computers connect directly to each other whenever they can, so the lag is whatever there is between your internet and your friends’. If a direct path isn’t possible, everything goes through a lighthouse, a public computer on the internet that can’t read what you send, and there is more lag. It tries a nearby one first; if only a far one is left, it’s enough for light games. Tap that person and Burbuja tells you which way you’re going.</p>
 <h2>Is it safe?</h2>
 <p>Your friends can only reach your game and whatever you open while you’re inside. Your shared folders, your printer and remote desktop stay closed. Still, it’s meant for people you trust: whoever joins your bubble could find out your internet address. If you’d rather avoid that, choose the “Hidden, slower” connection before you join.</p>
 <h2>Guides by game</h2>
@@ -225,7 +225,7 @@ ${tabla(['Dato', 'Burbuja LAN'], [
 <p>Tus amigos solo alcanzan tus juegos y lo que abras estando dentro. Las carpetas compartidas, el escritorio remoto y las bases de datos quedan cerrados, y cada conexión va cifrada. Quien entra a tu burbuja podría averiguar tu dirección de internet; la conexión «Oculta, más lenta» lo evita.</p>
 <p>El programa no está firmado con un certificado de Windows, así que Windows avisa la primera vez. Cada versión trae su huella SHA-256 para comprobar el archivo.</p>
 <h2>¿Con qué juegos se ha probado?</h2>
-<p>Blur, con Blur Rebuilt, ya se jugó entre dos casas. También trae los pasos de Minecraft Java, Left 4 Dead 2, Warcraft III clásico y Call of Duty 4, que todavía no se prueban con el juego real. La comunidad puede agregar otros con un archivo pequeño, que se llama cápsula.</p>
+<p>Ya se jugaron entre dos casas Blur (con Blur Rebuilt), Digimon Rumble Arena 2 (en el emulador Dolphin) y God of War: Ascension (en Ascension-R). También trae los pasos de Minecraft Java, Left 4 Dead 2, Warcraft III clásico y Call of Duty 4, que todavía no se prueban con el juego real. La comunidad puede agregar otros con un archivo pequeño, que se llama cápsula.</p>
 <h2>¿En qué se diferencia de Hamachi o Radmin VPN?</h2>
 <p>Hacen algo parecido. Burbuja está hecha para jugar: no pide cuenta, funciona en Windows y Linux, y de fábrica tus amigos solo alcanzan tus juegos y lo que abras estando dentro. Hamachi es gratis hasta 5 computadoras por red, y Radmin VPN es solo para Windows. Aquí está la <a href="/alternativa-a-hamachi">comparación completa</a>.</p>
 <h2>¿Quién lo hace?</h2>
@@ -268,7 +268,7 @@ ${tabla(['Fact', 'Burbuja LAN'], [
 <p>Your friends can only reach your games and whatever you open while you’re inside. Shared folders, remote desktop and databases stay closed, and every connection is encrypted. Whoever joins your bubble could find out your internet address; the “Hidden, slower” connection prevents that.</p>
 <p>The program isn’t signed with a Windows certificate, so Windows warns you the first time. Every version comes with its SHA-256 fingerprint so you can check the file.</p>
 <h2>Which games has it been tested with?</h2>
-<p>Blur, with Blur Rebuilt, has already been played between two homes. It also includes the steps for Minecraft Java, Left 4 Dead 2, classic Warcraft III and Call of Duty 4, which haven’t been tried with the real games yet. The community can add others with a small file called a capsule.</p>
+<p>Blur (with Blur Rebuilt), Digimon Rumble Arena 2 (in the Dolphin emulator) and God of War: Ascension (in Ascension-R) have already been played between two homes. It also includes the steps for Minecraft Java, Left 4 Dead 2, classic Warcraft III and Call of Duty 4, which haven’t been tried with the real games yet. The community can add others with a small file called a capsule.</p>
 <h2>How is it different from Hamachi or Radmin VPN?</h2>
 <p>They do something similar. Burbuja is made for playing: it needs no account, it runs on Windows and Linux, and by default your friends can only reach your games and whatever you open while inside. Hamachi is free for up to 5 computers per network, and Radmin VPN is Windows only. Here’s the <a href="/en/hamachi-alternative">full comparison</a>.</p>
 <h2>Who makes it?</h2>

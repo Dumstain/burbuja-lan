@@ -67,7 +67,8 @@ servidores de su compañía. Burbuja no tiene relación con las compañías de l
 corre encerrado en la PC del anfitrión, o la forma de encender un servidor que él ya tiene, si lo aprueba. Algunas te llevan de un toque a la partida de tu amigo.
 [Cómo hacer una](docs/capsulas.md).
 
-Es una primera versión. Blur ya se jugó entre dos casas; muchos otros juegos reales faltan por probarse así. Si la partida no aparece, cierren el juego y
+Es un programa joven. Ya se jugaron entre dos casas Blur, Digimon Rumble Arena 2 (en Dolphin) y God of War: Ascension (en Ascension-R); muchos otros juegos
+faltan por probarse así. Si la partida no aparece, cierren el juego y
 ábranlo otra vez con la burbuja ya abierta. Si el juego deja entrar por IP, toca a tu amigo y copia «Su dirección aquí». En el **Escudo**, «Probar la red»
 dice quién te oye. ¿Sigue sin salir? [Cuéntanos](https://github.com/Dumstain/burbuja-lan/issues).
 

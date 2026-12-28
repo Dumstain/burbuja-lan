@@ -73,17 +73,19 @@ impl Mesas {
     /// Espera a que se pueda tocar, a que deje de moverse, y lo toca.
     #[track_caller]
     fn tocar_en(&mut self, i: usize, que: &str, donde: impl Fn(&Mesa) -> Option<Pos2>) {
-        let (mut antes, mut quieto) = (None, 0);
         let desde = Instant::now();
-        while quieto < 3 {
-            assert!(desde.elapsed() < PACIENCIA, "«{que}» no se está quieto");
-            let p = self.hasta(i, &format!("poder tocar «{que}»"), &donde);
-            quieto = if antes == Some(p) { quieto + 1 } else { 0 };
-            antes = Some(p);
-            self.vuelta();
-        }
-        if let Some(p) = antes {
-            self[i].apretar(p);
+        let mut conto = false;
+        while !conto {
+            let (mut antes, mut quieto) = (None, 0);
+            while quieto < 3 {
+                assert!(desde.elapsed() < PACIENCIA, "«{que}» no se está quieto");
+                let p = self.hasta(i, &format!("poder tocar «{que}»"), &donde);
+                quieto = if antes == Some(p) { quieto + 1 } else { 0 };
+                antes = Some(p);
+                self.vuelta();
+            }
+            // Si la tarjeta creció justo entonces porque ya se supo el número, hay que volver a leerla y tocar otra vez.
+            conto = antes.is_some_and(|p| self[i].apretar(p, |m| donde(m).is_some()));
         }
         self.pasar(Duration::from_millis(60));
     }

@@ -211,6 +211,7 @@ llegaría vacía. Sin la etiqueta, WhatsApp abre el enlace completo. Si una revi
 La burbuja con el mar adentro. Son dos dibujos: `public/icono.svg`, y `public/icono-chico.svg` (cielo, agua, reflejo y filo) para menos de
 40 px: la pestaña, la marca junto a «burbuja» y los tamaños chicos del `.ico`. Con `npm run imagenes -- iconos` salen de ahí todos los demás,
 también los de `crates/app/recursos`. Los que el teléfono recorta (`icono-180.png` y `icono-512-lleno.png`) llevan cielo hasta la orilla.
+Para los buscadores van `icono-96.png`, porque Google pide uno de más de 48, y `favicon.ico`, que algunos piden sin leer la página.
 Las tarjetas (`src/compartir/`) salen con `npm run imagenes -- compartir`. Al publicar, su nombre lleva una huella del contenido: WhatsApp guarda la que ya bajó, y
 con otro nombre pide la nueva.
 
