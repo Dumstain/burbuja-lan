@@ -1,6 +1,8 @@
 // Guías para quien busca cómo jugar en LAN por internet y todavía no conoce Burbuja. Cada una contesta su pregunta desde el primer renglón.
 // Los pasos de los juegos son los de sus cápsulas (crates/capsulas/incluidas). Lo que se dice de otros programas sale de sus sitios oficiales, con su fecha.
+import release from '../datos/release.json';
 import { AVISAR, CODIGO } from '../datos/sitio.js';
+import { fechaLarga } from './index.js';
 
 export const REVISADAS = '2026-12-27';
 const FUENTES = [['Hamachi', 'https://www.vpn.net/'], ['Radmin VPN', 'https://www.radmin-vpn.com/'], ['ZeroTier', 'https://www.zerotier.com/pricing/'], ['Tailscale', 'https://tailscale.com/pricing']]
@@ -182,6 +184,95 @@ ${tabla(['Program', 'What’s free', 'Works on'], [
 <li>Start the game and use its LAN mode, same as before.</li>
 </ol>
 <p>First time doing this? Here’s the full guide: <a href="/en/play-lan-games-online">how to play LAN games online</a>.</p>`,
+    },
+  },
+  {
+    id: 'que-es',
+    es: {
+      ruta: '/que-es-burbuja-lan',
+      corto: 'Qué es Burbuja LAN',
+      titulo: 'Qué es Burbuja LAN: programa gratis para jugar en LAN',
+      descripcion: 'Programa gratis y de código abierto que junta las PC de tus amigos en una red LAN virtual, en Windows y Linux. Qué hace, qué no hace y cuáles son sus límites.',
+      h1: 'Qué es Burbuja LAN',
+      entrada: 'Burbuja LAN es un programa gratis y de código abierto para jugar juegos LAN por internet. Junta las computadoras de tus amigos en una red LAN virtual, en Windows y Linux, sin crear cuentas ni abrir puertos en el módem.',
+      cuerpo: `
+<h2>Datos rápidos</h2>
+${tabla(['Dato', 'Burbuja LAN'], [
+  ['Precio', 'Gratis, sin versión de paga'],
+  ['Licencia', `Código abierto, licencia MIT, <a href="${CODIGO}">en GitHub</a>`],
+  ['Sistemas', 'Windows 10 y 11 de 64 bits. Linux x86_64: Ubuntu 22.04, Debian 12, Mint 21 o más nuevos'],
+  ['Personas', 'Hasta 16 por burbuja'],
+  ['Cuentas', 'Ninguna: cada PC guarda su propia llave'],
+  ['Cómo se invita', 'Con un enlace'],
+  ['Conexión', 'Directa entre las PC y cifrada. Si no se logra, pasa por un faro, una computadora pública de internet que no puede leerla, o por la PC de quien abrió la burbuja'],
+  ['Idiomas', 'Español e inglés'],
+  ['Versión', `${release.version}, del ${fechaLarga(release.fecha, 'es')}`],
+])}
+<h2>Para qué sirve</h2>
+<ul>
+<li>Jugar con amigos que están en otra casa un juego que solo tiene LAN, red local o conexión por IP.</li>
+<li>Que la partida aparezca sola en la lista del juego, como si todos estuvieran en la misma red.</li>
+<li>Ver quién está en línea y qué juega, e invitarlo con un enlace.</li>
+</ul>
+<h2>Cuándo no es para ti</h2>
+<ul>
+<li>Si el juego solo funciona en los servidores de su compañía. Burbuja no se salta eso.</li>
+<li>Si necesitas Mac o celular, o si son más de 16.</li>
+<li>Si buscas una VPN para navegar con otra dirección. Burbuja solo junta computadoras para jugar.</li>
+<li>Si vas a jugar con desconocidos. Es para gente de confianza.</li>
+</ul>
+<h2>¿Es seguro?</h2>
+<p>Tus amigos solo alcanzan tus juegos y lo que abras estando dentro. Las carpetas compartidas, el escritorio remoto y las bases de datos quedan cerrados, y cada conexión va cifrada. Quien entra a tu burbuja podría averiguar tu dirección de internet; la conexión «Oculta, más lenta» lo evita.</p>
+<p>El programa no está firmado con un certificado de Windows, así que Windows avisa la primera vez. Cada versión trae su huella SHA-256 para comprobar el archivo.</p>
+<h2>¿Con qué juegos se ha probado?</h2>
+<p>Blur, con Blur Rebuilt, ya se jugó entre dos casas. También trae los pasos de Minecraft Java, Left 4 Dead 2, Warcraft III clásico y Call of Duty 4, que todavía no se prueban con el juego real. La comunidad puede agregar otros con un archivo pequeño, que se llama cápsula.</p>
+<h2>¿En qué se diferencia de Hamachi o Radmin VPN?</h2>
+<p>Hacen algo parecido. Burbuja está hecha para jugar: no pide cuenta, funciona en Windows y Linux, y de fábrica tus amigos solo alcanzan tus juegos y lo que abras estando dentro. Hamachi es gratis hasta 5 computadoras por red, y Radmin VPN es solo para Windows. Aquí está la <a href="/alternativa-a-hamachi">comparación completa</a>.</p>
+<h2>¿Quién lo hace?</h2>
+<p>Es un proyecto independiente. No tiene relación con las compañías de los juegos. El código, las versiones y los reportes están <a href="${CODIGO}">en GitHub</a>.</p>`,
+    },
+    en: {
+      ruta: '/en/what-is-burbuja-lan',
+      corto: 'What is Burbuja LAN',
+      titulo: 'What is Burbuja LAN? A free virtual LAN for gaming',
+      descripcion: 'Burbuja LAN is a free, open-source app that joins your friends’ PCs in a virtual LAN on Windows and Linux. What it does, what it doesn’t, and its limits.',
+      h1: 'What is Burbuja LAN?',
+      entrada: 'Burbuja LAN is a free, open-source program for playing LAN games over the internet. It joins your friends’ computers in a virtual LAN, on Windows and Linux, with no accounts and no port forwarding.',
+      cuerpo: `
+<h2>Quick facts</h2>
+${tabla(['Fact', 'Burbuja LAN'], [
+  ['Price', 'Free, with no paid version'],
+  ['License', `Open source, MIT license, <a href="${CODIGO}">on GitHub</a>`],
+  ['Systems', '64-bit Windows 10 and 11. Linux x86_64: Ubuntu 22.04, Debian 12, Mint 21 or newer'],
+  ['People', 'Up to 16 per bubble'],
+  ['Accounts', 'None: each PC keeps its own key'],
+  ['How you invite', 'With a link'],
+  ['Connection', 'Direct between the PCs and encrypted. If that isn’t possible, it goes through a lighthouse, a public computer on the internet that can’t read it, or through the PC that opened the bubble'],
+  ['Languages', 'Spanish and English'],
+  ['Version', `${release.version}, ${fechaLarga(release.fecha, 'en')}`],
+])}
+<h2>What it’s for</h2>
+<ul>
+<li>Playing a game that only has LAN, local network or connect by IP with friends in another house.</li>
+<li>Having the match show up by itself in the game’s list, as if everyone were on the same network.</li>
+<li>Seeing who is online and what they’re playing, and inviting them with a link.</li>
+</ul>
+<h2>When it’s not for you</h2>
+<ul>
+<li>If the game only runs on its company’s servers. Burbuja doesn’t get around that.</li>
+<li>If you need Mac or phones, or there are more than 16 of you.</li>
+<li>If you want a VPN to browse with a different address. Burbuja only joins computers for playing.</li>
+<li>If you’ll be playing with strangers. It’s meant for people you trust.</li>
+</ul>
+<h2>Is it safe?</h2>
+<p>Your friends can only reach your games and whatever you open while you’re inside. Shared folders, remote desktop and databases stay closed, and every connection is encrypted. Whoever joins your bubble could find out your internet address; the “Hidden, slower” connection prevents that.</p>
+<p>The program isn’t signed with a Windows certificate, so Windows warns you the first time. Every version comes with its SHA-256 fingerprint so you can check the file.</p>
+<h2>Which games has it been tested with?</h2>
+<p>Blur, with Blur Rebuilt, has already been played between two homes. It also includes the steps for Minecraft Java, Left 4 Dead 2, classic Warcraft III and Call of Duty 4, which haven’t been tried with the real games yet. The community can add others with a small file called a capsule.</p>
+<h2>How is it different from Hamachi or Radmin VPN?</h2>
+<p>They do something similar. Burbuja is made for playing: it needs no account, it runs on Windows and Linux, and by default your friends can only reach your games and whatever you open while inside. Hamachi is free for up to 5 computers per network, and Radmin VPN is Windows only. Here’s the <a href="/en/hamachi-alternative">full comparison</a>.</p>
+<h2>Who makes it?</h2>
+<p>It’s an independent project, with no relation to the companies behind the games. The code, the releases and the issue tracker are <a href="${CODIGO}">on GitHub</a>.</p>`,
     },
   },
   {

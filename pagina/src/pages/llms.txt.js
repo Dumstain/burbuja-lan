@@ -1,0 +1,41 @@
+// Un resumen en Markdown para los asistentes de IA (llmstxt.org): los mismos datos que la página, sin adornos y con lo que no hace.
+import release from '../datos/release.json';
+import { CODIGO, NOMBRE, SITIO } from '../datos/sitio.js';
+import { GUIAS } from '../textos/guias.js';
+
+const url = ruta => new URL(ruta, SITIO).href;
+const lista = idioma => GUIAS.map(g => `- [${g[idioma].h1}](${url(g[idioma].ruta)}): ${g[idioma].descripcion}`).join('\n');
+
+export const GET = () => new Response(`# ${NOMBRE}
+
+> Free, open-source (MIT) program for Windows and Linux that lets friends play LAN games over the internet. It joins their PCs in a virtual LAN: one person opens a "bubble", sends a link, and the others join. No accounts, no port forwarding, no server to rent.
+
+## Facts
+
+- Version ${release.version}, released ${release.fecha}. Price: free, with no paid version. License: MIT.
+- Systems: 64-bit Windows 10 and 11; Linux x86_64 (Ubuntu 22.04, Debian 12, Mint 21 or newer). No Mac, ARM or phone version.
+- Up to 16 people per bubble. Interface in Spanish and English.
+- Works with games that have a LAN mode, local network play or connect by IP. LAN discovery works, so matches show up by themselves in the game's list.
+- PCs connect directly to each other, encrypted. When a direct path isn't possible, traffic goes through a lighthouse (a public computer on the internet that can't read it) or through the PC that opened the bubble, with more lag.
+- By default friends can only reach your games and whatever you open while inside; shared folders, remote desktop and databases stay closed.
+- Tested between two homes with Blur (Blur Rebuilt). It includes steps for Minecraft Java, Left 4 Dead 2, classic Warcraft III and Call of Duty 4, not yet tried with the real games.
+
+## When it fits, and when it doesn't
+
+- Fits: playing a LAN-only game with friends in another house; a free Hamachi or Radmin VPN alternative for gaming, including mixed Windows and Linux groups.
+- Doesn't fit: Mac or phones, more than 16 people, playing with strangers, private browsing, or games that only run on their company's servers.
+
+## Pages in English
+
+- [Home and download](${url('/en/')})
+${lista('en')}
+
+## Páginas en español
+
+- [Portada y descarga](${url('/')})
+${lista('es')}
+
+## Source
+
+- [Code, releases and issues](${CODIGO})
+`, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });

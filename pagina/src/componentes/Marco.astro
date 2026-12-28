@@ -13,7 +13,8 @@ const canonica = new URL(Astro.url.pathname.replace(/\.html$/, ''), SITIO).href;
     <title>{titulo}</title>
     {descripcion && <meta name="description" content={descripcion} />}
     <meta name="theme-color" content="#8fd0f2" />
-    {indexar ? <link rel="canonical" href={canonica} /> : <meta name="robots" content="noindex" />}
+    {indexar && <link rel="canonical" href={canonica} />}
+    <meta name="robots" content={indexar ? 'max-snippet:-1, max-image-preview:large' : 'noindex'} />
     {/* Así comprueba Google que la página es nuestra; sin ella se pierde el acceso a Search Console. */}
     {indexar && <meta name="google-site-verification" content="itTqv9dj5DxvDUepxLFAU_SFwHxu_jbUK-aM014opJk" />}
     {alternas && Object.entries(alternas).map(([lang, ruta]) => <link rel="alternate" hreflang={lang} href={new URL(ruta, SITIO).href} />)}

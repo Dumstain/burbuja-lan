@@ -39,7 +39,7 @@ const programa = {
   '@type': 'SoftwareApplication', '@id': `${SITIO}/#programa`, name: NOMBRE, alternateName: 'Burbuja', description: t.descripcion,
   url: new URL(t.ruta, SITIO).href, image: new URL(compartir, SITIO).href, inLanguage: ['es', 'en'],
   applicationCategory: 'GameApplication', operatingSystem: 'Windows, Linux', softwareVersion: release.version, datePublished: release.fecha,
-  downloadUrl: windows.url, license: LICENCIA, isAccessibleForFree: true, offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' },
+  downloadUrl: windows.url, sameAs: CODIGO, license: LICENCIA, isAccessibleForFree: true, offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' },
 };
 // Con «WebSite», Google puede poner «Burbuja LAN» como nombre del sitio en vez de la dirección.
 const datos = { '@context': 'https://schema.org', '@graph': [{ '@type': 'WebSite', name: NOMBRE, alternateName: 'Burbuja', url: `${SITIO}/`, inLanguage: ['es', 'en'] }, programa] };
