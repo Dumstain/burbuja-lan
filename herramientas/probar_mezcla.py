@@ -80,6 +80,7 @@ class Mezcla(unittest.TestCase):
             ("sin-reparto", "abre-nueva", "abre", "comparto la cápsula y se me dice con quién no se pudo"),
             ("se-instala-sola", "abre-nueva", "nueva", "me comparten la cápsula, la miro y la acepto"),
             ("corta-a-la-vieja", "abre-nueva", "vieja", "a una versión vieja no le pasa nada cuando se comparte"),
+            ("callada-con-la-vieja", "abre-nueva", "vieja", "a una versión vieja le llegaron mensajes que no conoce, y siguió igual"),
             ("alojar-en-la-vieja-abre", "abre-media", "nueva", "en la burbuja de una versión vieja, una invitada no aloja"),
         ]:
             with self.subTest(falla):

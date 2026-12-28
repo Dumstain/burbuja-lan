@@ -247,7 +247,7 @@ class Mundo:
                 raise Mal("EnlaceNoSirve")
             pc.lugar, pc.problema, pc.entro, pc.vacia = pc.lugar or max(x.lugar for x in self.dentro) + 1, None, time.monotonic(), False
             self.dentro.append(pc)
-            if self.jefe.sabe:
+            if self.jefe.sabe and self.falla != "callada-con-la-vieja":
                 pc.registra("quien abrió dice quién aloja" if pc.sabe else "un mensaje de la sala que no se entiende")
         elif nombre == "RenovarEnlace":
             self.pase = secrets.token_hex(4)

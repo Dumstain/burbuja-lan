@@ -596,7 +596,7 @@ class Persona:
                 exige((c.estado["problema"] or {}).get("codigo") == "SalaCerrada", f"dice {c.estado['problema']}")
 
     def lo_que_dejo_escrito(self):
-        """El registro de Burbuja: no se cayó nada, y cuántos mensajes no entendió. A una vieja le tienen que llegar, y no pasa nada."""
+        """El registro de Burbuja: no se cayó nada, y cuántos mensajes no entendió."""
         try:
             lineas = Path(self.a.datos, "registro.txt").read_text(encoding="utf-8", errors="replace").splitlines()
         except OSError:
@@ -608,6 +608,10 @@ class Persona:
             exige(lineas, "no hay registro que mirar")
             exige(not caidas, f"cuenta {caidas[:3]}")
             exige(not (self.sabe() and self.sabe(ABRE)) or nuevos == 0, "entre dos nuevas todo se tiene que entender")
+        if self.sabe(ABRE) and not self.sabe():
+            with self.paso("a una versión vieja le llegaron mensajes que no conoce, y siguió igual") as d:
+                d["cuántos"] = nuevos
+                exige(nuevos > 0, "no le llegó ninguno: así, que no le pasara nada no prueba nada")
 
 
 def version_de(programa):
