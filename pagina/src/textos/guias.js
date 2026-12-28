@@ -48,7 +48,7 @@ export const GUIAS = [
 <h2>¿Va a ir lento?</h2>
 <p>Las computadoras se conectan directo entre ellas siempre que se puede, así que el retraso es el que hay entre tu internet y el de tus amigos. Si no se puede ir directo, todo pasa por un faro, una computadora pública de internet que no puede leer lo que mandas, y hay más retraso. Primero busca uno cercano; si solo queda uno lejano, alcanza para juegos ligeros. Toca a esa persona y Burbuja te dice por dónde van.</p>
 <h2>¿Es seguro?</h2>
-<p>Tus amigos solo alcanzan tu juego y lo que abras estando dentro. Tus carpetas compartidas, tu impresora y el escritorio remoto quedan cerrados. Aun así, es para jugar con gente de confianza: quien entra a tu burbuja podría averiguar tu dirección de internet. Si no quieres eso, elige la conexión «Oculta, más lenta» antes de entrar.</p>
+<p>Tus amigos solo alcanzan tu juego y lo que abras estando dentro. Tus carpetas compartidas, tu impresora y el escritorio remoto quedan cerrados. Tu dirección de internet (IP) no es pública: Burbuja no la enseña ni la manda en el enlace. Aun así, es para jugar con gente de confianza, porque quien entra a tu burbuja podría averiguarla. Si no quieres eso, elige la conexión «Oculta, más lenta» antes de entrar.</p>
 <h2>Guías por juego</h2>
 <ul>
 <li><a href="/minecraft-lan">Cómo jugar Minecraft en LAN con amigos</a></li>
@@ -90,7 +90,7 @@ export const GUIAS = [
 <h2>Will it be slow?</h2>
 <p>Your computers connect directly to each other whenever they can, so the lag is whatever there is between your internet and your friends’. If a direct path isn’t possible, everything goes through a lighthouse, a public computer on the internet that can’t read what you send, and there is more lag. It tries a nearby one first; if only a far one is left, it’s enough for light games. Tap that person and Burbuja tells you which way you’re going.</p>
 <h2>Is it safe?</h2>
-<p>Your friends can only reach your game and whatever you open while you’re inside. Your shared folders, your printer and remote desktop stay closed. Still, it’s meant for people you trust: whoever joins your bubble could find out your internet address. If you’d rather avoid that, choose the “Hidden, slower” connection before you join.</p>
+<p>Your friends can only reach your game and whatever you open while you’re inside. Your shared folders, your printer and remote desktop stay closed. Your internet address (IP) isn’t public: Burbuja doesn’t show it or put it in the link. Still, it’s meant for people you trust, because whoever joins your bubble could find it out. If you’d rather avoid that, choose the “Hidden, slower” connection before you join.</p>
 <h2>Guides by game</h2>
 <ul>
 <li><a href="/en/minecraft-lan-over-internet">How to play Minecraft LAN with friends online</a></li>
@@ -222,7 +222,7 @@ ${tabla(['Dato', 'Burbuja LAN'], [
 <li>Si vas a jugar con desconocidos. Es para gente de confianza.</li>
 </ul>
 <h2>¿Es seguro?</h2>
-<p>Tus amigos solo alcanzan tus juegos y lo que abras estando dentro. Las carpetas compartidas, el escritorio remoto y las bases de datos quedan cerrados, y cada conexión va cifrada. Quien entra a tu burbuja podría averiguar tu dirección de internet; la conexión «Oculta, más lenta» lo evita.</p>
+<p>Tus amigos solo alcanzan tus juegos y lo que abras estando dentro. Las carpetas compartidas, el escritorio remoto y las bases de datos quedan cerrados, y cada conexión va cifrada. Tu dirección de internet (IP) no es pública; solo quien entra a tu burbuja podría averiguarla, y la conexión «Oculta, más lenta» lo evita.</p>
 <p>El programa no está firmado con un certificado de Windows, así que Windows avisa la primera vez. Cada versión trae su huella SHA-256 para comprobar el archivo.</p>
 <h2>¿Con qué juegos se ha probado?</h2>
 <p>Ya se jugaron entre dos casas Blur (con Blur Rebuilt), Digimon Rumble Arena 2 (en el emulador Dolphin) y God of War: Ascension (en Ascension-R). También trae los pasos de Minecraft Java, Left 4 Dead 2, Warcraft III clásico y Call of Duty 4, que todavía no se prueban con el juego real. La comunidad puede agregar otros con un archivo pequeño, que se llama cápsula.</p>
@@ -265,7 +265,7 @@ ${tabla(['Fact', 'Burbuja LAN'], [
 <li>If you’ll be playing with strangers. It’s meant for people you trust.</li>
 </ul>
 <h2>Is it safe?</h2>
-<p>Your friends can only reach your games and whatever you open while you’re inside. Shared folders, remote desktop and databases stay closed, and every connection is encrypted. Whoever joins your bubble could find out your internet address; the “Hidden, slower” connection prevents that.</p>
+<p>Your friends can only reach your games and whatever you open while you’re inside. Shared folders, remote desktop and databases stay closed, and every connection is encrypted. Your internet address (IP) isn’t public; only whoever joins your bubble could find it out, and the “Hidden, slower” connection prevents that.</p>
 <p>The program isn’t signed with a Windows certificate, so Windows warns you the first time. Every version comes with its SHA-256 fingerprint so you can check the file.</p>
 <h2>Which games has it been tested with?</h2>
 <p>Blur (with Blur Rebuilt), Digimon Rumble Arena 2 (in the Dolphin emulator) and God of War: Ascension (in Ascension-R) have already been played between two homes. It also includes the steps for Minecraft Java, Left 4 Dead 2, classic Warcraft III and Call of Duty 4, which haven’t been tried with the real games yet. The community can add others with a small file called a capsule.</p>

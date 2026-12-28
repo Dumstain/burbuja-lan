@@ -79,7 +79,7 @@ export default {
       ['Whoever opens the bubble', 'gives everyone a spot and decides who gets in.'],
       ['The game', 'travels directly between everyone whenever it can, encrypted.'],
       ['The lighthouse', 'is a public computer on the internet that introduces yours: it sees their addresses, never what they send.'],
-      ['Your friends', "in the bubble could find out your internet address (IP). That's why Burbuja is for people you trust."],
+      ['Your internet address (IP)', "isn't public: Burbuja never shows or publishes it, and it isn't in your links. Only the people in a bubble with you could find it out, which is why it's for people you trust."],
     ],
     puntosOculto: [
       ["It's slower:", "everything takes a detour through the lighthouse, a public computer on the internet. Fast games won't play well."],
@@ -92,6 +92,7 @@ export default {
     lista: [
       ['Which computers does it run on?', '64-bit Windows 10 and 11 (x64). x86_64\u00a0Linux with glibc 2.35 or newer: Ubuntu 22.04, Debian 12, Mint 21 or later. There is no Mac or ARM version.'],
       ['How is it different from Hamachi, Radmin VPN, ZeroTier or Tailscale?', "They all do something similar: connect computers over the internet as if they were on the same network. Burbuja is made for playing with friends: no accounts, open source, and by default your friends can only reach your game and whatever you choose to open once you're inside. Another tool will suit you better if you need Mac or phones (Tailscale or ZeroTier), if there are more than 16 of you, or if you'd rather have something with many years of use behind it (like Hamachi or Radmin VPN)."],
+      ['Can people see my IP address?', "It isn't public. Burbuja never shows or publishes it, and it isn't in your number or in the links you send: what your friends see is an address that only exists inside the bubble. On Fast, their computers talk directly to yours, so someone inside could find it out if they went looking with another program; people outside can't. On Hidden, not even the people inside can. The internet services Burbuja uses to connect you see it too, like any website you visit."],
       ['Does everyone have to install it?', "Yes, each person on their own PC. It's a single file."],
       ['How does it update?', "It tells you when there's a new version and updates with one click; on Linux, the notice takes you to the download. To find out, it asks GitHub once a day, and GitHub sees your IP, just like when you open its page. You can turn the notice off under You."],
       ["Why does Windows warn me that it doesn't know the program?", "Because it isn't signed: a signature costs money every year. The code is public, and the file's fingerprint is below so you can check it. If your Windows has Smart App Control turned on, it won't let you open it."],

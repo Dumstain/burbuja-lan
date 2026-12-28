@@ -41,7 +41,8 @@ The `.tar.gz` doesn't install dependencies: you need OpenGL/EGL, libxkbcommon, A
 
 Computers connect directly to each other. That's why it's fast, and why you should know this:
 
-- **The people in a bubble with you could find out your IP address.** Your other friends can't, and neither can someone who only has your number.
+- **Your IP address isn't public.** Burbuja never shows or publishes it, and it isn't in your number or your links. Only the people in a bubble with you could
+  find it out; your other friends can't.
 - **Your connection can be Fast or Hidden.** Out of the box it's Fast: direct whenever possible. On "Hidden, slower" everything takes a detour through a lighthouse, a
   public computer on the internet: nobody in the bubble sees your IP, but fast games won't play well. Choose it under **You**, before you enter.
 - **The lighthouse also introduces the computers.** It sees their addresses, never what they send: every connection is encrypted and the lighthouse doesn't have the key. If

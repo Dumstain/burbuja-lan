@@ -553,7 +553,7 @@ fn letras(ui: &mut Ui, _: &Fondo, _: &mut Memoria) {
             c.tinta,
         );
     }
-    let texto = "Las computadoras se conectan directo: por eso es rápido, y por eso quienes entran contigo podrían averiguar tu dirección de internet (IP). Burbuja no la enseña y cierra lo delicado de tu PC.";
+    let texto = "Las computadoras se conectan directo: por eso es rápido. Tu dirección de internet (IP) no es pública y Burbuja no la enseña, pero quienes entran contigo podrían averiguarla. Lo delicado de tu PC queda cerrado.";
     let mut hijo = ui.new_child(
         eframe::egui::UiBuilder::new()
             .max_rect(Rect::from_min_size(pos2(30., y + 190.), vec2(552., 200.))),

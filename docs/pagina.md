@@ -145,8 +145,9 @@ sale de la lámpara, entra en la burbuja y pinta el agua. Son dos fotos iguales 
 lo acompaña al encenderse y una honda al apagarse. Cambian también las frases:
 
 - *Rápida.* **Quien abre la burbuja** reparte los lugares y decide quién entra. **El juego** viaja directo entre todos siempre que se puede, cifrado.
-  **El faro** es una computadora pública de internet que presenta a las de ustedes: ve sus direcciones, nunca lo que se mandan. **Tus amigos** en la
-  burbuja podrían averiguar tu dirección de internet (IP). Por eso Burbuja es para gente de confianza.
+  **El faro** es una computadora pública de internet que presenta a las de ustedes: ve sus direcciones, nunca lo que se mandan. **Tu dirección
+  de internet (IP)** no es pública: Burbuja no la enseña ni la publica, y no va en tus enlaces. Solo quienes estén contigo en la burbuja podrían
+  averiguarla: por eso es para gente de confianza.
 - *Oculta, más lenta.* **Es más lenta:** todo da la vuelta por el faro, y los juegos rápidos se sienten mal. **Nadie en la burbuja** ve tu dirección de internet (IP); se elige antes de entrar. **El faro** sí la ve, pero nunca lo que se mandan.
 
 ### 4. Cierre (el agua se retira: el mismo mar, de noche)

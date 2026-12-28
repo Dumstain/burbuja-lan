@@ -80,7 +80,7 @@ export default {
       ['Quien abre la burbuja', 'reparte los lugares y decide quién entra.'],
       ['El juego', 'viaja directo entre todos siempre que se puede, cifrado.'],
       ['El faro', 'es una computadora pública de internet que presenta a las de ustedes: ve sus direcciones, nunca lo que se mandan.'],
-      ['Tus amigos', 'en la burbuja podrían averiguar tu dirección de internet (IP). Por eso Burbuja es para gente de confianza.'],
+      ['Tu dirección de internet (IP)', 'no es pública: Burbuja no la enseña ni la publica, y no va en tus enlaces. Solo quienes estén contigo en la burbuja podrían averiguarla: por eso es para gente de confianza.'],
     ],
     puntosOculto: [
       ['Es más lenta:', 'todo da la vuelta por el faro, una computadora pública de internet. Los juegos rápidos se sienten mal.'],
@@ -93,6 +93,7 @@ export default {
     lista: [
       ['¿En qué computadoras funciona?', 'Windows 10 y 11 de 64 bits (x64). Linux x86_64 con glibc 2.35 o más nueva: Ubuntu 22.04, Debian 12, Mint 21 o posteriores. No hay versión para Mac ni para ARM.'],
       ['¿En qué se diferencia de Hamachi, Radmin VPN, ZeroTier o Tailscale?', 'Todos hacen algo parecido: juntar computadoras por internet como si estuvieran en la misma red. Burbuja está pensada para jugar con tus amigos: no pide cuenta, es de código abierto y, de fábrica, ellos solo alcanzan tu juego y lo que tú abras ya estando dentro. Te conviene más otro si necesitas Mac o celular (Tailscale o ZeroTier), si son más de 16 o si prefieres un programa con muchos años de uso (como Hamachi o Radmin VPN).'],
+      ['¿Se ve mi dirección IP?', 'No es pública. Burbuja no la enseña ni la publica, y no va en tu número ni en los enlaces que mandas: lo que tus amigos ven es una dirección que solo existe dentro de la burbuja. Con la conexión en Rápida, sus computadoras hablan directo con la tuya, así que alguien de adentro podría averiguarla si la busca con otro programa; la gente de afuera, no. Con la conexión en Oculta, ni los de adentro. También la ven los servicios de internet que Burbuja usa para conectarlos, como la ve cualquier página que visitas.'],
       ['¿Todos tienen que instalarla?', 'Sí, cada quien en su PC. Es un solo archivo.'],
       ['¿Cómo se actualiza?', 'Te avisa cuando hay una versión nueva y se pone al día con un clic; en Linux, el aviso te lleva a la descarga. Para saberlo le pregunta a GitHub una vez al día, y GitHub ve tu IP, como cuando abres su página. El aviso se apaga en Tú.'],
       ['¿Por qué Windows me avisa que no conoce el programa?', 'Porque no está firmado: la firma cuesta dinero cada año. El código es público y abajo está la huella del archivo para comprobarlo. Si tu Windows tiene activado el Control inteligente de aplicaciones, no lo va a dejar abrir.'],

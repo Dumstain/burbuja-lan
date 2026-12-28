@@ -88,8 +88,8 @@ frases! {
         antes_de_empezar: "Antes de tu primera burbuja", "Before your first bubble";
         confianza_titulo: "Solo con gente de confianza.", "Only with people you trust.";
         confianza_texto:
-            "Las computadoras se conectan directo: por eso es rápido, y por eso quienes entran contigo podrían averiguar tu dirección de internet (IP). Burbuja no la enseña y cierra lo delicado de tu PC.",
-            "Computers connect directly: that’s why it’s fast, and why the people in your bubble could find out your internet address (IP). Burbuja never shows it and keeps the sensitive parts of your PC closed.";
+            "Las computadoras se conectan directo: por eso es rápido. Tu dirección de internet (IP) no es pública y Burbuja no la enseña, pero quienes entran contigo podrían averiguarla. Lo delicado de tu PC queda cerrado.",
+            "Computers connect directly: that’s why it’s fast. Your internet address (IP) isn’t public and Burbuja never shows it, but the people in your bubble could find it out. The sensitive parts of your PC stay closed.";
         permiso_windows_titulo: "Windows te va a pedir permiso.", "Windows will ask for permission.";
         permiso_windows_texto:
             "Es para crear la tarjeta de red de la sala y dejarla pasar por el firewall. Las dos cosas se van al salir. Di que Sí.",
@@ -255,8 +255,8 @@ frases! {
         // El costo va en el nombre: se lee antes de elegirla
         oculta: "Oculta, más lenta", "Hidden, slower";
         rapida_explicada:
-            "Directa entre ustedes siempre que se puede. En la burbuja podrían averiguar tu dirección de internet (IP).",
-            "Direct between you whenever possible. People in the bubble could find out your internet address (IP).";
+            "Directa entre ustedes siempre que se puede. Tu dirección de internet (IP) no es pública: solo quienes estén en tu burbuja podrían averiguarla.",
+            "Direct between you whenever possible. Your internet address (IP) isn’t public: only the people in your bubble could find it out.";
         oculta_explicada:
             "Todo da la vuelta por un faro, una computadora de internet: en la burbuja nadie ve tu dirección (IP), pero los juegos rápidos se sienten mal.",
             "Everything takes a detour through a lighthouse, a computer on the internet: nobody in the bubble sees your address (IP), but fast games won’t play well.";
