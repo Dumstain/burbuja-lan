@@ -42,17 +42,20 @@ def orden_para(programa):
 
 
 class Consola:
-    """Una Burbuja sin ventana. `estado` es la última foto; `dichos` junta lo que dijo cada quien."""
+    """Una Burbuja sin ventana. `estado` es la última foto; `dichos` junta lo que dijo cada quien, y `sucesos`, lo demás que pasó."""
 
     def __init__(self, programa, datos, plazo):
         self.plazo = plazo
         self.orden = [*orden_para(programa), "--consola", "--datos", datos]
         self.quejas = collections.deque(maxlen=30)
+        # A quienes se les enseña cada foto nueva.
+        self.testigos = []
         self.encender()
 
     def encender(self):
         self.estado = None
         self.dichos = collections.deque(maxlen=200)
+        self.sucesos = collections.deque(maxlen=200)
         self.respuestas = collections.deque(maxlen=50)
         self.enviadas = self.contestadas = 0
         # Los distintos caminos que tuvo cada quien, en orden.
@@ -76,6 +79,7 @@ class Consola:
         except queue.Empty:
             return
         if linea is None:
+            self.lineas.put(None)  # Quien vuelva a preguntar oye lo mismo enseguida.
             try:
                 codigo = self.proceso.wait(5)
             except subprocess.TimeoutExpired:
@@ -92,11 +96,16 @@ class Consola:
                 vistos = self.caminos[m.get("id")]
                 if vistos[-1:] != [m.get("camino")] and len(vistos) < 50:
                     vistos.append(m.get("camino"))
+            for mira in self.testigos:
+                mira(valor)
         elif llave == "respuesta":
             self.contestadas += 1
             self.respuestas.append((self.contestadas, valor))
-        elif llave == "suceso" and isinstance(valor, dict) and isinstance(valor.get("Dijo"), dict):
-            self.dichos.append((valor["Dijo"].get("de"), valor["Dijo"].get("texto")))
+        elif llave == "suceso":
+            if isinstance(valor, dict) and isinstance(valor.get("Dijo"), dict):
+                self.dichos.append((valor["Dijo"].get("de"), valor["Dijo"].get("texto")))
+            else:
+                self.sucesos.append(valor)
         elif llave == "error":
             raise Fallo(f"Burbuja no entendió una orden: {str(valor)[:200]}")
 
