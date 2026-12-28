@@ -419,6 +419,7 @@ class Persona:
                 exige((self.quien(o["de"]), o["id"], o["nombre"], o["tengo_otra"]) == (ABRE, ID, JUEGO, False), f"me llegó {self.con_nombres(o)}")
                 vista = c.mandar("MirarOferta")["Capsula"]
                 exige(vista["capsula"]["id"] == ID and not vista["ya_la_tengo"], f"al mirarla veo {vista}")
+                self.dejar_pasar(3)  # Con solo mirarla no se instala nada, tampoco un rato después.
                 exige(not self.tengo(), "se instaló antes de que yo la aceptara")
                 c.mandar("InstalarOferta")
                 c.esperar("tenerla", lambda: self.tengo() or None, PLAZOS["orden"])
@@ -601,7 +602,8 @@ class Persona:
         caidas = [x for x in [*lineas, *(q for q in self.c.quejas if q)] if "panicked" in x or " ERROR " in x]
         nuevos = sum("un mensaje de la sala que no se entiende" in x for x in lineas)
         with self.paso("su registro no cuenta ninguna caída") as d:
-            d["mensajes que no entendió"] = nuevos
+            d["renglones"], d["mensajes que no entendió"] = len(lineas), nuevos
+            exige(lineas, "no hay registro que mirar")
             exige(not caidas, f"cuenta {caidas[:3]}")
             exige(not (self.sabe() and self.sabe(ABRE)) or nuevos == 0, "entre dos nuevas todo se tiene que entender")
 

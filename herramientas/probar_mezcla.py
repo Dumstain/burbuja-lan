@@ -46,7 +46,7 @@ class Mezcla(unittest.TestCase):
             for q, p in salen.items():
                 dicho[q] = p.communicate(timeout=240)[0]
                 r[q] = json.loads(Path(d, f"{q}.json").read_text(encoding="utf-8"))["pasos"]
-        mundo.oye.close()
+        mundo.cerrar()
         self.dicho = "\n".join(f"===== {q}\n{t}" for q, t in dicho.items())
         self.assertNotIn("ejemplo.invalid", self.dicho, "el enlace no se enseña")
         return r

@@ -28,6 +28,10 @@ class Pc:
     def abierto(self):
         return self.proceso is not None and self.proceso.poll() is None
 
+    def registra(self, texto):
+        with open(Path(self.datos, "registro.txt"), "a", encoding="utf-8") as f:
+            f.write(texto + "\n")
+
     def mandar(self, llave, valor):
         try:
             self.archivo.write(json.dumps({llave: valor}) + "\n")
@@ -45,15 +49,24 @@ class Mundo:
 
     def __init__(self, red, falla=""):
         self.red, self.falla = red, falla
-        self.pcs, self.dentro, self.jefe, self.pase = [], [], None, ""
+        self.pcs, self.dentro, self.juegos, self.jefe, self.pase = [], [], [], None, ""
         self.juego = self.capsula = self.aloja = None
         self.en_marcha = self.compartida = False
         self.apartadas = set()
-        self.candado = threading.RLock()
+        self.candado, self.sigue = threading.RLock(), True
         self.oye = socket.create_server(("127.0.0.1", 0))
         self.puerto = self.oye.getsockname()[1]
         threading.Thread(target=self.recibir, daemon=True).start()
         threading.Thread(target=self.latir, daemon=True).start()
+
+    def cerrar(self):
+        """Se acabó: que no quede ningún juego de prueba corriendo."""
+        self.sigue = False
+        self.oye.close()
+        for juego in self.juegos:
+            if juego.poll() is None:
+                juego.kill()
+            juego.wait(10)
 
     def recibir(self):
         while True:
@@ -87,7 +100,7 @@ class Mundo:
         c.close()
 
     def latir(self):
-        while True:
+        while self.sigue:
             time.sleep(0.05)
             with self.candado:
                 self.pulso()
@@ -201,6 +214,7 @@ class Mundo:
             como_anfitrion = True
         pc.proceso = subprocess.Popen([pc.juego["ruta"], *(ip.get(x, x) for x in args)], cwd=Path(pc.juego["ruta"]).parent, env=pc.entorno,
                                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.juegos.append(pc.proceso)
 
     def leer(self, pc, carpeta):
         """Cada versión, su formato."""
@@ -223,6 +237,7 @@ class Mundo:
             raise Mal("Interno")
         if nombre == "PonerNombre":
             pc.nombre = dato
+            pc.registra("empieza")
         elif nombre == "AgregarJuego":
             pc.juego = {"id": "mano:1", "nombre": dato["nombre"], "ruta": dato["programa"]}
         elif nombre == "AbrirSala":
@@ -232,6 +247,8 @@ class Mundo:
                 raise Mal("EnlaceNoSirve")
             pc.lugar, pc.problema, pc.entro, pc.vacia = pc.lugar or max(x.lugar for x in self.dentro) + 1, None, time.monotonic(), False
             self.dentro.append(pc)
+            if self.jefe.sabe:
+                pc.registra("quien abrió dice quién aloja" if pc.sabe else "un mensaje de la sala que no se entiende")
         elif nombre == "RenovarEnlace":
             self.pase = secrets.token_hex(4)
         elif nombre == "Salir":
