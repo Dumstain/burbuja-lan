@@ -215,6 +215,10 @@ class Persona:
         p = next(iter(self.capsula().get("pasos", [])), {})
         return next((q for q in self.gente if self.ids.get(q) and self.nombre(q) in p.get("texto", "") and p.get("copiar") == self.ip(q)), None)
 
+    def reparto(self, cual):
+        """A quién le llegó la cápsula que comparto (`tienen`), o a quién no le puede llegar (`no_pueden`)."""
+        return sorted(self.quien(x) for x in (self.capsula().get("reparto") or {}).get(cual, []))
+
     def en_marcha(self):
         return (self.c.sala().get("juego") or {}).get("en_marcha")
 
@@ -406,13 +410,12 @@ class Persona:
         elif self.abro and self.sabe():
             with self.paso("comparto la cápsula y se me dice con quién no se pudo") as d:
                 c.mandar("CompartirCapsula")
-                lista = lambda cual: sorted(self.quien(x) for x in (self.capsula().get("reparto") or {}).get(cual, []))
                 esperado = {"tienen": [NUEVA], "no_pueden": sorted(q for q in self.demas if not self.sabe(q))}
                 try:
-                    c.esperar("saber quién la tiene y quién no puede", lambda: all(lista(k) == v for k, v in esperado.items()) or None, REPARTIR)
+                    c.esperar("saber quién la tiene y quién no puede", lambda: all(self.reparto(k) == v for k, v in esperado.items()) or None, REPARTIR)
                 finally:
-                    d["reparto"] = {k: lista(k) for k in esperado}
-                exige(self.capsula()["reparto"]["ofrecida"] is True, "no dice que ya la compartí")
+                    d["reparto"] = {k: self.reparto(k) for k in esperado}
+                exige(self.capsula()["reparto"]["ofrecida"], "no dice que ya la compartí")
         elif self.soy == NUEVA and self.sabe(ABRE):
             with self.paso("me comparten la cápsula, la miro y la acepto"):
                 o = c.esperar("la cápsula que me comparten", lambda: c.sala().get("oferta"), REPARTIR)
@@ -575,8 +578,7 @@ class Persona:
                 c.esperar("que salga", lambda: c.miembro(self.ids[VIEJA]) is None or None, PLAZOS["sala"])
                 c.esperar("que vuelva con su tarjeta", lambda: (c.miembro(self.ids[VIEJA]) or {}).get("con_tarjeta"), PLAZOS["sala"])
                 if self.abro:
-                    no_pueden = lambda: [self.quien(x) for x in self.capsula()["reparto"]["no_pueden"]]
-                    c.esperar("que se me diga que a ella tampoco le llega", lambda: VIEJA in no_pueden() or None, REPARTIR)
+                    c.esperar("que se me diga que a ella tampoco le llega", lambda: VIEJA in self.reparto("no_pueden") or None, REPARTIR)
         self.juntos("ya volvió")
 
     def despedirse(self):
@@ -600,7 +602,7 @@ class Persona:
         except OSError:
             lineas = []
         caidas = [x for x in [*lineas, *(q for q in self.c.quejas if q)] if "panicked" in x or " ERROR " in x]
-        nuevos = sum("un mensaje de la sala que no se entiende" in x for x in lineas)
+        nuevos = sum("un mensaje de la sala que no se entiende" in x or "dijo algo que no se entiende" in x for x in lineas)
         with self.paso("su registro no cuenta ninguna caída") as d:
             d["renglones"], d["mensajes que no entendió"] = len(lineas), nuevos
             exige(lineas, "no hay registro que mirar")
