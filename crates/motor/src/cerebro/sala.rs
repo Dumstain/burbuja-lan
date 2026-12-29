@@ -9,6 +9,7 @@ use super::{
     direcciones::Direcciones,
     gente::{EnlaceVivo, Persona, ULTIMAS_PALABRAS},
     juegos::{JuegoPuesto, SinElegir},
+    traen::EnSala,
 };
 use crate::{
     Oreja,
@@ -25,7 +26,7 @@ use comun::{
     enlace::Pase,
 };
 use escudo::Escudo;
-use red::{Cable, Senas};
+use red::{Cable, Distancias, Senas};
 use std::{
     collections::{HashMap, VecDeque},
     net::Ipv4Addr,
@@ -34,7 +35,7 @@ use std::{
 };
 use tokio::{
     sync::{OwnedMutexGuard, RwLock, oneshot},
-    task::JoinSet,
+    task::{JoinHandle, JoinSet},
     time::timeout,
 };
 
@@ -80,6 +81,7 @@ pub(super) struct SalaViva {
     pub juego: Option<JuegoPuesto>,
     pub sin_elegir: SinElegir,
     pub partida: Partida,
+    pub emulador: EnSala,
     pub capsula: Option<CapsulaPuesta>,
     pub compartida: Compartida,
 
@@ -93,6 +95,10 @@ pub(super) struct SalaViva {
     /// Así nació el cable. El ajuste se puede cambiar después: vale desde la siguiente burbuja.
     pub ocultando_ip: Option<bool>,
     pub senas: Option<Senas>,
+    /// A cuánto le queda cada puente público a quien abrió la burbuja. Quien entra la usa una vez, al abrir su cable.
+    pub distancias: Distancias,
+    /// Lo que mide quien entra desde que llama a la puerta, para lo mismo.
+    pub medida: Option<JoinHandle<Distancias>>,
     pub reparto: Arc<Reparto>,
     pub direcciones: Direcciones,
     pub oreja: Option<Arc<dyn Oreja>>,
@@ -167,6 +173,7 @@ impl SalaViva {
             juego: None,
             sin_elegir: SinElegir::default(),
             partida: Partida::nueva(soy_anfitrion),
+            emulador: EnSala::default(),
             capsula: None,
             compartida: Compartida::default(),
             puesta: Puesta::Falta,
@@ -177,6 +184,8 @@ impl SalaViva {
             fin_del_cable: None,
             ocultando_ip: None,
             senas: None,
+            distancias: vec![],
+            medida: None,
             reparto: Arc::new(Reparto::nuevo()),
             direcciones: Direcciones::default(),
             oreja: None,
@@ -307,6 +316,7 @@ impl Cerebro {
 
     /// Termina la sala para mí; si es mía, para todos. Todo lo que haya abierto se cierra aparte.
     pub(super) fn salir(&mut self, por: Option<Codigo>) {
+        self.salir_del_emulador();
         let Some(mut s) = self.sala.take() else {
             return;
         };
@@ -372,7 +382,12 @@ impl Cerebro {
             DeSala::AbrirCable => self.abrir_cable(),
             DeSala::Senas(s) => self.dar_senas(s),
             DeSala::Llamada { a, n, r } => self.termino_llamada_de_sala(a, n, r),
-            DeSala::Contesto(e) => self.enlazar(e),
+            DeSala::Contesto(e) => {
+                if !self.llego_un_atajo(&e) {
+                    self.enlazar(e);
+                }
+            }
+            DeSala::Atajo { a, cable, enlace } => self.atajo_abierto(a, cable, enlace),
             DeSala::Llamar { a, cita } => self.toca_enlazar(a, cita),
             DeSala::De { enlace, m } => self.por_el_control(enlace, m),
             DeSala::Camino { enlace, estado } => self.cambio_de_camino(enlace, estado),
@@ -438,6 +453,8 @@ async fn sin_cables(cables: &RwLock<()>, plazo: Duration) {
 /// Se despide de todos y espera a que cada cosa termine de cerrarse, en este orden: los enlaces, el cable y la tarjeta.
 async fn despedir(mut s: SalaViva, cables: Arc<RwLock<()>>) {
     s.reparto.poner(None);
+    // Quien la oye tarda un segundo en soltar el puerto, y en la burbuja siguiente hace falta en cuanto se entra.
+    s.oreja = None;
     let adios = if s.soy_anfitrion {
         MsjSala::Revento
     } else {

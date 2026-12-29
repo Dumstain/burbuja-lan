@@ -1,18 +1,21 @@
 //! Cómo jugar con la cápsula de la sala: los pasos, y cómo va su servidor.
-use super::{Hoja, Memoria, compartir};
+use super::{Hoja, Memoria, compartir, emulador};
 use crate::{
     iconos::{self, Icono, TRAZO},
     interfaz::{
         identidad,
         mandados::Asunto,
-        vista::{Pedido, Vista, colores, con_icono, copiar, fila, plegado, recuadro_hasta, texto},
+        vista::{
+            Pedido, Vista, apartado, colores, con_icono, copiar, fila, plegado, recuadro_hasta,
+            texto,
+        },
     },
     letra::{Peso, trabajo},
     piezas::{Blanco, Gel, entrada, poner, renglon_de},
     tema::{Estilo, letra},
     vidrio::Vidrio,
 };
-use comun::api::{Entrada, Estado, EstadoServidor, Orden, Paso};
+use comun::api::{CapsulaEnSala, Entrada, Estado, EstadoServidor, Orden, Paso, Sala};
 use eframe::egui::{Align, Align2, Id, Rect, Role, Sense, Ui, Vec2, WidgetInfo, pos2, vec2};
 
 pub fn que_juego(e: &Estado) -> &str {
@@ -30,6 +33,15 @@ pub fn hoja(ui: &mut Ui, v: &mut Vista, m: &mut Memoria) {
     let (t, c) = (v.t, colores(ui));
     let Some(sala) = &v.e.sala else { return };
     let Some(capsula) = &sala.capsula else { return };
+    // Los pasos solo hacen falta si Burbuja no puede. Entonces van primero.
+    let tropezo = emulador::tropiezo(ui, v, sala);
+    if tropezo {
+        apartado(ui, t.pasos_a_mano);
+        // Lo demás ya lo hizo Burbuja, o lo dice el tropiezo.
+        let hay = capsula.pasos.iter().any(|p| p.a_mano);
+        los_pasos(ui, v, sala, capsula, hay);
+        ui.add_space(10.);
+    }
     if sala.oferta.is_some() || capsula.entrada == Entrada::FaltaCapsula {
         entrada(ui, 0, |ui| compartir::conseguir(ui, v));
         ui.add_space(10.);
@@ -37,6 +49,14 @@ pub fn hoja(ui: &mut Ui, v: &mut Vista, m: &mut Memoria) {
     if capsula.reparto.is_some() {
         entrada(ui, 0, |ui| compartir::compartir(ui, v));
         ui.add_space(10.);
+    }
+    if let Some(p) = &sala.piloto {
+        emulador::hoja(ui, v, sala, p);
+        if !tropezo {
+            let abiertos = &mut m.pasos_abiertos;
+            plegado(ui, t.pasos_a_mano, Id::unique("pasos-a-mano"), abiertos);
+        }
+        ui.add_space(6.);
     }
     if let Some(estado) = capsula.servidor {
         entrada(ui, 0, |ui| {
@@ -49,23 +69,12 @@ pub fn hoja(ui: &mut Ui, v: &mut Vista, m: &mut Memoria) {
         });
         ui.add_space(6.);
     }
-    // Mientras nadie aloje son los de quien abrió la burbuja, y parecería que ya hay partida. Un servidor sí tiene de quién ser.
-    let nadie = sala.puedo_alojar || sala.cierra_para_alojar;
-    if nadie && capsula.servidor.is_none() {
-        let de = identidad::en_medio(v.e, sala.anfitrion, t);
-        let suyos = t.si_aloja(&de);
-        let dice = if sala.soy_anfitrion {
-            t.si_alojas_tu
-        } else {
-            &suyos
-        };
-        entrada(ui, 0, |ui| texto(ui, dice));
-        ui.add_space(6.);
-    }
-    for (i, p) in capsula.pasos.iter().enumerate() {
-        // Dos pasos pueden copiar lo mismo.
-        ui.push_id(i, |ui| entrada(ui, 1 + i, |ui| paso(ui, v, i + 1, p)));
-        ui.add_space(4.);
+    let van = match sala.piloto {
+        Some(_) => m.pasos_abiertos && !tropezo,
+        None => true,
+    };
+    if van {
+        los_pasos(ui, v, sala, capsula, false);
     }
     let otro_juego = if sala.soy_anfitrion {
         t.cambiar_juego
@@ -106,6 +115,29 @@ pub fn hoja(ui: &mut Ui, v: &mut Vista, m: &mut Memoria) {
         entrada(ui, 3 + capsula.pasos.len(), |ui| {
             lo_que_dice(ui, t.dice_el_servidor, &capsula.registro, registro)
         });
+    }
+}
+
+fn los_pasos(ui: &mut Ui, v: &Vista, sala: &Sala, capsula: &CapsulaEnSala, solo_a_mano: bool) {
+    let t = v.t;
+    // Mientras nadie aloje son los de quien abrió la burbuja, y parecería que ya hay partida. Un servidor sí tiene de quién ser.
+    let nadie = sala.puedo_alojar || sala.cierra_para_alojar;
+    if nadie && capsula.servidor.is_none() {
+        let de = identidad::en_medio(v.e, sala.anfitrion, t);
+        let suyos = t.si_aloja(&de);
+        let dice = if sala.soy_anfitrion {
+            t.si_alojas_tu
+        } else {
+            &suyos
+        };
+        entrada(ui, 0, |ui| texto(ui, dice));
+        ui.add_space(6.);
+    }
+    let van = capsula.pasos.iter().filter(|p| p.a_mano || !solo_a_mano);
+    for (i, p) in van.enumerate() {
+        // Dos pasos pueden copiar lo mismo.
+        ui.push_id(i, |ui| entrada(ui, 1 + i, |ui| paso(ui, v, i + 1, p)));
+        ui.add_space(4.);
     }
 }
 

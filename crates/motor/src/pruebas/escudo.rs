@@ -3,14 +3,14 @@ use super::*;
 use crate::sistema::PUERTO_SALUDO;
 use comun::api::{Camino, Motivo, Puerta, Respuesta};
 
-fn puerta(n: &Nodo, puerto: u16) -> Option<Puerta> {
+pub(super) fn puerta(n: &Nodo, puerto: u16) -> Option<Puerta> {
     let e = n.estado();
     let v = &e.sala.as_ref()?.escudo.puertas;
     v.iter().find(|p| p.puerto == puerto).cloned()
 }
 /// Si está abierta y por qué, en cuanto el Escudo lo sabe.
 #[track_caller]
-fn queda(n: &Nodo, puerto: u16, abierta: bool, motivo: Motivo) {
+pub(super) fn queda(n: &Nodo, puerto: u16, abierta: bool, motivo: Motivo) {
     n.espera(&format!("{puerto} abierta={abierta} {motivo:?}"), |_| {
         puerta(n, puerto).is_some_and(|p| (p.abierta, p.motivo) == (abierta, motivo))
     });

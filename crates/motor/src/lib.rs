@@ -16,6 +16,7 @@ mod cerebro;
 mod charlas;
 mod consola;
 mod cubeta;
+mod emulador;
 mod firma;
 mod guardado;
 mod hilos;
@@ -35,6 +36,7 @@ mod pruebas;
 
 pub use apagon::cuidar as cuidar_del_apagon;
 pub use carpeta::{Mio, lo_mio};
+pub use emulador::{Manejado, Piloto};
 pub use redes::Red;
 pub use sistema::{Equipo, Ludoteca, Oreja};
 
@@ -52,6 +54,7 @@ pub struct Opciones {
     pub anunciar_numero: bool,
     pub equipo: Arc<dyn Equipo>,
     pub ludoteca: Arc<dyn Ludoteca>,
+    pub piloto: Arc<dyn Piloto>,
     pub tiempos: Tiempos,
     /// A quién no se le puede hacer enlace, como si los dos módems lo impidieran.
     #[cfg(test)]
@@ -59,6 +62,12 @@ pub struct Opciones {
     /// Con quién se finge que solo hay puente, y cuánto tarda.
     #[cfg(test)]
     pub(crate) solo_puente_con: Arc<std::sync::Mutex<std::collections::HashMap<comun::Id, u32>>>,
+    /// Con quién se finge que el enlace de siempre tarda eso.
+    #[cfg(test)]
+    pub(crate) lento_con: Arc<std::sync::Mutex<std::collections::HashMap<comun::Id, Duration>>>,
+    /// Es una Burbuja que no sabe de atajos.
+    #[cfg(test)]
+    pub(crate) sin_atajos: bool,
     /// Números cuyo registro alguien pisó.
     #[cfg(test)]
     pub(crate) pisados: Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
@@ -74,6 +83,11 @@ pub struct Opciones {
     /// Lo que tarda en apuntar a quien le llama.
     #[cfg(test)]
     pub(crate) cable_atiende_tarde: Duration,
+    /// Lo que se finge que midió esta PC, y cuántas veces lo hizo. `None`: mide de verdad.
+    #[cfg(test)]
+    pub(crate) distancias: Option<red::Distancias>,
+    #[cfg(test)]
+    pub(crate) medidas: Arc<std::sync::atomic::AtomicU32>,
     /// Lo que se finge que tarda el disco con cada archivo.
     #[cfg(test)]
     pub(crate) disco_tarda: Duration,
@@ -91,11 +105,16 @@ impl Opciones {
             anunciar_numero: true,
             equipo: Arc::new(sistema::EstaPc),
             ludoteca: Arc::<sistema::MisJuegos>::default(),
+            piloto: Arc::new(emulador::DeVerdad),
             tiempos: Tiempos::default(),
             #[cfg(test)]
             sin_enlace_con: Arc::default(),
             #[cfg(test)]
             solo_puente_con: Arc::default(),
+            #[cfg(test)]
+            lento_con: Arc::default(),
+            #[cfg(test)]
+            sin_atajos: false,
             #[cfg(test)]
             pisados: Arc::default(),
             #[cfg(test)]
@@ -106,6 +125,10 @@ impl Opciones {
             cable_se_atora: Duration::ZERO,
             #[cfg(test)]
             cable_atiende_tarde: Duration::ZERO,
+            #[cfg(test)]
+            distancias: None,
+            #[cfg(test)]
+            medidas: Arc::default(),
             #[cfg(test)]
             disco_tarda: Duration::ZERO,
             #[cfg(test)]
@@ -139,6 +162,10 @@ pub struct Tiempos {
     pub asentar: Duration,
     /// Mínimo entre dos cambios de camino con la misma persona.
     pub entre_caminos: Duration,
+    /// Rato seguido en que tiene que llegarse antes por el faro, o por el camino de siempre, para cambiar de uno a otro.
+    pub faro_gana: Duration,
+    /// Mínimo entre dos de esos cambios.
+    pub entre_faros: Duration,
     /// Cuánto se le guarda el lugar a quien se cayó.
     pub lugar: Duration,
     /// Cuánto se espera al anfitrión antes de dar la sala por cerrada.
@@ -165,6 +192,8 @@ impl Default for Tiempos {
             rescate: s(6),
             asentar: s(5),
             entre_caminos: s(5),
+            faro_gana: s(10),
+            entre_faros: s(60),
             lugar: s(180),
             sin_anfitrion: s(90),
             vigia: s(2),

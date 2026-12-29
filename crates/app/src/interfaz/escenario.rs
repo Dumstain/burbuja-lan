@@ -3,6 +3,7 @@ use super::sitios::{DESPIERTOS, DORMIDOS, FUERA, Fila, RADIO_MAS, Sitio};
 use super::{
     identidad,
     palabras::{aloja, esta_listo, le_falta_red},
+    partida,
 };
 use crate::piezas::Rotulo;
 use comun::{
@@ -75,6 +76,8 @@ pub struct Puesto {
     pub clase: Rotulo,
     pub nombre: String,
     pub detalle: Option<String>,
+    /// El detalle dice algo que hay que arreglar: se suelta al último.
+    pub importa: bool,
     /// La cápsula que me comparte, si llama para eso.
     pub capsula: Option<String>,
     /// Su número, cuando hace falta para saber quién es: no es amigo mío, o alguien más se llama igual.
@@ -255,20 +258,32 @@ impl Reparto {
         };
         r.puestos.push(Puesto {
             foto,
-            insignia: insignia(e.yo.id, s.listo),
+            insignia: insignia(
+                e.yo.id,
+                partida::suyo(s, e.yo.id).map_or(s.listo, partida::esta_bien),
+            ),
             ..persona(Quien::Yo, sitio(0., MIO.1, radio, 7.6))
         });
         let oferta = s.oferta.as_ref().filter(|o| !o.apartada);
         for (i, m) in s.gente.iter().enumerate() {
             let mut p = persona(Quien::Persona(m.id), arco(i, s.gente.len(), m, con_mas));
             p.foto = Some(m.foto.clone());
-            p.insignia = insignia(m.id, esta_listo(m) && s.juego.is_some());
+            // Tener abierto el emulador no es estar listo: manda lo que se ve en su sala.
+            let suyo = partida::suyo(s, m.id);
+            let listo = suyo.map_or(esta_listo(m), partida::esta_bien);
+            p.insignia = insignia(m.id, listo && s.juego.is_some());
+            p.importa = le_falta_red(m);
             p.detalle = match m.camino {
                 Camino::Perdido => Some(t.sin_conexion.into()),
                 Camino::Buscando => Some(t.conectando.into()),
-                _ if le_falta_red(m) => Some(t.le_falta_red.into()),
+                _ if p.importa => Some(t.le_falta_red.into()),
                 _ => None,
             };
+            if p.detalle.is_none()
+                && let Some(suyo) = suyo.filter(|_| aloja(s, e.yo.id))
+            {
+                (p.detalle, p.importa) = partida::bajo_su_nombre(s, suyo, e.yo.id, t);
+            }
             p.brillo = if m.camino == Camino::Perdido { 0. } else { 1. };
             if let Some(o) = oferta.filter(|o| o.de == m.id) {
                 (p.llama, p.aro) = (Some(Llamada::Comparte), 1.);
@@ -388,6 +403,7 @@ fn persona(quien: Quien, sitio: Sitio) -> Puesto {
         clase: Rotulo::Amigo,
         nombre: String::new(),
         detalle: None,
+        importa: false,
         capsula: None,
         numero: None,
         se_confunde: false,

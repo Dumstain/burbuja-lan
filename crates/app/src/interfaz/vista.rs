@@ -5,6 +5,7 @@ use super::{
     hojas::Hoja,
     mandados::{Asunto, Mandados},
     palabras::{Antes, Central},
+    partida::{self, Sigue},
     servicios::{Copia, QueArchivo, Servicios},
 };
 use crate::{
@@ -16,7 +17,7 @@ use crate::{
 };
 use comun::{
     Id as Persona,
-    api::{Estado, Foto, Motor, Orden, Permiso},
+    api::{Emulador, Estado, Foto, Motor, Orden, Permiso},
 };
 use eframe::egui::{Color32, Context, Id, Rect, Response, Role, Sense, Ui, WidgetInfo, pos2, vec2};
 use textos::Frases;
@@ -27,16 +28,21 @@ pub enum ParaQue {
     MiFoto,
     /// Un juego nuevo. Si en la sala preguntan dónde está el juego, contesta con ese.
     Juego,
+    /// Dónde está ahora ese juego de mi lista.
+    Mover(String),
     Capsula,
     /// El programa que enciende esa cápsula.
     Programa(String),
+    /// El juego que abre ese emulador, y lo que se hace al tenerlo.
+    DelEmulador(Emulador, Sigue),
 }
 impl ParaQue {
     pub fn clase(&self, e: &Estado) -> QueArchivo {
         match self {
             ParaQue::MiFoto => QueArchivo::Imagen,
             ParaQue::Capsula => QueArchivo::Capsula,
-            ParaQue::Juego => QueArchivo::Programa,
+            ParaQue::Juego | ParaQue::Mover(_) => QueArchivo::Programa,
+            ParaQue::DelEmulador(cual, _) => QueArchivo::DelEmulador(*cual),
             ParaQue::Programa(id) => {
                 let suya = e.capsulas.iter().find(|c| c.id == *id);
                 let mut permisos = suya.into_iter().flat_map(|c| &c.permisos);
@@ -62,7 +68,8 @@ pub enum Pedido {
     /// Cerrar esta Burbuja y dejarle el lugar a la más nueva.
     Relevar,
     Abrir(Hoja, Rect),
-    /// Abrir la hoja de Juegos donde están los juegos, aunque la última vez se hayan visto las cápsulas.
+    /// Abrir la hoja de Juegos donde están los juegos, aunque la última vez se hayan visto las cápsulas. Si el de la sala no se
+    /// encuentra, con la suya encima.
     ElegirJuego(Rect),
     Pasar(Hoja),
     /// Pasar a una pregunta que, contestada o no, regresa a la hoja de donde salió.
@@ -141,13 +148,35 @@ impl Vista<'_> {
         match central {
             Central::AbrirBurbuja => self.pedir(Pedido::ConConfianza(vec![Orden::AbrirSala])),
             Central::ElegirJuego | Central::Donde(_) => self.pedir(Pedido::ElegirJuego(desde)),
+            Central::Alojar if partida::falta_archivo(self.e) => {
+                self.elegir_mi_juego(Sigue::Alojar)
+            }
+            Central::Abrir { .. } if partida::falta_archivo(self.e) => {
+                self.elegir_mi_juego(Sigue::Entrar)
+            }
             Central::Alojar => self.mandar_para(Orden::Alojar, Asunto::Alojar),
             Central::Abrir { .. } => self.mandar(Orden::Jugar),
+            Central::ElegirArchivo(sigue) => self.elegir_mi_juego(*sigue),
+            Central::OtraVez(Sigue::Alojar) => self.mandar_para(Orden::Alojar, Asunto::Alojar),
+            Central::OtraVez(_) => self.mandar(Orden::Jugar),
+            Central::Empezar { .. } => {
+                if let Some(o) = partida::empezar(self.e) {
+                    self.mandar(o);
+                }
+            }
             Central::EstoyListo => self.mandar(Orden::Listo(true)),
             Central::YaListo => self.mandar(Orden::Listo(false)),
             Central::ActivarRed => self.mandar(Orden::ReintentarTarjeta),
             // Las que solo esperan están apagadas.
             _ => {}
+        }
+    }
+
+    /// Pregunta por el archivo de mi juego para el emulador de la sala.
+    pub fn elegir_mi_juego(&mut self, sigue: Sigue) {
+        let piloto = self.e.sala.as_ref().and_then(|s| s.piloto.as_ref());
+        if let Some(p) = piloto {
+            self.pedir(Pedido::Elegir(ParaQue::DelEmulador(p.emulador, sigue)));
         }
     }
 }

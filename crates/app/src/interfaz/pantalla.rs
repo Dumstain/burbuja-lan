@@ -6,6 +6,7 @@ use super::{
     momento,
     mundo::Gesto,
     palabras::{self, Antes, Central},
+    partida::{self, Chico, Sigue},
     rotulos,
     sala::{self, Decir, Hablar},
     vista::{Pedido, Vista},
@@ -191,7 +192,7 @@ impl Interfaz {
             ocupado.push(Decir::sitio(ui));
         }
         let como = (velo * 0.75, diciendo);
-        rotulos::nombres(ui, fondo, &self.mundo, v.t, &ocupado, como);
+        rotulos::nombres(ui, fondo, &self.mundo, &ocupado, como);
 
         let espera = self.vuelo.as_mut().is_some_and(|v| v.espera(&ctx, &loma));
         if let Some(antes) = de_antes.as_ref().filter(|_| espera) {
@@ -389,8 +390,8 @@ fn orilla(ui: &mut Ui, v: &mut Vista, o: &Orilla, hoja: bool) {
     // Con mi juego puesto es otro botón: el foco que devuelve la hoja de Juegos no cae en el que lo abre.
     let juego = v.e.sala.as_ref().and_then(|s| s.juego.as_ref());
     let id = match juego.and_then(|j| j.mio.as_ref()) {
-        Some(_) => "orilla-juego",
-        None => "orilla-centro",
+        Some(_) if !matches!(central, Central::Donde(_)) => "orilla-juego",
+        _ => "orilla-centro",
     };
     let gel = Gel::nuevo(&texto)
         .id(Id::unique(id))
@@ -398,19 +399,39 @@ fn orilla(ui: &mut Ui, v: &mut Vista, o: &Orilla, hoja: bool) {
         .activo(!hoja && contesta)
         .late(matches!(central, Central::Abrir { late: true, .. }))
         .icono((central == Central::YaListo).then_some(Icono::Palomita));
-    let nota = central.nota(v.e, t, o.cabe(ui, &gel));
     let listo = v.e.sala.as_ref().is_some_and(|s| s.listo);
-    let chico = central.con_listo(v.e).then(|| {
-        Blanco::chico(t.estoy_listo)
-            .id(Id::unique("orilla-listo"))
-            .icono(if listo { Icono::Palomita } else { Icono::Aro })
-            .activo(!hoja)
+    let cual = central.chico(v.e);
+    let chico = cual.map(|c| {
+        let (id, dice) = match c {
+            Chico::Listo => ("orilla-listo", t.estoy_listo),
+            Chico::Detener => ("orilla-detener", t.detener),
+            Chico::OtroJuego => ("orilla-otro", t.elegir_otro),
+            Chico::Pasos => ("orilla-pasos", t.pasos_a_mano),
+        };
+        let b = Blanco::chico(dice).id(Id::unique(id)).activo(!hoja);
+        match c {
+            Chico::Listo if listo => b.icono(Icono::Palomita),
+            Chico::Listo => b.icono(Icono::Aro),
+            _ => b,
+        }
     });
-    let (r, chico) = o.centro(ui, gel, nota.as_deref(), chico);
-    if let Some(r) = chico {
-        r.widget_info(|| WidgetInfo::selected(Role::Button, !hoja, listo, t.estoy_listo));
+    let notas = central.notas(v.e, t, o.cabe(ui, &gel));
+    let nota = o.las_que_caben(ui, &notas, chico.as_ref());
+    let nota = Some(nota.as_str()).filter(|n| !n.is_empty());
+    // Con un emulador cambia sola, según quién entra y qué trae.
+    let avisa = partida::hay_piloto(v.e);
+    let (r, chico) = o.centro(ui, gel, nota, avisa, chico);
+    if let (Some(cual), Some(r)) = (cual, chico) {
+        if cual == Chico::Listo {
+            r.widget_info(|| WidgetInfo::selected(Role::Button, !hoja, listo, t.estoy_listo));
+        }
         if r.clicked() {
-            v.mandar(Orden::Listo(!listo));
+            match cual {
+                Chico::Listo => v.mandar(Orden::Listo(!listo)),
+                Chico::Detener => v.mandar(Orden::Detener),
+                Chico::OtroJuego => v.elegir_mi_juego(Sigue::Nada),
+                Chico::Pasos => v.pedir(Pedido::Abrir(Hoja::ComoJugar, r.rect)),
+            }
         }
     }
     if r.clicked() {

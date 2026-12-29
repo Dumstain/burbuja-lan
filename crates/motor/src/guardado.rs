@@ -85,6 +85,8 @@ pub(crate) struct JuegosGuardados {
     pub elegidos: BTreeMap<String, String>,
     /// Qué programa autorizó la persona para cada cápsula.
     pub programas: BTreeMap<String, ProgramaAutorizado>,
+    /// El archivo del juego que se juega en cada emulador, por el nombre del emulador. Su ruta no sale de esta PC.
+    pub archivos: BTreeMap<String, PathBuf>,
 }
 impl JuegosGuardados {
     /// Con tope: el nombre lo pone quien propone el juego. Olvidar uno solo hace que se vuelva a preguntar cuál es.

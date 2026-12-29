@@ -10,10 +10,10 @@ use crate::{
 use adaptador::es_de_casa;
 use comun::{
     Id,
-    api::{EstadoServidor, Foto, Paso, Presencia},
+    api::{EstadoServidor, Foto, Paso, Presencia, Ronda},
     enlace::Pase,
 };
-use red::Senas;
+use red::{Distancias, Senas};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
@@ -69,6 +69,8 @@ pub(crate) enum MsjPuerta {
     },
     DameImagen(Huella),
     Imagen(Huella, Vec<u8>),
+    /// De quien abrió la burbuja, justo antes de `Pasa`: a cuánto le queda cada puente público. Quien entra espera en el que les queda mejor a los dos.
+    Distancias(Distancias),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -256,6 +258,91 @@ pub(crate) enum MsjSala {
     Llevate(Huella, Vec<u8>),
     /// Al anfitrión: tengo instalada exactamente esa.
     YaLaTengo(Huella),
+    /// Al anfitrión: lo que traigo para jugar en el emulador de la sala. Entero cada vez que cambia.
+    Traigo(Traigo),
+    /// Del anfitrión: lo que trae cada quien, contando lo suyo, por lugar.
+    Traen(Vec<(u8, Traigo)>),
+    /// Te llamo también con esta llave: es mi segundo cable, que solo va por el faro donde esperas.
+    Atajo(Id),
+    /// Ya con ese cable abierto: lo que te mando va por él, o ya no. Mándame lo tuyo por el mismo lado.
+    PorElFaro(bool),
+}
+
+/// Lo que se compara antes de abrir el emulador. La ruta y el nombre del archivo del juego nunca van aquí.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Traigo {
+    /// La versión de mi emulador. `None` es que no se sabe, nunca que sea distinta.
+    pub version: Option<String>,
+    /// El disco que elegí, si se pudo leer.
+    pub disco: Option<Disco>,
+    /// Cómo me llamo en la sala del emulador, desde que voy a entrar: es lo único con que se reconoce a cada quien en su tabla.
+    pub apodo: Option<String>,
+    /// La sala del emulador, mientras la alojo yo.
+    pub sala: Option<SalaDelEmulador>,
+}
+/// Lo que trae escrito el disco de un juego: lo mismo en cada copia de esa edición.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Disco {
+    /// Seis letras o números. La cuarta dice la región.
+    pub id: String,
+    pub numero: u8,
+    pub revision: u8,
+    /// Vacío si no se pudo leer. Solo es para enseñarlo: no se compara.
+    pub titulo: String,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct SalaDelEmulador {
+    pub ronda: Ronda,
+    /// Su retraso.
+    pub bufer: u8,
+    /// Los lugares de quienes ya entraron.
+    pub dentro: Vec<u8>,
+    /// El Firewall de Windows no deja entrar a nadie.
+    pub bloqueada: bool,
+}
+
+const TOPE_VERSION: usize = 20;
+/// El retraso más grande que acepta Dolphin.
+const TOPE_BUFER: u8 = 99;
+/// Letras de un nombre en la sala del emulador. Dolphin corta en las mismas.
+pub(crate) const TOPE_APODO: usize = 30;
+
+impl Traigo {
+    /// Lo que no se entiende queda como que no se sabe.
+    pub fn comprobar(self) -> Self {
+        let vale = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-');
+        let vale = |v: &String| (1..=TOPE_VERSION).contains(&v.len()) && v.chars().all(vale);
+        let sala = self.sala.map(|s| SalaDelEmulador {
+            bufer: s.bufer.min(TOPE_BUFER),
+            dentro: s.dentro.into_iter().take(TOPE_GENTE).collect(),
+            ..s
+        });
+        let apodo = self.apodo.map(|a| limpiar(&a, TOPE_APODO));
+        Traigo {
+            version: self.version.filter(vale),
+            disco: self.disco.and_then(Disco::comprobar),
+            apodo: apodo.filter(|a| !a.is_empty()),
+            sala,
+        }
+    }
+}
+impl Disco {
+    pub fn comprobar(self) -> Option<Self> {
+        let vale = self.id.len() == 6 && self.id.chars().all(|c| c.is_ascii_alphanumeric());
+        vale.then(|| Disco {
+            titulo: limpiar(&self.titulo, NOMBRE_JUEGO),
+            ..self
+        })
+    }
+}
+/// Lo de todos. Con un lugar malo o repetido no vale ninguno.
+pub(crate) fn traen_limpio(v: Vec<(u8, Traigo)>) -> Option<HashMap<u8, Traigo>> {
+    let n = v.len();
+    if n > TOPE_GENTE {
+        return None;
+    }
+    let m: HashMap<_, _> = v.into_iter().map(|(l, t)| (l, t.comprobar())).collect();
+    (m.len() == n && !m.contains_key(&0) && !m.contains_key(&255)).then_some(m)
 }
 
 /// Lo que cada quien dice de alojar la partida.
@@ -439,6 +526,7 @@ impl CapsulaContada {
             .map(|p| Paso {
                 texto: texto(p),
                 copiar: p.copiar.clone(),
+                a_mano: false,
             })
             .collect()
     }

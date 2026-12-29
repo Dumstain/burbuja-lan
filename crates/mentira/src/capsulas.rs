@@ -1,6 +1,6 @@
 //! Las cápsulas de ejemplo, y los juegos que les tocan. Los resúmenes se traducen; los nombres son nombres.
 use crate::datos::{self, HORA_BASE};
-use comun::api::{Capsula, ClaseCapsula, Hora, Juego, Origen, Permiso};
+use comun::api::{Capsula, ClaseCapsula, Emulador, Hora, Juego, Origen, Permiso};
 
 /// La cápsula que se lo pasa al juego de los invitados los mete directo en la partida.
 pub(crate) const IP_DEL_ANFITRION: &str = "{host_ip}";
@@ -119,6 +119,30 @@ pub(crate) fn de_todos(en: bool) -> Capsula {
     )
 }
 
+/// La que maneja Dolphin por la persona, como está en `crates/capsulas/ejemplos`.
+pub(crate) fn dolphin(en: bool) -> Capsula {
+    let resumen = if en {
+        "One person hosts and the rest join in one click. It includes neither Dolphin nor any games: everyone brings their own."
+    } else {
+        "Una persona aloja y las demás entran de un toque. No trae Dolphin ni juegos: cada quien pone los suyos."
+    };
+    let mut c = capsula(
+        "GameCube / Wii (Dolphin)",
+        resumen,
+        &["udp/2626"],
+        None,
+        &[],
+    );
+    c.permisos.push(Permiso::Manejar(Emulador::Dolphin));
+    Capsula {
+        id: "gamecube-dolphin".into(),
+        autor: "Dumstain".into(),
+        version: "0.3.0".into(),
+        directa: true,
+        ..c
+    }
+}
+
 /// Una receta que existe, como está escrita en su archivo. Las de Burbuja están en `crates/capsulas/incluidas`.
 struct Escrita {
     id: &'static str,
@@ -174,7 +198,7 @@ const OCHO: [Escrita; 8] = [
     ASCENSION,
     Escrita {
         id: "gamecube-dolphin",
-        nombre: "GameCube y Wii con Dolphin",
+        nombre: "GameCube / Wii (Dolphin)",
         autor: "Dumstain",
         version: "0.2.0",
         es: "De prueba. Cada PC corre la misma consola y solo viajan los controles. No trae el emulador ni juegos: cada quien pone los suyos.",
@@ -471,6 +495,7 @@ pub(crate) fn todas(en: bool) -> Vec<Capsula> {
     v.push(de_todos(en));
     v.extend(veinticuatro(en));
     v.push(ascension_vieja(en));
+    v.push(dolphin(en));
     v.extend(tramposas(en));
     v
 }

@@ -152,22 +152,31 @@ impl Widget for Opciones<'_> {
                     Peso::Media,
                     letra::TEXTO,
                     Color32::PLACEHOLDER,
-                    200.,
+                    240.,
                 )
             })
             .collect();
         // Todas del mismo ancho, el de la más larga: así la burbuja no cambia de tamaño al moverse.
-        let parte = textos.iter().map(|g| g.size().x).fold(36., f32::max) + 32.;
-        let parte = parte
-            .min((ui.available_width() - 2. * MARGEN) / n as f32)
-            .round();
-        let (caja, mut total) =
-            ui.allocate_exact_size(vec2(parte * n as f32 + 2. * MARGEN, ALTO), Sense::hover());
+        // Si así no caben, cada una del suyo.
+        let suyos = textos.iter().map(|g| (g.size().x.max(36.) + 32.).round());
+        let parte = suyos.clone().fold(68., f32::max);
+        let cabe = ui.available_width() - 2. * MARGEN;
+        let anchos: Vec<f32> = if parte * n as f32 > cabe && suyos.clone().sum::<f32>() <= cabe {
+            suyos.collect()
+        } else {
+            vec![parte.min(cabe / n as f32).round(); n]
+        };
+        let ancho = anchos.iter().sum::<f32>() + 2. * MARGEN;
+        let (caja, mut total) = ui.allocate_exact_size(vec2(ancho, ALTO), Sense::hover());
         let id = self.id.unwrap_or(total.id.with("opciones"));
-        let sitio = |i: f32| {
+        let sitio = |x: f32| {
+            let i = (x.max(0.) as usize).min(n - 1);
+            let (va, suyo) = (x - i as f32, anchos[i]);
+            let otro = anchos[(i + 1).min(n - 1)];
+            let antes: f32 = anchos[..i].iter().sum();
             Rect::from_min_size(
-                caja.min + vec2(MARGEN + parte * i, MARGEN),
-                vec2(parte, ALTO - 2. * MARGEN),
+                caja.min + vec2(MARGEN + antes + suyo * va, MARGEN),
+                vec2(suyo + (otro - suyo) * va.max(0.), ALTO - 2. * MARGEN),
             )
         };
 
@@ -284,21 +293,23 @@ pub fn ajuste(
     ui.horizontal(|ui| {
         ui.set_min_size(vec2(ancho, 56.));
         let hueco = Rect::from_min_size(ui.max_rect().min, vec2(ancho, 56.));
+        let renglon = |ui: &Ui, cabe| {
+            let p = ui.painter();
+            renglon_de(p, texto, Peso::Normal, letra::TEXTO, e.c.tinta, cabe)
+        };
+        let nombre = renglon(ui, ancho).size().x;
         let r = ui
             .with_layout(
                 eframe::egui::Layout::right_to_left(eframe::egui::Align::Center),
-                control,
+                |ui| {
+                    // Muy angosto, antes se corta el nombre del ajuste que las opciones.
+                    ui.set_max_width((ancho - nombre - 16.).max(ancho * 0.7));
+                    control(ui)
+                },
             )
             .inner;
         let libre = r.rect.left() - 16. - hueco.left();
-        let g = renglon_de(
-            ui.painter(),
-            texto,
-            Peso::Normal,
-            letra::TEXTO,
-            e.c.tinta,
-            libre,
-        );
+        let g = renglon(ui, libre);
         let centro = r.rect.center().y;
         match detalle {
             None => {

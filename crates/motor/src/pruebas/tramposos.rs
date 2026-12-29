@@ -156,6 +156,26 @@ fn sin_firmar_bien_no_se_sienta() {
     ana.espera("ahora sí", |_| ana.miembro(x.id()).is_some());
 }
 
+/// Dice que el cable de alguien más es otro suyo, antes y después de que llegue. Si se le creyera, al sacar a quien hace trampa se cortaría.
+#[test]
+fn nadie_se_apunta_el_cable_de_otra_persona() {
+    let ana = Nodo::nuevo("Ana");
+    let enlace = abrir(&ana);
+    let (x, y) = (Intruso::nuevo(), Intruso::nuevo());
+    let (dentro, de_y) = (x.entrar(&ana, &enlace), y.cable());
+    let ajena = MsjSala::Atajo(de_y.1.id());
+    let lo_dice = || {
+        manda_en_sala(&dentro.enlace, &ajena);
+        thread::sleep(Duration::from_millis(500));
+    };
+    lo_dice();
+    let de_y = y.entrar_con(de_y, &ana, &enlace);
+    lo_dice();
+    ana.bien(Orden::Sacar(x.id()));
+    let se_corto = a_tiempo(Duration::from_secs(3), de_y.enlace.terminado());
+    assert!(se_corto.is_none());
+}
+
 #[test]
 fn nadie_sienta_a_quien_no_vino() {
     let (beto, caro) = (Nodo::nuevo("Beto"), Nodo::nuevo("Caro"));

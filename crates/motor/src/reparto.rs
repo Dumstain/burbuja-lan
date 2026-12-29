@@ -306,9 +306,8 @@ pub(crate) async fn bombear(tarjeta: Arc<dyn Tarjeta>, reparto: Arc<Reparto>) {
     }
 }
 
-/// Saca de un enlace hasta que se corte.
-pub(crate) async fn recibir(enlace: Arc<Enlace>, reparto: Arc<Reparto>) {
-    let cable = enlace.id();
+/// Saca de un enlace hasta que se corte. `cable`: de quién es, según la lista.
+pub(crate) async fn recibir(enlace: Arc<Enlace>, cable: Id, reparto: Arc<Reparto>) {
     while let Ok(p) = enlace.recibir_paquete().await {
         reparto.llega(&cable, p);
     }

@@ -1,77 +1,19 @@
 //! Las órdenes sobre juegos y cápsulas.
 use crate::{
     agenda::Accion,
-    capsulas, datos,
+    capsulas,
     mundo::{Mundo, puedo_alojar},
     ordenes::{HECHO, falla, interno, limpiar},
 };
 use comun::{
     Id,
     api::{
-        Capsula, ClaseCapsula, Codigo, Juego, Origen, ParaJuego, Permiso, Problema, Respuesta,
-        Resultado,
+        Capsula, ClaseCapsula, Codigo, Juego, ParaJuego, Permiso, Problema, Respuesta, Resultado,
     },
 };
 use std::path::{Path, PathBuf};
 
 impl Mundo {
-    pub(crate) fn agregar_juego(
-        &mut self,
-        programa: &Path,
-        nombre: Option<String>,
-        aprobada: Option<&str>,
-    ) -> Resultado {
-        if !programa.is_file() {
-            return falla(Codigo::JuegoNoEsta);
-        }
-        // Aquí todos los accesos directos traen instrucciones, para poder verlo.
-        if es_atajo(programa) && aprobada != Some(LINEA_DE_ATAJO) {
-            return Ok(Respuesta::Argumentos {
-                linea: LINEA_DE_ATAJO.into(),
-            });
-        }
-        let archivo = || {
-            programa
-                .file_stem()
-                .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_default()
-        };
-        let nombre = limpiar(
-            &nombre
-                .filter(|n| !n.trim().is_empty())
-                .unwrap_or_else(archivo),
-            60,
-        );
-        if nombre.is_empty() {
-            return falla(Codigo::JuegoNoEsta);
-        }
-        let mut juego = datos::juego(&nombre, Origen::Mano);
-        // El de una cápsula se reconoce por el nombre: aquí no se abre el archivo.
-        let mut mias = self.estado.capsulas.iter();
-        let suya = mias.find(|c| datos::clave(&c.nombre) == juego.id);
-        juego.capsula = suya.map(|c| c.id.clone());
-        self.estado.juegos.retain(|j| j.id != juego.id);
-        if let Some(j) = self.estado.sala.as_mut().and_then(|s| s.juego.as_mut())
-            && j.mio.is_none()
-            && j.nombre == nombre
-        {
-            j.mio = Some(juego.id.clone());
-        }
-        let id = juego.id.clone();
-        self.estado.juegos.push(juego);
-        Ok(Respuesta::Agregado(id))
-    }
-
-    pub(crate) fn olvidar_juego(&mut self, id: &str) -> Resultado {
-        self.estado.juegos.retain(|j| j.id != id);
-        if let Some(j) = self.estado.sala.as_mut().and_then(|s| s.juego.as_mut())
-            && j.mio.as_deref() == Some(id)
-        {
-            j.mio = None;
-        }
-        HECHO
-    }
-
     pub(crate) fn elegir_juego(&mut self, id: &str) -> Resultado {
         let hora = self.hora();
         let Some(juego) = self.estado.juegos.iter_mut().find(|j| j.id == id) else {
@@ -130,6 +72,7 @@ impl Mundo {
     pub(crate) fn jugar(&mut self) -> Resultado {
         match &self.estado.sala {
             Some(s) if s.soy_anfitrion && s.aloja.is_none() => self.alojar(),
+            _ if self.lleva_piloto() => self.abrir_con_piloto(),
             _ => self.abrir_el_mio(),
         }
     }
@@ -149,12 +92,19 @@ impl Mundo {
                 return interno("esta partida solo la aloja quien abrió la burbuja");
             }
         }
-        let r = self.abrir_el_mio()?;
+        let r = if self.lleva_piloto() {
+            self.abrir_con_piloto()?
+        } else {
+            self.abrir_el_mio()?
+        };
         self.aloja(yo);
         Ok(r)
     }
 
     fn abrir_el_mio(&mut self) -> Resultado {
+        if let Some(perdido) = self.el_que_falta() {
+            return Err(Problema::con(Codigo::JuegoNoEsta, perdido));
+        }
         let Some(sala) = &mut self.estado.sala else {
             return falla(Codigo::SalaCerrada);
         };
@@ -348,13 +298,6 @@ impl Mundo {
             let _ = self.quitar_juego();
         }
     }
-}
-
-const LINEA_DE_ATAJO: &str = "-lan -perfil \"Noche de carreras\" -sinintro";
-
-fn es_atajo(ruta: &Path) -> bool {
-    let extension = ruta.extension().and_then(|e| e.to_str());
-    extension.is_some_and(|e| ["lnk", "desktop"].iter().any(|a| e.eq_ignore_ascii_case(a)))
 }
 
 /// No abre el archivo: con que exista y se llame como una cápsula, inventa lo que traería.

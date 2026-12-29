@@ -214,7 +214,7 @@ impl Cerebro {
         };
         let suya = self
             .tienda
-            .para_juego(juego.programa.as_deref(), juego.steam);
+            .para_juego(juego.ejecutable().as_deref(), juego.steam);
         let puesta = self.sala.as_ref().and_then(|s| s.capsula.as_ref()?.mia());
         let sigue = puesta.map(|p| &p.manifiesto).filter(|m| {
             let indicio = self.indicio(juego, m);
@@ -311,6 +311,7 @@ impl Cerebro {
         self.poner_grupos();
         self.trabajar_escudo();
         self.contar_capsula();
+        self.mirar_lo_mio();
     }
 
     /// Cada invitado recibe los pasos con su nombre y su dirección ya puestos.
@@ -373,6 +374,7 @@ impl Cerebro {
         self.poner_grupos();
         self.trabajar_escudo();
         self.revisar_la_compartida();
+        self.mirar_lo_mio();
     }
 
     /// La que dice quien abrió la burbuja, si la tengo y es para el juego que puse en la sala. Nombrar otra de las mías no abre
@@ -380,8 +382,8 @@ impl Cerebro {
     pub(super) fn capsula_de_mi_juego(&self) -> Option<Arc<Paquete>> {
         let dicha = self.sala.as_ref()?.capsula.as_ref()?.id();
         let juego = self.mio_en_sala()?;
-        let programa = juego.programa.as_deref();
-        let suyas = self.tienda.de_juego(programa, juego.steam);
+        let programa = juego.ejecutable();
+        let suyas = self.tienda.de_juego(programa.as_deref(), juego.steam);
         let esa = suyas.into_iter().find(|p| p.manifiesto.id == dicha);
         esa.cloned()
     }
@@ -403,7 +405,15 @@ impl Cerebro {
             return Entrada::PorPasos;
         }
         let esa = s.capsula.as_ref().filter(|c| c.mete_directo());
-        if esa.is_some_and(|c| self.tienda.dar(c.id()).is_none()) {
+        // Una de antes, que no mete a la sala como la suya, es como no tenerla.
+        let con_piloto = s.emulador.es_con_piloto();
+        let sirve = |id| {
+            self.tienda.dar(id).is_some_and(|p| {
+                let m = &p.manifiesto;
+                m.entra_directo() && (m.asistencia.is_some() || !con_piloto)
+            })
+        };
+        if esa.is_some_and(|c| !sirve(c.id())) {
             return Entrada::FaltaCapsula;
         }
         let entra = self

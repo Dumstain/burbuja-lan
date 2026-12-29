@@ -121,7 +121,8 @@ fn falla_en(quita: &str, pon: &str, campo: &str) {
 fn cada_error_dice_su_campo() {
     for (quita, pon, campo) in [
         ("format = 1", "", "format"),
-        ("format = 1", "format = 2\ncosa_nueva = 1", "format"),
+        ("format = 1", "format = 3\ncosa_nueva = 1", "format"),
+        ("format = 1", "format = 0", "format"),
         ("format = 1", "format = \"1\"", "format"),
         ("name = \"Prueba\"", "", "name"),
         ("name = \"Prueba\"", "name = 5", "name"),
@@ -172,6 +173,120 @@ fn cada_error_dice_su_campo() {
     }
     let e = Manifiesto::leer("format = 1\nid = \"a\"\nid = \"b\"").unwrap_err();
     assert!(e.es.contains("línea 3"), "{e}");
+}
+
+/// Con otro juego.
+fn de_dolphin(toml: &str, juego: &str) -> String {
+    let (antes, resto) = toml.split_once("[game]").unwrap();
+    let (_, sigue) = resto.split_once("\n[").unwrap();
+    format!("{antes}[game]\n{juego}\n[{sigue}")
+}
+
+/// Burbuja abre ese programa y toca sus ventanas: no puede ser el que quiera quien escribió la cápsula.
+#[test]
+fn con_assist_solo_se_puede_abrir_el_emulador() {
+    let dolphin = include_str!("../ejemplos/gamecube-dolphin/capsule.toml");
+    assert!(Manifiesto::leer(dolphin).is_ok());
+    for juego in [
+        "executables = [\"Banco.exe\"]",
+        "executables = [\"Dolphin.exe\", \"Banco.exe\"]",
+        "executables = [\"Dolphin.exe\"]\nsteam = [10]",
+        "steam = [10]",
+        "",
+    ] {
+        let e = Manifiesto::leer(&de_dolphin(dolphin, juego)).unwrap_err();
+        assert_eq!(e.campo, "game", "{juego}");
+    }
+}
+
+#[test]
+fn los_pasos_a_mano_son_del_piloto() {
+    let m = Manifiesto::leer(include_str!("../ejemplos/gamecube-dolphin/capsule.toml")).unwrap();
+    for anfitrion in [true, false] {
+        let pasos = m.pasos(&sala(anfitrion), Idioma::Es);
+        let a_mano: Vec<_> = pasos.iter().filter(|p| p.a_mano).collect();
+        assert_eq!(a_mano.len(), 1);
+        assert!(a_mano[0].texto.starts_with("Si Burbuja no pudo"));
+    }
+    let sin = BUENA.replacen("[[steps]]", "[[steps]]\nby_hand = true", 1);
+    let e = Manifiesto::leer(&sin).unwrap_err();
+    assert_eq!(
+        e.texto(Idioma::En),
+        "steps[0].by_hand: only goes with launch.assist"
+    );
+}
+
+#[test]
+fn con_assist_los_argumentos_los_escribe_burbuja() {
+    let (antes, resto) = BUENA.split_once("[launch]").unwrap();
+    let (suyos, pasos) = resto.split_once("[[steps]]").unwrap();
+    let con = |formato: u8, clase: &str, launch: &str| {
+        let antes = antes.replace("format = 1", &format!("format = {formato}"));
+        let antes = antes.replace("\"recipe\"", &format!("\"{clase}\""));
+        let antes = match launch.contains("assist") {
+            true => de_dolphin(&antes, "executables = [\"dolphin.exe\"]"),
+            false => antes,
+        };
+        Manifiesto::leer(&format!("{antes}[launch]\n{launch}\n[[steps]]{pasos}"))
+    };
+    let assist = "assist = \"dolphin-netplay\"";
+    let m = con(2, "recipe", assist).unwrap();
+    assert_eq!(m.asistencia, Some(Emulador::Dolphin));
+    assert!(m.entra_directo() && m.aloja_al_abrir());
+    for anfitrion in [true, false] {
+        assert!(m.argumentos(&sala(anfitrion)).is_empty());
+    }
+    let c = m.para_mostrar(Idioma::Es, false);
+    assert!(c.directa);
+    assert_eq!(c.permisos[1..], [Permiso::Manejar(Emulador::Dolphin)]);
+    // Sin ella, el formato 2 es igual al 1.
+    let sin = con(2, "recipe", suyos).unwrap();
+    assert_eq!(sin.asistencia, None);
+    assert_eq!(sin.argumentos(&sala(false)), ["+connect", "192.168.213.1"]);
+
+    for (formato, clase, launch, dice) in [
+        (1, "recipe", assist, "launch.assist: needs format = 2"),
+        (
+            2,
+            "recipe",
+            "assist = \"xemu\"",
+            "launch.assist: this version of Burbuja doesn't know \"xemu\"; you can use dolphin-netplay",
+        ),
+        (
+            2,
+            "recipe",
+            &format!("{assist}\nguest = [\"--exec\", \"{{host_ip}}\"]"),
+            "launch.guest: remove it: with assist, Burbuja writes the arguments",
+        ),
+        (
+            2,
+            "recipe",
+            &format!("{assist}\nhost = []"),
+            "launch.host: remove it: with assist, Burbuja writes the arguments",
+        ),
+        (
+            2,
+            "recipe",
+            "assist = [\"dolphin-netplay\"]",
+            "launch.assist: must be a quoted string",
+        ),
+    ] {
+        let e = con(formato, clase, launch).unwrap_err();
+        assert_eq!(e.texto(Idioma::En), dice);
+    }
+    let servidor = de_dolphin(BUENA, "executables = [\"Dolphin.exe\"]")
+        .replace("format = 1", "format = 2")
+        .replace("\"recipe\"", "\"server\"")
+        .replace(
+            &format!("[launch]{suyos}"),
+            &format!("[launch]\n{assist}\n"),
+        )
+        + "[server]\nfile = \"s.js\"\nlisten = [\"udp/27900\"]";
+    let e = Manifiesto::leer(&servidor).unwrap_err();
+    assert_eq!(
+        e.texto(Idioma::En),
+        "launch.assist: only goes with kind = \"recipe\""
+    );
 }
 
 /// Lo que escribe quien nunca ha visto TOML: el error le dice cómo va.

@@ -57,8 +57,6 @@ type Juicio = Result<(), Causa>;
 
 /// Mínimo entre dos lecturas de la tabla de puertos pedidas por un paquete.
 const ENTRE_LECTURAS: Ms = 250;
-/// Las reglas del Firewall casi nunca cambian y son muchas.
-const ENTRE_REGLAS: Ms = 15_000;
 
 /// Filtro de una sala. Todo se puede llamar desde varios hilos a la vez.
 pub struct Escudo {
@@ -80,7 +78,6 @@ pub struct Escudo {
 struct Lector {
     origen: Box<dyn Origen>,
     reglas: Reglas,
-    proximo_firewall: Ms,
 }
 
 /// Ningún candado protege algo que un pánico a medias pueda dejar roto.
@@ -113,11 +110,7 @@ impl Escudo {
             mi_ip,
             inicio: ahora,
             tabla: RwLock::default(),
-            lector: Mutex::new(Lector {
-                origen,
-                reglas,
-                proximo_firewall: 0,
-            }),
+            lector: Mutex::new(Lector { origen, reglas }),
             lee_entrada: AtomicU64::new(0),
             lee_salida: AtomicU64::new(0),
             vecinas: Mutex::new(Vecinas::nuevas()),
@@ -391,10 +384,8 @@ impl Escudo {
         let mut l = tomar(&self.lector);
         self.lee_entrada
             .store(t.saturating_add(ENTRE_LECTURAS), Relaxed);
-        if t >= l.proximo_firewall {
-            l.proximo_firewall = t.saturating_add(ENTRE_REGLAS);
-            l.reglas.bloqueados = l.origen.bloqueados().iter().map(|r| llave(r)).collect();
-        }
+        // Cada vez: en cuanto un juego escucha, Windows le pone el bloqueo mientras pregunta. Leer mil reglas toma unos 5 ms.
+        l.reglas.bloqueados = l.origen.bloqueados().iter().map(|r| llave(r)).collect();
         self.leer(&mut l);
     }
 

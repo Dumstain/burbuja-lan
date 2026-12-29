@@ -3,7 +3,10 @@
 #![allow(dead_code)]
 use comun::{
     Id,
-    api::{Camino, Codigo, Entrada, Estado, Fase, Motor, Orden, Respuesta, Resultado, Sala},
+    api::{
+        Camino, Codigo, ComoVa, Entrada, Estado, Fase, Motor, Orden, PasoPiloto, Piloto, Respuesta,
+        Resultado, Ronda, Sala,
+    },
 };
 use mentira::Mentira;
 use std::{collections::HashSet, net::Ipv4Addr, time::Duration};
@@ -95,6 +98,9 @@ pub fn coherente(e: &Estado) {
     let podria = s.puedo_alojar || s.cierra_para_alojar;
     assert!(!podria || (s.aloja.is_none() && lo_tengo));
     assert!(!s.cierra_para_alojar || (!s.puedo_alojar && juego.unwrap().abierto));
+    if let Some(p) = &s.piloto {
+        piloto_coherente(p, s, e.yo.id);
+    }
     // Lo que se comparte.
     assert!(s.oferta.is_none() || !s.soy_anfitrion);
     let Some(c) = &s.capsula else {
@@ -109,4 +115,34 @@ pub fn coherente(e: &Estado) {
         assert!(s.soy_anfitrion && r.tienen.iter().chain(&r.no_pueden).all(dentro));
         assert!(!r.tienen.iter().any(|id| r.no_pueden.contains(id)));
     }
+}
+
+fn piloto_coherente(p: &Piloto, s: &Sala, yo: Id) {
+    let alojo = s.aloja.is_some_and(|a| a.quien == yo);
+    match p.paso {
+        PasoPiloto::Quieto | PasoPiloto::Tropezo(_) => {}
+        PasoPiloto::Abriendo => assert!(s.aloja.is_some_and(|a| alojo || a.lista)),
+        PasoPiloto::EnSala => assert!(p.partida.is_some()),
+        PasoPiloto::Empezando => assert!(alojo && p.partida.is_some()),
+    }
+    let Some(partida) = &p.partida else { return };
+    let aloja = s.aloja.expect("una sala que no aloja nadie");
+    let de = |id: Id| partida.gente.iter().filter(move |p| p.quien == Some(id));
+    for id in s.gente.iter().map(|m| m.id).chain([yo]) {
+        assert_eq!(de(id).count(), 1, "cada quien sale una vez");
+    }
+    let mia = de(yo).next().unwrap();
+    assert_eq!(
+        mia.dentro,
+        matches!(p.paso, PasoPiloto::EnSala | PasoPiloto::Empezando)
+    );
+    for q in &partida.gente {
+        assert_eq!(q.dentro, !q.nombre.is_empty(), "{q:?}");
+        let otra = matches!(q.como, ComoVa::OtraVersion { .. });
+        assert!(!(q.dentro && otra), "{q:?}");
+        if q.quien == Some(aloja.quien) {
+            assert!(q.dentro && q.como == ComoVa::Bien, "{q:?}");
+        }
+    }
+    assert!(partida.ronda != Ronda::Jugando || !partida.se_puede_empezar());
 }

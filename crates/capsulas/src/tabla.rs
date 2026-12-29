@@ -88,6 +88,14 @@ impl<'a> Tabla<'a> {
             .map(Some)
             .ok_or_else(|| tipo(&self.campo(clave), "un número entero", "a whole number"))
     }
+    /// Si falta, no.
+    pub fn si_o_no(&self, clave: &str) -> Resultado<bool> {
+        let Some(v) = self.datos.get(clave) else {
+            return Ok(false);
+        };
+        let mal = || tipo(&self.campo(clave), "true o false", "true or false");
+        v.as_bool().ok_or_else(mal)
+    }
     /// Los elementos de una lista, cada uno con su campo (`network.ports[2]`). Si falta, vacía.
     pub fn lista(
         &self,

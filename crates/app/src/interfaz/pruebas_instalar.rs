@@ -142,6 +142,7 @@ fn palabras(p: &Permiso, t: &Frases) -> Vec<String> {
             let rotulo = std::iter::once(t.abre_asi.to_owned());
             rotulo.chain(lineas.iter().map(llena)).collect()
         }
+        Permiso::Manejar(e) => vec![t.maneja(e.nombre())],
     }
 }
 /// Lo que la hoja no dice de lo que pide.

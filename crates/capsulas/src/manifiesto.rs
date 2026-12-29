@@ -4,7 +4,7 @@ use crate::{
     texto::marcadores_validos,
 };
 use comun::{
-    api::{Capsula, ClaseCapsula, Idioma, Paso, Permiso},
+    api::{Capsula, ClaseCapsula, Emulador, Idioma, Paso, Permiso},
     paquete::PUERTO_SALUDO,
 };
 use std::{collections::BTreeMap, net::Ipv4Addr, path::Path};
@@ -13,7 +13,10 @@ mod programa;
 use programa::leer_programa;
 pub use programa::{FichaPrograma, Interprete};
 
-pub const FORMATO: i64 = 1;
+/// El 2 es el 1 más `launch.assist` y `steps.by_hand`.
+const FORMATOS: std::ops::RangeInclusive<i64> = 1..=2;
+/// Lo que se puede escribir en `launch.assist`.
+const ASISTENCIAS: [(&str, Emulador); 1] = [("dolphin-netplay", Emulador::Dolphin)];
 
 #[derive(Clone, Debug)]
 pub struct Manifiesto {
@@ -31,6 +34,8 @@ pub struct Manifiesto {
     pub grupos: Vec<Ipv4Addr>,
     lanzar_anfitrion: Vec<String>,
     lanzar_invitado: Vec<String>,
+    /// Burbuja maneja ese emulador, y es quien escribe sus argumentos: aquí no viene ninguno.
+    pub asistencia: Option<Emulador>,
     pasos: Vec<PasoEscrito>,
     pub clase: Clase,
 }
@@ -55,6 +60,7 @@ struct PasoEscrito {
     invitado: bool,
     texto: Texto,
     copiar: Option<String>,
+    a_mano: bool,
 }
 
 impl Manifiesto {
@@ -76,18 +82,15 @@ impl Manifiesto {
         })?;
         let t = Tabla::raiz(&datos);
         // El formato va primero: una cápsula de una versión futura tendrá campos que aquí parecerían errores.
-        match t.entero("format")? {
-            Some(FORMATO) => {}
-            None => return Err(t.falta("format")),
-            Some(n) => {
-                return Err(Falla::nueva(
-                    "format",
-                    format!(
-                        "esta versión de Burbuja solo entiende el formato {FORMATO}, no el {n}"
-                    ),
-                    format!("this version of Burbuja only reads format {FORMATO}, not {n}"),
-                ));
-            }
+        let formato = t.entero("format")?.ok_or_else(|| t.falta("format"))?;
+        if !FORMATOS.contains(&formato) {
+            return Err(Falla::nueva(
+                "format",
+                format!(
+                    "esta versión de Burbuja solo entiende los formatos 1 y 2, no el {formato}"
+                ),
+                format!("this version of Burbuja only reads formats 1 and 2, not {formato}"),
+            ));
         }
         t.solo(&[
             "format", "id", "name", "author", "version", "license", "kind", "summary", "game",
@@ -134,15 +137,21 @@ impl Manifiesto {
                 grupos.push(leer_grupo(campo, s)?);
             }
         }
+        let clase = leer_clase(&t)?;
         let (mut lanzar_anfitrion, mut lanzar_invitado) = (Vec::new(), Vec::new());
+        let mut asistencia = None;
         if let Some(l) = t.tabla("launch")? {
-            l.solo(&["host", "guest"])?;
+            l.solo(&["host", "guest", "assist"])?;
+            asistencia = leer_asistencia(&l, formato, &clase)?;
+            if let Some(e) = asistencia {
+                es_del_emulador(e, &ejecutables, &steam)?;
+            }
             lanzar_anfitrion = leer_argumentos(&l, "host")?;
             lanzar_invitado = leer_argumentos(&l, "guest")?;
         }
         let pasos = t
             .lista("steps", 30)?
-            .map(|(campo, v)| leer_paso(campo, v))
+            .map(|(campo, v)| leer_paso(campo, v, asistencia.is_some()))
             .collect::<Resultado<Vec<_>>>()?;
         Ok(Manifiesto {
             id: leer_id(t.obligatorio("id", 40)?)?,
@@ -157,8 +166,9 @@ impl Manifiesto {
             grupos,
             lanzar_anfitrion,
             lanzar_invitado,
+            asistencia,
             pasos,
-            clase: leer_clase(&t)?,
+            clase,
         })
     }
 
@@ -214,6 +224,7 @@ impl Manifiesto {
         if !lineas.is_empty() {
             permisos.push(Permiso::Argumentos { lineas });
         }
+        permisos.extend(self.asistencia.map(Permiso::Manejar));
         puertos.sort_by_key(|p| (p.numero, p.udp));
         puertos.dedup();
         if !puertos.is_empty() {
@@ -253,11 +264,12 @@ impl Manifiesto {
             .map(|p| Paso {
                 texto: sala.llenar(p.texto.en(idioma)),
                 copiar: p.copiar.as_deref().map(|c| sala.llenar(c)),
+                a_mano: p.a_mano,
             })
             .collect()
     }
 
-    /// Argumentos extra para abrir el juego, uno por elemento: no pasan por una terminal.
+    /// Argumentos extra para abrir el juego, uno por elemento: no pasan por una terminal. Con [`Manifiesto::asistencia`] no hay.
     pub fn argumentos(&self, sala: &DatosSala) -> Vec<String> {
         let lista = if sala.soy_anfitrion {
             &self.lanzar_anfitrion
@@ -269,12 +281,13 @@ impl Manifiesto {
 
     /// Quien aloja lo es desde que abre su juego. Si la partida la lleva un servidor, da igual cuándo lo abra.
     pub fn aloja_al_abrir(&self) -> bool {
-        matches!(self.clase, Clase::Receta) && !self.lanzar_anfitrion.is_empty()
+        let se_le_dice = !self.lanzar_anfitrion.is_empty() || self.asistencia.is_some();
+        matches!(self.clase, Clase::Receta) && se_le_dice
     }
 
-    /// Al abrir el juego, un invitado queda en la partida del anfitrión: sus argumentos llevan la dirección.
+    /// Al abrir el juego, un invitado queda en la partida del anfitrión: sus argumentos llevan la dirección, o lo mete Burbuja.
     pub fn entra_directo(&self) -> bool {
-        self.lanzar_invitado.iter().any(|a| a.contains("{host_ip}"))
+        self.asistencia.is_some() || self.lanzar_invitado.iter().any(|a| a.contains("{host_ip}"))
     }
 }
 
@@ -405,6 +418,66 @@ fn leer_argumentos(t: &Tabla, clave: &str) -> Resultado<Vec<String>> {
         .collect()
 }
 
+fn leer_asistencia(t: &Tabla, formato: i64, clase: &Clase) -> Resultado<Option<Emulador>> {
+    let Some(nombre) = t.opcional("assist", 40)? else {
+        return Ok(None);
+    };
+    let campo = t.campo("assist");
+    if formato < 2 {
+        return Err(Falla::nueva(
+            campo,
+            "necesita format = 2",
+            "needs format = 2",
+        ));
+    }
+    if !matches!(clase, Clase::Receta) {
+        return Err(Falla::nueva(
+            campo,
+            "solo va con kind = \"recipe\"",
+            "only goes with kind = \"recipe\"",
+        ));
+    }
+    if let Some(sobra) = ["host", "guest"].into_iter().find(|c| t.tiene(c)) {
+        return Err(Falla::nueva(
+            t.campo(sobra),
+            "sobra: con assist, los argumentos los escribe Burbuja",
+            "remove it: with assist, Burbuja writes the arguments",
+        ));
+    }
+    match ASISTENCIAS.iter().find(|(n, _)| *n == nombre) {
+        Some((_, emulador)) => Ok(Some(*emulador)),
+        None => {
+            let lista = ASISTENCIAS.map(|(n, _)| n).join(", ");
+            Err(Falla::nueva(
+                campo,
+                format!("esta versión de Burbuja no conoce «{nombre}»; se puede usar {lista}"),
+                format!("this version of Burbuja doesn't know \"{nombre}\"; you can use {lista}"),
+            ))
+        }
+    }
+}
+
+/// Lo que Burbuja abre y toca es ese emulador, y no otro programa que diga la cápsula.
+fn es_del_emulador(e: Emulador, ejecutables: &[String], steam: &[u32]) -> Resultado<()> {
+    let suyos = e.programas();
+    let suyo = |x: &String| suyos.iter().any(|s| s.eq_ignore_ascii_case(x));
+    if steam.is_empty() && !ejecutables.is_empty() && ejecutables.iter().all(suyo) {
+        return Ok(());
+    }
+    let lista = suyos.join(", ");
+    Err(Falla::nueva(
+        "game",
+        format!(
+            "con launch.assist, el juego es {}: solo lleva executables, y ahí se puede poner {lista}",
+            e.nombre()
+        ),
+        format!(
+            "with launch.assist the game is {}: use only executables, with any of {lista}",
+            e.nombre()
+        ),
+    ))
+}
+
 /// `[summary]` o `name = { en = "…" }`: una tabla que solo lleva idiomas.
 fn leer_idiomas(t: &Tabla, clave: &str, tope: usize) -> Resultado<Texto> {
     let suya = t.tabla(clave).map_err(|e| {
@@ -442,7 +515,7 @@ fn leer_texto(t: &Tabla, otras: &[&str], tope: usize) -> Resultado<Texto> {
     Ok(Texto(idiomas))
 }
 
-fn leer_paso(campo: String, v: &toml::Value) -> Resultado<PasoEscrito> {
+fn leer_paso(campo: String, v: &toml::Value, asistida: bool) -> Resultado<PasoEscrito> {
     let t = Tabla::de(campo, v)?;
     let (anfitrion, invitado) = match t.obligatorio("who", 20)? {
         "host" => (true, false),
@@ -456,7 +529,7 @@ fn leer_paso(campo: String, v: &toml::Value) -> Resultado<PasoEscrito> {
             ));
         }
     };
-    let texto = leer_texto(&t, &["who", "copy"], 400)?;
+    let texto = leer_texto(&t, &["who", "copy", "by_hand"], 400)?;
     for (idioma, s) in texto.todos() {
         marcadores_validos(&t.campo(idioma), s)?;
     }
@@ -464,11 +537,20 @@ fn leer_paso(campo: String, v: &toml::Value) -> Resultado<PasoEscrito> {
     if let Some(c) = copiar {
         marcadores_validos(&t.campo("copy"), c)?;
     }
+    let a_mano = t.si_o_no("by_hand")?;
+    if a_mano && !asistida {
+        return Err(Falla::nueva(
+            t.campo("by_hand"),
+            "solo va con launch.assist",
+            "only goes with launch.assist",
+        ));
+    }
     Ok(PasoEscrito {
         anfitrion,
         invitado,
         texto,
         copiar: copiar.map(String::from),
+        a_mano,
     })
 }
 

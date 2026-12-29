@@ -11,14 +11,15 @@ use crate::{
 use comun::{
     Id,
     api::{
-        Aloja, Camino, Codigo, Conexion, Enviada, Escudo, EstadoServidor, Fase, Invitacion, Motivo,
-        Oferta, Origen, PasoEnviada, Presencia, Problema, Puerta, Suceso,
+        Aloja, Camino, Codigo, Conexion, Enviada, Escudo, EstadoServidor, Fase, Invitacion, Juego,
+        Motivo, Oferta, Origen, PasoEnviada, Presencia, Problema, Puerta, Suceso,
     },
 };
 
 mod con_capsulas;
+mod con_piloto;
 
-pub const ESCENAS: [&str; 50] = [
+pub const ESCENAS: [&str; 74] = [
     "nacer",
     "casa-sola",
     "casa",
@@ -36,6 +37,7 @@ pub const ESCENAS: [&str; 50] = [
     "sala-llena",
     "tocan",
     "juego",
+    "juego-perdido",
     "jugando",
     "sin-tarjeta",
     "reconectando",
@@ -69,6 +71,29 @@ pub const ESCENAS: [&str; 50] = [
     "oferta-reemplaza",
     "oferta-tramposa",
     "capsulas-tramposas",
+    "dolphin-alojar",
+    "dolphin-abriendo",
+    "dolphin-esperando",
+    "dolphin-falta",
+    "dolphin-otra-region",
+    "dolphin-sin-saber",
+    "dolphin-listos",
+    "dolphin-empezando",
+    "dolphin-jugando",
+    "dolphin-otra-vez",
+    "dolphin-pregunta",
+    "dolphin-a-mano",
+    "dolphin-no-se-deja",
+    "dolphin-lejos",
+    "dolphin-bloqueada",
+    "dolphin-entrar",
+    "dolphin-entrando",
+    "dolphin-dentro",
+    "dolphin-me-falta",
+    "dolphin-mi-version",
+    "dolphin-tarde",
+    "dolphin-cerro",
+    "dolphin-sala-de-antes",
 ];
 
 /// Ya elegí nombre y tengo juegos, pero todavía no tengo amigos.
@@ -133,6 +158,26 @@ fn juego() -> Mundo {
             x.listo = true;
         }
     }
+    m
+}
+
+/// El de mi burbuja lo puse yo, y su archivo ya no está donde estaba. De otro tengo dos versiones.
+fn juego_perdido() -> Mundo {
+    let mut m = sala();
+    let suyo = datos::JUEGO_DE_VALENTINA;
+    let mut mios = m.estado.juegos.iter_mut();
+    if let Some(j) = mios.find(|j| j.nombre == suyo) {
+        j.falta = true;
+    }
+    for version in ["1.8", "2.0"] {
+        let j = datos::juego("Fábrica de Nubes", Origen::Mano);
+        m.estado.juegos.push(Juego {
+            id: format!("{}-{version}", j.id),
+            carpetas: vec!["Juegos".into(), format!("Nubes {version}")],
+            ..j
+        });
+    }
+    m.juego_de_sala(suyo);
     m
 }
 
@@ -430,6 +475,7 @@ pub(crate) fn montar(nombre: &str) -> Option<Mundo> {
             m
         }
         "juego" => juego(),
+        "juego-perdido" => juego_perdido(),
         "jugando" => jugando(),
         "sin-tarjeta" => {
             let mut m = sala();
@@ -477,7 +523,7 @@ pub(crate) fn montar(nombre: &str) -> Option<Mundo> {
         "comparto-vieja" => la_tienen_dos(con_canicas(sala()), true, &[BRUNO]),
         "escudo" => escudo(),
         "escudo-pregunta" => escudo_pregunta(),
-        _ => return con_capsulas::montar(nombre),
+        _ => return con_capsulas::montar(nombre).or_else(|| con_piloto::montar(nombre)),
     };
     Some(m)
 }

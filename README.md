@@ -44,8 +44,9 @@ Las computadoras se conectan directo entre ellas. Por eso es rápido, y por eso 
 
 - **Tu dirección IP no es pública.** Burbuja no la enseña ni la publica, y no va en tu número ni en tus enlaces. Solo quienes entran contigo a una burbuja
   podrían averiguarla; tus demás amigos no.
-- **Tu conexión puede ser Rápida u Oculta.** De fábrica es Rápida: directa siempre que se puede. En «Oculta, más lenta» todo da la vuelta por un faro, una
-  computadora pública de internet: en la burbuja nadie ve tu IP, pero los juegos rápidos se sienten mal. Se elige en **Tú**, antes de entrar.
+- **Tu conexión puede ser Rápida u Oculta.** De fábrica es Rápida: directa siempre que se puede. En «Oculta, a veces más lenta» nadie en la burbuja
+  puede averiguar tu IP: todo pasa por un faro, una computadora pública de internet. Burbuja usa el que les quede mejor, y a veces tarda casi lo mismo que
+  Rápida y a veces más. Se elige en **Tú**, antes de entrar.
 - **El faro también presenta a las computadoras.** Ve sus direcciones, nunca lo que se mandan: cada conexión va cifrada y él no tiene la llave. Si dos
   computadoras no logran conectarse directo, lo que se mandan pasa por ahí, con más retraso, o por la computadora de quien abrió la burbuja, que sí
   podría leerlo.

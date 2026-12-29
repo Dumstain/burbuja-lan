@@ -1,6 +1,6 @@
 //! Una computadora de mentira: su tarjeta de red, quién escucha en ella y sus juegos.
 use crate::{Equipo, Ludoteca, Oreja, Red, sistema::PUERTO_SALUDO};
-use ::juegos::{Abrir, ErrorAbrir, ErrorAgregar, Juego, Origen};
+use ::juegos::{Abrir, ErrorAbrir, ErrorAgregar, Juego, Origen, Sitio};
 use adaptador::{Avisos, Config, Fallo, Futuro, Programas, Tarjeta, de_mentira};
 use bytes::Bytes;
 use comun::paquete::{TCP, UDP, Vista, arreglar_sumas, es_difusion, nuevo_udp};
@@ -32,6 +32,8 @@ struct Dentro {
     llegando: Sender<(Instant, Bytes)>,
     saludos: Mutex<Option<UnboundedSender<Oido>>>,
     escuchas: Arc<Mutex<Vec<Escucha>>>,
+    /// Los programas que el Firewall de Windows no deja pasar.
+    bloqueados: Arc<Mutex<Vec<PathBuf>>>,
     /// Lo que falla al abrir la tarjeta, en orden.
     fallos: Mutex<VecDeque<Fallo>>,
     ocupadas: Mutex<Vec<Red>>,
@@ -72,6 +74,7 @@ impl Default for Pc {
             llegando,
             saludos: Mutex::default(),
             escuchas: Arc::default(),
+            bloqueados: Arc::default(),
             fallos: Mutex::default(),
             ocupadas: Mutex::default(),
             direcciones: Mutex::default(),
@@ -90,7 +93,7 @@ impl Default for Pc {
 }
 
 /// Los que nacieron a la hora 0 ya corrían al entrar a la sala; los demás se abrieron después.
-struct Lista(Arc<Mutex<Vec<Escucha>>>);
+struct Lista(Arc<Mutex<Vec<Escucha>>>, Arc<Mutex<Vec<PathBuf>>>);
 impl escudo::Origen for Lista {
     fn leer(&mut self) -> Option<Vec<Escucha>> {
         Some(self.0.lock().unwrap().clone())
@@ -104,6 +107,9 @@ impl escudo::Origen for Lista {
             .filter(|e| e.nacio == Some(0))
             .map(|e| (e.programa.clone(), e.nacio))
             .collect()
+    }
+    fn bloqueados(&mut self) -> Vec<PathBuf> {
+        self.1.lock().unwrap().clone()
     }
 }
 
@@ -121,6 +127,13 @@ impl Pc {
     pub fn se_abrio(&self, ruta: &str, puerto: u16, udp: bool) {
         self.poner_escucha(u32::from(puerto), Path::new(ruta), puerto, udp, 1);
     }
+    pub fn ya_no_escucha(&self, puerto: u16) {
+        let mut v = self.0.escuchas.lock().unwrap();
+        v.retain(|e| e.puerto != puerto);
+    }
+    pub fn lo_bloquea_windows(&self, ruta: &Path) {
+        self.0.bloqueados.lock().unwrap().push(ruta.into());
+    }
     fn poner_escucha(&self, pid: u32, ruta: &Path, puerto: u16, udp: bool, nacio: u64) {
         let nombre = ruta.file_name().unwrap().to_str().unwrap();
         let p = Programa::con_nombre(pid, Some(ruta.into()), nombre, Dueno::Persona);
@@ -134,7 +147,11 @@ impl Pc {
         self.0.escuchas.lock().unwrap().push(e);
     }
     pub fn escudo_de(&self, ip: Ipv4Addr) -> Escudo {
-        Escudo::con_origen(ip, Box::new(Lista(self.0.escuchas.clone())), Instant::now())
+        Escudo::con_origen(
+            ip,
+            Box::new(Lista(self.0.escuchas.clone(), self.0.bloqueados.clone())),
+            Instant::now(),
+        )
     }
     pub fn fallara(&self, f: Fallo) {
         self.0.fallos.lock().unwrap().push_back(f);
@@ -152,6 +169,11 @@ impl Pc {
     /// Cuántas veces se pidió permiso para quitar los restos.
     pub fn quitados(&self) -> u32 {
         *self.0.quitados.lock().unwrap()
+    }
+    /// El puerto del saludo está ocupado.
+    pub fn oye_saludos(&self) -> bool {
+        let saludos = self.0.saludos.lock().unwrap();
+        saludos.as_ref().is_some_and(|s| !s.is_closed())
     }
     pub fn al_irse(&self, mira: impl FnOnce() + Send + 'static) {
         *self.0.al_irse.lock().unwrap() = Some(Box::new(mira));
@@ -393,6 +415,8 @@ pub(crate) struct EstanteFalso {
     pub miradas: Mutex<usize>,
     /// El siguiente que se abra se muere en el acto.
     pub se_muere: Mutex<bool>,
+    /// Los que se agregan son archivos de verdad, y si no están no abren. Abrirlos sigue siendo de mentira.
+    pub con_disco: Mutex<bool>,
 }
 impl Juegos {
     pub fn poner(&self, nombre: &str, programa: &str, steam: Option<u32>) {
@@ -429,6 +453,9 @@ impl Ludoteca for Juegos {
         self.0.hay.lock().unwrap().clone()
     }
     fn agregar(&self, archivo: &Path, nombre: Option<&str>) -> Result<Juego, ErrorAgregar> {
+        if *self.0.con_disco.lock().unwrap() {
+            return ::juegos::agregar(archivo, nombre);
+        }
         Ok(Juego {
             id: format!("mano:{}", archivo.display()),
             nombre: nombre.unwrap_or("Sin nombre").into(),
@@ -444,7 +471,15 @@ impl Ludoteca for Juegos {
             icono: None,
         })
     }
+    fn sitio(&self, juego: &Juego) -> Sitio {
+        let programa = juego.programa.as_deref();
+        let programa = programa.filter(|_| *self.0.con_disco.lock().unwrap());
+        programa.map_or(Sitio::Esta, ::juegos::sitio)
+    }
     fn abrir(&self, juego: &Juego, extra: &[String]) -> Result<Option<u32>, ErrorAbrir> {
+        if self.sitio(juego) != Sitio::Esta {
+            return Err(ErrorAbrir::NoEsta);
+        }
         if !extra.is_empty() && !juego.admite_argumentos() {
             return Err(ErrorAbrir::SinArgumentos);
         }

@@ -69,6 +69,7 @@ fn pide(p: &Permiso) -> String {
             busca.join(" or "),
             linea.as_deref().unwrap_or("no arguments")
         ),
+        Permiso::Manejar(e) => format!("open {} and press its netplay buttons", e.nombre()),
     }
 }
 
@@ -99,7 +100,10 @@ async fn probar(p: &Paquete) -> Result<(), Falla> {
             mi_nombre: nombre.into(),
             mi_ip: [192, 168, 213, lugar].into(),
         };
-        println!("\n{titulo}: arguments {:?}", p.manifiesto.argumentos(&sala));
+        match p.manifiesto.asistencia {
+            Some(_) => println!("\n{titulo}: Burbuja writes the arguments"),
+            None => println!("\n{titulo}: arguments {:?}", p.manifiesto.argumentos(&sala)),
+        }
         for (i, paso) in p.manifiesto.pasos(&sala, Idioma::En).iter().enumerate() {
             println!(
                 "  {}. {} {}",

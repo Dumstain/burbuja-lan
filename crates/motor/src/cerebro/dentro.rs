@@ -53,6 +53,7 @@ impl Cerebro {
             self.ofrecer_a(id);
             self.contar_tramos();
             self.contar_direcciones(Some(id));
+            self.repartir_lo_que_traen(Some(id));
         } else if s.anfitrion == id {
             s.espero_desde = None;
             s.partida.otro_enlace();
@@ -61,6 +62,7 @@ impl Cerebro {
             self.decir_en_sala(id, MsjSala::Yo(como));
             self.retar_a_los_que_faltan();
             self.decir_mis_direcciones();
+            self.contar_otra_vez_lo_que_traigo();
         }
         self.pedir_foto_en_sala(id);
     }
@@ -124,6 +126,7 @@ impl Cerebro {
                     }
                 }
             }
+            MsjSala::Traen(v) if del_anfitrion => self.cuentan_lo_que_traen(v),
             MsjSala::Fuera if del_anfitrion => self.salir(Some(Codigo::TeSacaron)),
             MsjSala::Revento if del_anfitrion => self.salir(Some(Codigo::SalaCerrada)),
             MsjSala::Yo(como) if soy => {
@@ -155,6 +158,7 @@ impl Cerebro {
             }
             MsjSala::Adios if soy => self.quitar_de_la_sala(de, true),
             MsjSala::Alojo(dice) if soy => self.dice_de_alojar(de, dice),
+            MsjSala::Traigo(t) if soy => self.dice_lo_que_trae(de, t),
             MsjSala::DameCapsula(h) if soy => self.dar_capsula(de, h),
             MsjSala::YaLaTengo(h) if soy => self.dice_que_la_tiene(de, h),
             MsjSala::Oi {
@@ -172,6 +176,10 @@ impl Cerebro {
                 para,
                 firma,
             } => self.contesto_el_reto(lugar, quien, para, firma),
+            #[cfg(test)]
+            MsjSala::Atajo(_) if self.o.sin_atajos => {}
+            MsjSala::Atajo(llave) => self.me_anuncian_un_atajo(de, llave),
+            MsjSala::PorElFaro(faro) => self.me_dicen_por_donde(de, faro),
             MsjSala::DameImagen(h) => self.dar_mi_foto_en_sala(de, h),
             MsjSala::Imagen(h, datos) => self.llego_imagen(h, datos),
             // De quien no le toca decirlo.
@@ -427,6 +435,7 @@ impl Cerebro {
         self.pulso_de_invitado();
         self.pulso_de_partida();
         self.pulso_de_la_compartida();
+        self.pulso_del_emulador();
         let Some(s) = &mut self.sala else { return };
         let paso = s.ultimo_pulso.elapsed();
         s.ultimo_pulso = Instant::now();
@@ -441,5 +450,9 @@ impl Cerebro {
         self.decir_lo_pendiente();
         self.trabajar_escudo();
         self.vigilar_juego();
+        // Un disco puede volver en cualquier momento.
+        if self.el_que_falta().is_some() {
+            self.revisar_juegos();
+        }
     }
 }

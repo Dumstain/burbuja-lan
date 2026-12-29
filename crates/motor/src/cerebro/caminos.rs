@@ -1,14 +1,11 @@
 //! Por dónde conviene mandarle a cada quien los paquetes: por su propio enlace o por el anfitrión.
-use super::{Cerebro, gente::Persona};
+use super::{Cerebro, atajo::Toca, gente::Persona};
 use crate::{
     mensajes::{ANFITRION, MsjSala, Tramo},
-    reparto::{Boca, Puesto, Tabla},
+    reparto::{Puesto, Tabla},
 };
 use comun::api::Camino;
-use std::{
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
 /// Tráfico con el que la burbuja se dibuja a tope, en bytes por segundo.
 const MUCHO_TRAFICO: f32 = 60_000.0;
@@ -91,7 +88,7 @@ impl Cerebro {
         let puesto = |p: &Persona| Puesto {
             lugar: p.lugar,
             cable: p.senas.id(),
-            enlace: p.enlace.as_ref().map(|e| e.enlace.clone() as Arc<dyn Boca>),
+            enlace: p.boca(),
             por_anfitrion: p.por_anfitrion,
         };
         s.reparto.poner(Some(Tabla {
@@ -111,11 +108,14 @@ impl Cerebro {
         let (limite, entre) = (t.sin_enlace, t.entre_caminos);
         #[cfg(test)]
         let solo_puente = self.o.solo_puente_con.lock().unwrap().clone();
+        #[cfg(test)]
+        let lento = self.o.lento_con.lock().unwrap().clone();
+        let puentes = self.puentes();
         let Some(s) = &mut self.sala else {
             return false;
         };
         let mut callo = false;
-        let mut volver_a_marcar = vec![];
+        let (mut volver_a_marcar, mut abrir_atajo, mut otra_boca) = (vec![], vec![], vec![]);
         let segundos = paso.as_secs_f32().max(0.1);
         for p in &mut s.gente {
             let Some(e) = &mut p.enlace else { continue };
@@ -133,15 +133,30 @@ impl Cerebro {
                 );
             }
             let ida_y_vuelta = v.ida_y_vuelta.filter(|_| !e.callo());
-            p.ms = ida_y_vuelta.map(|d| d.as_millis().max(1) as u32);
-            let bytes = v.entrada + v.salida;
+            #[cfg(test)]
+            let ida_y_vuelta = lento.get(&p.id).copied().or(ida_y_vuelta);
+            let bytes = v.entrada + v.salida + p.atajo.bytes();
             let ritmo = bytes.saturating_sub(e.bytes) as f32 / segundos;
             e.bytes = bytes;
             // La raíz deja ver también el tráfico chico.
             p.trafico = (ritmo / MUCHO_TRAFICO).sqrt().min(1.0);
+            let llame_yo = e.enlace.control().llame_yo();
+            let por_el_faro =
+                ida_y_vuelta.and_then(|va| e.enlace.por_el_faro(&puentes, &p.senas, va));
+            if p.atajo.abierto() {
+                e.enlace.latir();
+            }
+            match p
+                .atajo
+                .pulso(p.id, llame_yo, ida_y_vuelta, por_el_faro, paso, t)
+            {
+                Some(Toca::Abrirlo) => abrir_atajo.push(p.id),
+                Some(Toca::Cambiar(faro)) => otra_boca.push((p.id, faro)),
+                None => {}
+            }
+            p.ms = (p.atajo.si_va().or(ida_y_vuelta)).map(|d| d.as_millis().max(1) as u32);
             // Marca otra vez quien marcó, o quien contestó si es el único que no se enteró del camino directo; a quien oculta su IP solo se
             // llega por el puente.
-            let llame_yo = e.enlace.control().llame_yo();
             let puede = e.vivo()
                 && (llame_yo || e.camino == Camino::Directo || e.enlace.directo_sin_ver())
                 && s.ocultando_ip != Some(true)
@@ -155,6 +170,15 @@ impl Cerebro {
         for id in volver_a_marcar {
             tracing::info!("{}: a buscar otra vez el camino directo", id.corta());
             self.marcar(id);
+        }
+        for id in abrir_atajo {
+            self.abrir_atajo(id);
+        }
+        if !otra_boca.is_empty() {
+            self.rehacer_rutas();
+        }
+        for (id, faro) in otra_boca {
+            self.decir_en_sala(id, MsjSala::PorElFaro(faro));
         }
         let Some(s) = self.sala.as_mut().filter(|_| !soy_anfitrion) else {
             return callo;

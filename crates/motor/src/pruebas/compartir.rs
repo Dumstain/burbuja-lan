@@ -129,6 +129,52 @@ fn se_comparte_con_todos_a_la_vez() {
     assert!(ofrecidas.is_empty(), "a esa no se le ofrece");
 }
 
+/// La 0.1.3 no sabe leer una cápsula que pide el piloto: se dice que no puede, y no se le ofrece algo que le va a fallar.
+#[test]
+fn la_del_piloto_no_se_ofrece_a_una_burbuja_de_antes() {
+    let nodos = ["Ana", "Beto"].map(Nodo::nuevo);
+    let [ana, beto] = &nodos;
+    for n in &nodos {
+        n.bien(Orden::AgregarJuego {
+            programa: "C:/Dolphin/Dolphin.exe".into(),
+            nombre: Some("Dolphin".into()),
+            linea: None,
+        });
+    }
+    ana.instalar(&Path::new(SALUDO).with_file_name("gamecube-dolphin"));
+    let enlace = sala_de(&[ana, beto]);
+    let suyo = ana.estado().juegos[0].id.clone();
+    ana.bien(Orden::ElegirJuego(suyo));
+    let x = Intruso::nuevo();
+    let vieja = x.entrar(ana, &enlace);
+    // Sabe que cualquiera aloja, como la 0.1.3, y no cuenta nada de su emulador.
+    manda_en_sala(&vieja.enlace, &MsjSala::Alojo(Alojar::No));
+    ana.espera("quién no puede", |_| {
+        reparto(ana).is_some_and(|r| r.no_pueden == [x.id()])
+    });
+    ana.bien(Orden::CompartirCapsula);
+    llego(beto, "0.3.0");
+    let ofrecidas = llega(&vieja.enlace, UN_RATO, |m| {
+        matches!(m, MsjSala::Ofrece(_)).then_some(())
+    });
+    assert!(ofrecidas.is_empty());
+}
+
+#[test]
+fn quien_la_quita_ya_no_cuenta_como_que_la_tiene() {
+    let nodos = ["Ana", "Beto"].map(con_raro);
+    let [ana, beto] = &nodos;
+    for n in &nodos {
+        instalar(n, "1.0.0", ENTRA);
+    }
+    listos(&nodos.each_ref());
+    la_tienen(ana, &[beto]);
+    beto.bien(Orden::QuitarCapsula("raro".into()));
+    la_tienen(ana, &[]);
+    instalar(beto, "1.0.0", ENTRA);
+    la_tienen(ana, &[beto]);
+}
+
 #[test]
 fn quien_entra_despues_tambien_la_recibe() {
     let (ana, beto) = (con_raro("Ana"), con_raro("Beto"));

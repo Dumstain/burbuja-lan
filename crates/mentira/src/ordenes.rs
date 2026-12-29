@@ -107,6 +107,15 @@ impl Mundo {
                 nombre,
                 linea,
             } => self.agregar_juego(&programa, nombre, linea.as_deref()),
+            Orden::MoverJuego {
+                id,
+                programa,
+                linea,
+            } => self.mover_juego(&id, &programa, linea.as_deref()),
+            Orden::RevisarJuegos => {
+                self.revisar_juegos();
+                HECHO
+            }
             Orden::LimpiarRestos if self.estado.sala.is_some() => {
                 interno("con la sala abierta la regla hace falta")
             }
@@ -119,6 +128,9 @@ impl Mundo {
             Orden::QuitarJuego => self.quitar_juego(),
             Orden::Jugar => self.jugar(),
             Orden::Alojar => self.alojar(),
+            Orden::ElegirArchivo(ruta) => self.elegir_archivo(&ruta),
+            Orden::Empezar { vistos } => self.empezar(&vistos),
+            Orden::Detener => self.detener(),
 
             Orden::Puerta {
                 puerto,

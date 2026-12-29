@@ -159,6 +159,8 @@ pub struct Sala {
     pub oferta: Option<Oferta>,
     /// El cable de esta sala nació con la conexión en Oculta. Cambiar el ajuste ya no la toca: vale desde la siguiente.
     pub ocultando_ip: bool,
+    /// Burbuja maneja el emulador de esta sala: lo pide su cápsula, y la tengo.
+    pub piloto: Option<Piloto>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -191,6 +193,8 @@ pub struct Miembro {
     pub camino: Camino,
     /// Su conexión está en Oculta: para llegarle solo dio su puente, ninguna dirección.
     pub oculta: bool,
+    /// Va por un puente a propósito: por ahí llegan antes que por el otro camino, que sigue abierto.
+    pub puente_mas_rapido: bool,
     /// Ida y vuelta en milisegundos, si ya se midió.
     pub ms: Option<u32>,
     /// De 0 a 1: cuánto tráfico hay ahora mismo. Solo para dibujar.
@@ -235,6 +239,159 @@ pub struct Aloja {
     pub quien: Id,
     /// Su juego ya contesta: se puede entrar.
     pub lista: bool,
+}
+
+/// Los emuladores que Burbuja sabe manejar. Es una lista cerrada: una cápsula solo puede nombrar uno.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Emulador {
+    /// Su juego en red, para GameCube y Wii.
+    Dolphin,
+}
+impl Emulador {
+    pub fn nombre(self) -> &'static str {
+        match self {
+            Emulador::Dolphin => "Dolphin",
+        }
+    }
+    /// Cómo se llama su programa. Una cápsula que lo pide no puede nombrar otro.
+    pub fn programas(self) -> &'static [&'static str] {
+        match self {
+            Emulador::Dolphin => &["Dolphin.exe", "dolphin-emu", "dolphin.AppImage"],
+        }
+    }
+    /// En qué terminan los archivos de sus juegos: lo que ofrece la ventana de [`Orden::ElegirArchivo`].
+    pub fn extensiones(self) -> &'static [&'static str] {
+        match self {
+            Emulador::Dolphin => &[
+                "iso", "gcm", "rvz", "wia", "gcz", "ciso", "wbfs", "tgc", "nfs", "bin", "wad",
+                "dol", "elf",
+            ],
+        }
+    }
+}
+
+/// Lo que hace Burbuja por la persona en el emulador de la sala: abrirlo, y tocar los botones de su juego en red.
+///
+/// Aloja quien manda [`Orden::Alojar`] y entra quien manda [`Orden::Jugar`]. Las dos contestan en cuanto el emulador abre; lo que sigue va en
+/// `paso`. Repetirlas después de un tropiezo sigue donde iba.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Piloto {
+    pub emulador: Emulador,
+    /// Cómo se llama el archivo de mi juego que está elegido en esta PC, sin su carpeta. Es para mi pantalla: no sale de aquí.
+    pub archivo: Option<String>,
+    /// Antes de alojar, o de entrar si alguien ya aloja, tengo que elegirlo con [`Orden::ElegirArchivo`]. También si el elegido no sirve
+    /// para esta partida.
+    pub falta_archivo: bool,
+    /// El que está abierto solo enseña el juego de la partida, porque se le dijo cuál es.
+    pub solo_ese: bool,
+    pub paso: PasoPiloto,
+    /// Alojo, y esta persona está más lejos de lo que aguanta mi sala: Burbuja no pudo cambiarle el retraso, y hay que volver a alojar.
+    pub lejos: Option<Id>,
+    /// La sala de quien aloja, si Burbuja sabe de ella: porque la abrió, o porque ya estoy adentro. De una abierta a mano solo se sabe
+    /// [`Aloja::lista`].
+    pub partida: Option<Partida>,
+}
+/// En qué va mi emulador.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub enum PasoPiloto {
+    /// Ahí no hay ninguna sala abierta por Burbuja.
+    #[default]
+    Quieto,
+    /// Abre la sala, si alojo yo, o entra a la de quien aloja. Se puede [`Orden::Detener`].
+    Abriendo,
+    /// Estoy en la sala, también mientras se juega.
+    EnSala,
+    /// Toqué «Empezar» y todavía no se ve el juego. Se puede [`Orden::Detener`].
+    Empezando,
+    /// No pudo seguir: quedan los pasos a mano. Se quita solo cuando la persona lo arregla en el emulador.
+    Tropezo(Tropiezo),
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Tropiezo {
+    /// El emulador se cerró a la mitad.
+    SeCerro,
+    /// Le pregunta o le avisa algo a la persona: lo que dice, tal cual. Puede llevar nombres y rutas: solo es para mi pantalla.
+    Pregunta(String),
+    /// No reconoce el archivo de mi juego.
+    SinJuego,
+    /// Tiene abierta la sala de antes, y esa ventana la cierra la persona.
+    SalaDeAntes,
+    /// No se deja manejar, o tardó mucho en asomarse: con esto no se sabe cuál de las dos.
+    SinPermiso,
+    /// Sus ventanas no son como se esperaba, o algo no llegó a tiempo.
+    NoPudo,
+}
+/// La sala del emulador, igual para todos los que están en la burbuja.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Partida {
+    /// El título que trae escrito el disco de quien aloja. `None`: no se pudo leer.
+    pub juego: Option<String>,
+    pub ronda: Ronda,
+    /// Lo que tarda en verse un botón propio, en milisegundos. `None`: no se sabe.
+    pub retraso_ms: Option<u32>,
+    /// El Firewall de quien aloja no deja entrar a nadie.
+    pub bloqueada: bool,
+    /// Quien aloja, yo y los demás de la burbuja, hayan entrado o no a la sala; y al final, quien haya entrado por fuera.
+    pub gente: Vec<EnPartida>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Ronda {
+    /// Todavía no se ha jugado.
+    PorEmpezar,
+    /// Ya hay un juego andando: quien no entró espera a que termine.
+    Jugando,
+    /// Terminó, y se puede empezar otra vez.
+    Termino,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct EnPartida {
+    /// `None`: está en la sala, y no se sabe quién es de la burbuja.
+    pub quien: Option<Id>,
+    /// Cómo se llama en la sala. Vacío mientras no entra.
+    pub nombre: String,
+    /// Ya entró a la sala.
+    pub dentro: bool,
+    pub como: ComoVa,
+}
+/// Lo que trae cada quien, comparado con lo de quien aloja. Se le dice a esa persona y a quien aloja.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum ComoVa {
+    /// Todavía no entra, o entró y no hay cómo comparar: su emulador dice que sí a todo y su disco no se pudo leer. No impide empezar.
+    SinSaber,
+    /// Ya entró, y su emulador está comparando.
+    Comparando,
+    Bien,
+    /// Así no puede entrar.
+    OtraVersion {
+        suya: String,
+        de_quien_aloja: String,
+    },
+    FaltaJuego,
+    OtraRegion,
+    OtraEdicion,
+    OtroDisco,
+    OtroArchivo,
+}
+impl ComoVa {
+    pub fn sirve(&self) -> bool {
+        matches!(self, ComoVa::Bien | ComoVa::SinSaber)
+    }
+}
+impl Partida {
+    /// Quiénes están en la sala, contando a quien aloja.
+    pub fn dentro(&self) -> impl Iterator<Item = &EnPartida> {
+        self.gente.iter().filter(|p| p.dentro)
+    }
+    /// Cuántos están bien y cuántos hay en la sala: «2 de 2 listos».
+    pub fn listos(&self) -> (usize, usize) {
+        let bien = self.dentro().filter(|p| p.como.sirve());
+        (bien.count(), self.dentro().count())
+    }
+    /// Quien aloja ya puede tocar «Empezar», si [`Piloto::lejos`] no dice otra cosa: hay con quién jugar y a nadie en la sala le falta nada.
+    pub fn se_puede_empezar(&self) -> bool {
+        let (bien, hay) = self.listos();
+        self.ronda != Ronda::Jugando && hay > 1 && bien == hay
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -284,6 +441,10 @@ pub struct Juego {
     pub imagen: Option<PathBuf>,
     pub capsula: Option<String>,
     pub usado: Option<Hora>,
+    /// Las dos últimas carpetas de su programa, de afuera hacia adentro. La ruta entera no: puede llevar el nombre de la persona.
+    pub carpetas: Vec<String>,
+    /// Lo puso la persona y su archivo no aparece: se movió, se borró o falta su disco.
+    pub falta: bool,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Origen {
@@ -335,6 +496,8 @@ pub enum Permiso {
         busca: Vec<String>,
         linea: Option<String>,
     },
+    /// Abrir ese emulador y tocar por la persona los botones de su juego en red.
+    Manejar(Emulador),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -390,6 +553,8 @@ pub struct Paso {
     pub texto: String,
     /// Algo que conviene copiar, como la dirección del anfitrión.
     pub copiar: Option<String>,
+    /// Es para cuando Burbuja no pudo hacerlo sola.
+    pub a_mano: bool,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EstadoServidor {
@@ -448,6 +613,16 @@ pub enum Codigo {
     YaAlojan,
     /// La alojaba, y mi juego no se ha visto abierto en un minuto: ya puede alojar otra persona.
     JuegoTarda,
+    /// El archivo de mi juego no está, no se puede leer o no es de los que abre el emulador.
+    ArchivoNoSirve,
+    /// La partida no empezó: `dato` dice a quién le falta algo, o quién ya no está.
+    NoEmpezo,
+    /// Yo estaba en su partida, y quien la alojaba la cerró o se cayó: `dato` dice quién.
+    CerroLaPartida,
+    /// Yo estaba en su partida, y se cortó la conexión: `dato` dice con quién.
+    SeCortoLaPartida,
+    /// El archivo que elegí no es del juego que se va a jugar.
+    OtroJuego,
     CapsulaNoSirve,
     /// No cabe en un mensaje: no se puede compartir.
     CapsulaPesada,
@@ -534,6 +709,16 @@ pub enum Orden {
         nombre: Option<String>,
         linea: Option<String>,
     },
+    /// El de mi lista con ese `id`, puesto a mano, ahora está en ese archivo, aunque se llame distinto. Contesta como `AgregarJuego`: su `id`
+    /// es otro, y lo demás sigue igual.
+    MoverJuego {
+        id: String,
+        programa: PathBuf,
+        linea: Option<String>,
+    },
+    /// Mira si los puestos a mano siguen en su sitio. Contesta enseguida: lo que resulte sale en [`Juego::falta`], y si uno falta y hay otro
+    /// igual que sí está, quedan en uno.
+    RevisarJuegos,
     OlvidarJuego(String),
     /// Proponer un juego de mi lista a la sala (anfitrión), o decir cuál de los míos es el de la sala (invitado).
     ElegirJuego(String),
@@ -543,6 +728,16 @@ pub enum Orden {
     /// Pide alojar la partida y, si me toca, abre el mío como anfitrión. Si alguien llegó antes no se abre nada:
     /// [`Codigo::YaAlojan`].
     Alojar,
+    // --- Con el piloto ([`Sala::piloto`]) ---
+    /// El archivo de mi juego para el emulador de la sala. Se recuerda, y no sale de esta PC. No abre nada: después va `Alojar` o `Jugar`.
+    ElegirArchivo(PathBuf),
+    /// Empieza el juego, o empieza otra vez. Solo quien aloja. `vistos`: el [`EnPartida::nombre`] de cada quien que la persona ve en la
+    /// sala, contándose. Si alguno ya no está, no empieza: [`Codigo::NoEmpezo`].
+    Empezar {
+        vistos: Vec<String>,
+    },
+    /// Suelta lo que Burbuja esté haciendo en mi emulador, sin cerrarlo. Si estaba abriendo la sala, ya no alojo.
+    Detener,
     // --- Escudo ---
     Puerta {
         puerto: u16,
@@ -610,9 +805,9 @@ pub enum Respuesta {
     Programa {
         orden: String,
     },
-    /// De `AgregarJuego`: cuál de mis juegos es, nuevo o que ya estaba.
+    /// De `AgregarJuego` y de `MoverJuego`: cuál de mis juegos es, nuevo o que ya estaba.
     Agregado(String),
-    /// De `AgregarJuego`: el acceso directo trae estos argumentos y todavía no se guardó nada.
+    /// De los mismos: el acceso directo trae estos argumentos y todavía no se guardó nada.
     Argumentos {
         linea: String,
     },

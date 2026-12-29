@@ -13,7 +13,9 @@ use comun::{
     Id as Persona,
     api::{Estado, Foto, Motor},
 };
-use eframe::egui::{Context, Id, Pos2, Rect, Role, Sense, Ui, Vec2, WidgetInfo, pos2};
+use eframe::egui::{
+    Context, Id, PointerButton, Pos2, Rect, Role, Sense, Ui, Vec2, WidgetInfo, pos2,
+};
 use escena::{AGUA, Hilo, Lugar, MEMBRANA_CHICA, Poner, TAN};
 use std::collections::HashMap;
 use textos::Frases;
@@ -234,7 +236,8 @@ impl Mundo {
             if (t.r.hovered() && sobre) || t.foco > 0.5 {
                 encima = Some(p.quien);
             }
-            if t.r.clicked() && (sobre || t.r.has_focus()) {
+            // Con el teclado o un lector de pantalla no importa dónde ande el ratón.
+            if t.r.clicked() && (sobre || !t.r.clicked_by(PointerButton::Primary)) {
                 gesto = Some(Gesto::Toco(p.quien, caja));
             }
             let quien = p.quien;

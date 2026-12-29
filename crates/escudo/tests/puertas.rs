@@ -357,11 +357,10 @@ fn la_vista_va_ordenada_y_sin_repetir() {
 
 #[test]
 fn avisa_de_los_que_windows_bloquea() {
-    let mut b = pc();
+    let b = pc();
     let otro = PathBuf::from(r"C:\Juegos\Otro\otro.exe");
     b.pc.lock().unwrap().bloqueados = vec![JUEGO.to_lowercase().into(), NODE.into(), otro.clone()];
     assert!(b.escudo.vista().bloqueados_por_windows.is_empty());
-    b.pasan(16_000);
     b.escudo.refrescar(b.ahora);
     assert_eq!(
         b.escudo.vista().bloqueados_por_windows,

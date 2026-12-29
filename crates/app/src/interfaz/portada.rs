@@ -6,7 +6,7 @@ use super::{
 use crate::{
     iconos::{self, Icono},
     letra::Peso,
-    piezas::{ENTERA, Imagen, Pincel, Toque, estampa, poner, renglon_de},
+    piezas::{ENTERA, Esquina, Imagen, Pincel, Toque, capsula, estampa, marca, poner, renglon_de},
     tema::{Estilo, con, letra, mezclar},
     vidrio::{Sombra, Vidrio},
 };
@@ -16,6 +16,8 @@ use eframe::egui::{
 
 const RADIO: f32 = 18.;
 const ROTULO: f32 = 30.;
+/// Cada renglón de más, bajo el nombre.
+pub const RENGLON: f32 = 20.;
 
 pub fn alto_imagen(ancho: f32) -> f32 {
     (ancho * 4. / 3.).round()
@@ -25,46 +27,54 @@ pub fn alto(ancho: f32) -> f32 {
     alto_imagen(ancho) + ROTULO
 }
 
-/// Una portada que se toca, con su nombre.
-pub fn ficha(
-    ui: &mut Ui,
-    donde: Rect,
-    id: Id,
-    nombre: &str,
-    (imagen, tono): (Option<Imagen>, Tono),
-    con_capsula: bool,
-) -> Response {
+/// Un juego en la repisa.
+pub struct Ficha<'a> {
+    pub nombre: &'a str,
+    /// Como la nombra un lector de pantalla, y como nombra su «…».
+    pub dice: &'a str,
+    pub mas: &'a str,
+    pub imagen: Option<Imagen>,
+    pub tono: Tono,
+    pub con_capsula: bool,
+    /// De 0 a 1: qué tan empañada va, porque no se encuentra.
+    pub vaho: f32,
+}
+
+/// Una portada que se toca, con su nombre. Lo segundo: si se pidió lo demás, con su «…» o con clic derecho.
+pub fn ficha(ui: &Ui, donde: Rect, id: Id, f: &Ficha) -> (Response, bool) {
     let e = Estilo::de(ui.ctx());
-    let t = Toque::nuevo(ui, donde, id, true, nombre, Role::Button);
+    let mut t = Toque::nuevo(ui, donde, id, true, f.dice, Role::Button);
     let caja = Rect::from_min_size(donde.min, vec2(donde.width(), alto_imagen(donde.width())));
+    let esquina = caja.left_top() + vec2(20., 20.);
+    let esquina = Esquina::nueva(ui, &mut t, esquina, Icono::Puntos, f.mas);
     let sube = vec2(0., -3. * t.encima);
     let vista = t.encogida(caja, 0.97).translate(sube);
-    pintar(ui, vista, nombre, imagen, tono, t.encima);
+    let como = (t.encima, f.vaho);
+    pintar(ui, vista, f.nombre, f.imagen, f.tono, como);
     let p = ui.painter();
-    if con_capsula {
+    if f.con_capsula {
         let centro = vista.right_top() + vec2(-17., 17.);
-        let sello = Vidrio {
-            linea: (0., 1., con(Color32::from_rgb(12, 78, 112), 0.3)),
-            ..Vidrio::liso(12., con(Color32::WHITE, 0.94))
-        };
-        sello.pintar(
-            p,
-            &e.vidriera,
-            Rect::from_center_size(centro, Vec2::splat(24.)),
-        );
-        let azul = Color32::from_rgb(0x0f, 0x5f, 0x88);
-        iconos::pintar(p, Icono::Capsula, centro, 17., 2.1, azul);
+        marca(p, &e, centro, Icono::Capsula);
     }
     let color = mezclar(e.c.tinta, e.c.honda, t.encima);
     let ancho = donde.width() - 4.;
-    let g = renglon_de(p, nombre, Peso::Normal, letra::DETALLE, color, ancho);
+    let g = renglon_de(p, f.nombre, Peso::Normal, letra::DETALLE, color, ancho);
     let centro = pos2(donde.center().x, caja.bottom() + 17.);
     poner(p, centro, Align2::CENTER_CENTER, g, letra::DETALLE, color);
-    t.anillo(ui.painter(), &e, caja, RADIO);
-    t.r
+    esquina.pintar(p, &e, sube);
+    t.anillo(p, &e, caja, RADIO);
+    (t.r, esquina.tocada)
 }
 
-pub fn pintar(ui: &Ui, caja: Rect, nombre: &str, imagen: Option<Imagen>, tono: Tono, encima: f32) {
+/// Solo el dibujo. De 0 a 1: el ratón está encima, y qué tan empañada va.
+pub fn pintar(
+    ui: &Ui,
+    caja: Rect,
+    nombre: &str,
+    imagen: Option<Imagen>,
+    tono: Tono,
+    (encima, vaho): (f32, f32),
+) {
     let (p, e) = (ui.painter(), Estilo::de(ui.ctx()));
     let sombra = if e.c.noche > 0.5 {
         con(Color32::from_rgb(0, 8, 20), 0.45)
@@ -88,6 +98,7 @@ pub fn pintar(ui: &Ui, caja: Rect, nombre: &str, imagen: Option<Imagen>, tono: T
             inicial(p, &e, caja, nombre, color);
         }
     });
+    capsula::empanar(p, caja, RADIO, vaho);
     Vidrio {
         filo: (1., con(Color32::WHITE, 0.38)),
         linea: (0., 1., con(e.c.linea, 0.7)),

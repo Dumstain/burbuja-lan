@@ -200,7 +200,7 @@ fn botones(ui: &mut Ui, _: &Fondo, m: &mut Memoria) {
         mota(ui, x + 4., 22., nombre);
         for f in [
             "gel", "chico", "blanco", "peligro", "icono", "gema", "cara", "lado", "redondo",
-            "suelto",
+            "quitar",
         ] {
             fingir(ui.ctx(), id(f, i), que);
         }
@@ -243,7 +243,9 @@ fn botones(ui: &mut Ui, _: &Fondo, m: &mut Memoria) {
         );
         ui.place(
             en(x, 430., 265., 28.),
-            Suelto::nuevo("Quitar de esta PC", Icono::Basura).id(id("suelto", i)),
+            Blanco::chico("Quitar de esta PC")
+                .icono(Icono::Basura)
+                .id(id("quitar", i)),
         );
         Lateral::nuevo("Juegos", Adorno::Icono(Icono::Mando))
             .id(id("lado", i))
@@ -416,7 +418,7 @@ fn casa(ui: &mut Ui, fondo: &Fondo, m: &mut Memoria) {
         ui,
         Lateral::nuevo("Tú", Adorno::Cara(Cara::nueva(m.caras[0].id()))),
     );
-    o.centro(ui, Gel::nuevo("Abrir mi burbuja"), None, None);
+    o.centro(ui, Gel::nuevo("Abrir mi burbuja"), None, false, None);
     o.derecha(ui, Lateral::nuevo("Juegos", Adorno::Icono(Icono::Mando)));
 }
 

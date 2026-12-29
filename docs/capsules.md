@@ -26,6 +26,7 @@ need it installed for only three things: [going straight into the match](#straig
 and having [its ports](#ports) opened on their PC. You can [share it with everyone](#share-it) from the bubble.
 
 This format works from Burbuja 0.1.2 on. Letting anyone host, and sharing the capsule from the bubble, work from 0.1.3 on.
+`format = 2`, which adds [`launch.assist`](#an-emulator-in-one-click), works from 0.1.4 on.
 
 ## Make one
 
@@ -262,7 +263,7 @@ An unknown key is an error, so a typo never goes unnoticed. Errors count from 0:
 
 | Key | Required | What goes in it |
 |---|---|---|
-| `format` | yes | Always `1` |
+| `format` | yes | `1`, or `2` if you use `launch.assist` or `by_hand`. A Burbuja older than 0.1.4 only installs the ones with `1` |
 | `id` | yes | 2 to 40 lowercase letters without accents, digits and hyphens, with no hyphen at either end. See [The `id`](#the-id) |
 | `name` | yes | The game's name, up to 60 characters. If whoever opened the bubble uses the capsule before picking a game, each PC looks for the game by this name |
 | `author` | yes | Who made the capsule, not the game. Up to 60 characters. If it is signed as Burbuja, people are told it doesn't come with Burbuja |
@@ -275,7 +276,8 @@ An unknown key is an error, so a typo never goes unnoticed. Errors count from 0:
 | `network.ports` | | Up to 32, like `udp/50001` or `tcp/3074`. One port per item: there are no ranges. See [Ports](#ports) |
 | `network.multicast` | | Up to 8 multicast addresses, like `224.0.2.60`. Not `224.0.0.x` or `239.255.255.250`: those belong to the system |
 | `launch.host`, `launch.guest` | | Up to 30 arguments each, one per item. Up to 300 characters each |
-| `steps` | | Up to 30. Each one has `who`, its text in `en`, `es` or both (up to 400 characters) and, if you want, `copy` (up to 200) |
+| `launch.assist` | | `dolphin-netplay`. Only in a recipe with `format = 2`, and without `launch.host` or `launch.guest`. See [An emulator in one click](#an-emulator-in-one-click) |
+| `steps` | | Up to 30. Each one has `who`, its text in `en`, `es` or both (up to 400 characters) and, if you want, `copy` (up to 200). With `launch.assist`, `by_hand = true` on the ones that say how to do it by hand |
 | `server.file` | in a server | The `.js` file in the capsule |
 | `server.listen` | in a server | 1 to 16 ports, with the same rules as `network.ports` |
 | `server.memory_mb` | | From 16 to 256. If it's missing, 64 |
@@ -328,6 +330,30 @@ tells them so.
 This only works for guests who have the capsule installed too: arguments never come from someone else's PC. Burbuja tells the ones who don't
 have it, and gives them a button to ask whoever opened the bubble for it. Always write how to get in by hand as well: Epic doesn't let arguments
 through, Steam asks before using them, and a game that was already open doesn't get them.
+
+### An emulator in one click
+
+An emulator doesn't always have an argument to open its room or to join one. With `launch.assist`, Burbuja does it: it opens the emulator each person
+already has, and presses its netplay buttons for them.
+
+```toml
+format = 2
+
+[launch]
+assist = "dolphin-netplay"
+```
+
+- **The capsule only names it.** What gets pressed, and in which program, lives inside Burbuja. That's why it takes no `host` or `guest`: Burbuja writes the
+  arguments too.
+- **`dolphin-netplay`** is Dolphin's netplay, for GameCube and Wii. The host presses **Host**, picks their game's file the first time and, once everyone
+  is in, presses **Start**. The others press **Join …'s match** and are in the room. It's the only one for now.
+- **The path and the name of that file never leave each person's PC**, and the capsule doesn't see them.
+- **In `[game]`, write the emulator**, not the game: only `executables`, and only `Dolphin.exe`, `dolphin-emu` or `dolphin.AppImage`. And in `network.ports` the port of its room: `udp/2626` in Dolphin.
+- **Write how to do it by hand as well.** If the emulator asks something, or its windows have changed, Burbuja stops and your steps are what's left.
+  Put `by_hand = true` on the ones that say how: then only those are shown.
+- **If you already had one with `format = 1`**, keep the same `id`. Anyone with an older Burbuja stays with theirs and joins the same room by hand.
+
+There is a complete one in [`gamecube-dolphin`](../crates/capsulas/ejemplos/gamecube-dolphin/capsule.toml).
 
 ### Ports
 

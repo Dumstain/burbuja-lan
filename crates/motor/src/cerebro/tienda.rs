@@ -45,7 +45,7 @@ impl Cerebro {
     pub(super) fn en_esta_pc(&self, p: &Paquete, ficha: Capsula) -> Capsula {
         let (m, mut mios) = (&p.manifiesto, self.juegos.juegos.iter().map(|g| &g.juego));
         let lo_tengo =
-            mios.any(|j| m.es_su_numero(j.steam) || m.es_su_programa(j.programa.as_deref()));
+            mios.any(|j| m.es_su_numero(j.steam) || m.es_su_programa(j.ejecutable().as_deref()));
         Capsula {
             falta_juego: m.dice_su_juego() && !lo_tengo,
             programa: self.programa_de(p),
@@ -57,7 +57,7 @@ impl Cerebro {
     fn para_mis_juegos(&self, p: &Paquete) -> Vec<ParaJuego> {
         let (id, con_ella) = (p.manifiesto.id.as_str(), self.tienda.con(p));
         let usa = |t: &Tienda, j: &Juego| {
-            let suya = t.para_juego(j.programa.as_deref(), j.steam)?;
+            let suya = t.para_juego(j.ejecutable().as_deref(), j.steam)?;
             t.dar(suya)
         };
         let mios = self.juegos.juegos.iter().map(|g| &g.juego);

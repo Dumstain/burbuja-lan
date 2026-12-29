@@ -218,3 +218,23 @@ fn el_hilo_se_atenua_detras_de_los_nombres() {
         0
     );
 }
+
+/// Un lector de pantalla toca sin mover el ratón ni llevar el foco.
+#[test]
+fn un_lector_de_pantalla_toca_las_burbujas() {
+    if lienzo::se_salta() {
+        return;
+    }
+    let l = Lienzo::nuevo(8, 8).unwrap();
+    let mut m = ante_la_escena(&l, "sala-sola", MEDIDAS[1]);
+    m.cuadro(vec![Event::AccessKitActionRequest(
+        accesskit::ActionRequest {
+            action: accesskit::Action::Click,
+            target_tree: accesskit::TreeId::ROOT,
+            target_node: mundo::id_de(escenario::Quien::Mas).accesskit_id(),
+            data: None,
+        },
+    )]);
+    m.pasar(1.);
+    assert_eq!(m.hoja(), Some(Hoja::Invitar));
+}

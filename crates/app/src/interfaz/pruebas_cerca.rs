@@ -2,7 +2,7 @@
 use super::{capsulas::CUADROS, respiro::MEDIDAS, *};
 use comun::api::{EstadoServidor, Sala};
 
-const DOLPHIN: &str = "GameCube y Wii con Dolphin";
+const DOLPHIN: &str = "GameCube / Wii (Dolphin)";
 const COD: &str = "Call of Duty 4: Modern Warfare";
 const GOW: &str = "God of War: Ascension (Ascension-R)";
 const L4D: &str = "Left 4 Dead 2";

@@ -198,10 +198,12 @@ impl Registro {
             suyos.remove(id);
         }
     }
-    /// Con esa persona no hay camino directo. `falta`: tampoco va por el faro cercano, y toca pedirlo aquí.
+    /// Con esa persona no hay camino directo. `falta`: tampoco va por el faro cercano, y toca pedirlo aquí. Sin saber ninguna IP suya no serviría: va en
+    /// Oculta, o es su segundo cable, que solo usa su faro.
     pub(crate) fn lejos(&self, id: &Id, falta: bool) {
-        candado(&self.dentro).lejos.insert(*id, Instant::now());
-        if falta {
+        let mut d = candado(&self.dentro);
+        d.lejos.insert(*id, Instant::now());
+        if falta && d.ips.contains_key(id) {
             self.falta_faro.notify_one();
         }
     }

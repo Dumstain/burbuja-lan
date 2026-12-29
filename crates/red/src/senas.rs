@@ -103,6 +103,11 @@ impl Senas {
         }
     }
 
+    /// La dirección de su puente.
+    pub fn donde_espera(&self) -> Option<String> {
+        self.puente.clone()
+    }
+
     /// La llave de ese cable. No es la de identidad de la persona.
     pub fn id(&self) -> Id {
         self.id

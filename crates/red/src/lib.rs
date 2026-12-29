@@ -82,7 +82,7 @@ pub use hilo::Hilo;
 pub use llave::Llave;
 pub use numero::{Numero, NumeroMalo};
 pub use prestada::{Pase, Pases};
-pub use puentes::{PuenteMalo, PuentePropio, Puentes};
+pub use puentes::{Distancias, PuenteMalo, PuentePropio, Puentes, mejor_para_los_dos};
 pub use puerta::{OpcionesPuerta, Puerta};
 pub use registro::Limites;
 pub use senas::Senas;

@@ -5,7 +5,7 @@ use crate::{
     iconos::{self, Icono, TRAZO},
     interfaz::{
         identidad,
-        mandados::Asunto,
+        mandados::traer_juego,
         palabras,
         vista::{Pedido, Vista, colores, con_icono, fila, recuadro, texto},
     },
@@ -194,19 +194,18 @@ pub fn atajo(ui: &mut Ui, v: &mut Vista, que: Option<&PorAgregar>) {
     entrada(ui, 1, |ui| {
         fila(ui, |ui| {
             if ui.add(Gel::chico(t.agregar).activo(v.leida)).clicked() {
-                let orden = Orden::AgregarJuego {
-                    programa: p.ruta.clone(),
-                    nombre: None,
-                    linea: Some(p.linea.clone()),
-                };
-                v.mandar_para(orden, Asunto::AgregarJuego(p.ruta.clone()));
+                let linea = Some(p.linea.clone());
+                let (orden, asunto) = traer_juego(p.ruta.clone(), linea, p.mueve.clone());
+                v.mandar_para(orden, asunto);
                 // Si era para contestar dónde está el juego de la sala, no hay más que ver.
                 let sala = v.e.sala.as_ref().and_then(|s| s.juego.as_ref());
-                v.pedir(if sala.is_some_and(|j| j.mio.is_none()) {
-                    Pedido::Cerrar
-                } else {
-                    Pedido::Pasar(Hoja::Juegos)
-                });
+                v.pedir(
+                    if p.mueve.is_some() || sala.is_some_and(|j| j.mio.is_none()) {
+                        Pedido::Cerrar
+                    } else {
+                        Pedido::Pasar(Hoja::Juegos)
+                    },
+                );
             }
             if ui.add(Blanco::nuevo(t.ahora_no)).clicked() {
                 v.pedir(Pedido::Cerrar);

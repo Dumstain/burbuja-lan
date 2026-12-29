@@ -104,7 +104,7 @@ pub fn hoja(ui: &mut Ui, v: &mut Vista, m: &mut Memo, quedo: bool) {
         );
         if oculta != a.ocultar_ip {
             a.ocultar_ip = oculta;
-            // Para elegirla hubo que leer que es más lenta.
+            // Para elegirla hubo que leer que a veces es más lenta.
             a.conoce_oculta |= oculta;
         }
         let c = colores(ui);

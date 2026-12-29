@@ -8,7 +8,7 @@ async fn abrir(e: &Escenario, ocultar_ip: bool) -> Cable {
     Cable::abrir(OpcionesCable {
         puentes: e.puentes(),
         ocultar_ip,
-        puerto: None,
+        ..OpcionesCable::default()
     })
     .await
     .unwrap()
@@ -48,7 +48,9 @@ async fn directos(ea: &Enlace, eb: &Enlace) -> bool {
 }
 
 /// Llama otra vez cuando un lado no se enteró del camino directo. Pasa de vez en cuando; tantas seguidas ya es que no sale.
-async fn hasta_ir_directos(mut llamar: impl AsyncFnMut() -> (Enlace, Enlace)) -> (Enlace, Enlace) {
+pub(super) async fn hasta_ir_directos(
+    mut llamar: impl AsyncFnMut() -> (Enlace, Enlace),
+) -> (Enlace, Enlace) {
     const INTENTOS: u32 = 8;
     for _ in 0..INTENTOS {
         let (ea, eb) = llamar().await;
@@ -524,8 +526,8 @@ async fn puerto_fijo() {
         .port();
     let con = |p| OpcionesCable {
         puentes: e.puentes(),
-        ocultar_ip: false,
         puerto: Some(p),
+        ..OpcionesCable::default()
     };
     let a = Cable::abrir(con(libre)).await.unwrap();
     assert_eq!((a.puertos(), a.puerto_ocupado()), (vec![libre], false));
@@ -575,16 +577,22 @@ async fn entra_por_el_puente_y_pasa_a_directo() {
     eb.unwrap();
 }
 
-/// Con la PC llena, el camino directo se abre antes de que quien contesta esté apuntado, y de su lado se queda en el puente para siempre. Se nota, y
-/// se arregla si es él quien llama.
-#[tokio::test(flavor = "multi_thread")]
-async fn quien_no_vio_el_camino_directo_lo_nota_y_llama() {
+/// A llama, y B atiende tan tarde que de su lado no ve el camino directo.
+async fn par_a_medias() -> (Escenario, Cable, Cable, Enlace, Enlace) {
     let e = Escenario::nuevo().await;
     let (a, b) = (abrir(&e, false).await, abrir(&e, false).await);
     b.atender_tarde(Duration::from_secs(1));
     let (ea, eb) = enlazar(&a, &b).await;
     directo(&ea).await;
     hasta("se nota", async || eb.directo_sin_ver()).await;
+    (e, a, b, ea, eb)
+}
+
+/// Con la PC llena, el camino directo se abre antes de que quien contesta esté apuntado, y de su lado se queda en el puente para siempre. Se nota, y
+/// se arregla si es él quien llama.
+#[tokio::test(flavor = "multi_thread")]
+async fn quien_no_vio_el_camino_directo_lo_nota_y_llama() {
+    let (_e, a, b, ea, eb) = par_a_medias().await;
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert_eq!(eb.vista().camino, Camino::Puente);
     assert!(eb.directo_sin_ver() && !ea.directo_sin_ver());
@@ -595,4 +603,18 @@ async fn quien_no_vio_el_camino_directo_lo_nota_y_llama() {
     directo(&eb).await;
     assert!(!eb.directo_sin_ver());
     drop(ea);
+}
+
+/// Quien iba directo contesta tarde a la llamada siguiente: iroh le da por elegido el camino de la conexión vieja, que en la nueva no ha visto. El
+/// enlace sirve, así que no nace «Buscando»: para la sala eso es haber perdido a la otra persona, y de ahí ya no salía.
+#[tokio::test(flavor = "multi_thread")]
+async fn un_enlace_nuevo_no_nace_sin_camino() {
+    let (_e, a, b, _ea, _eb) = par_a_medias().await;
+    a.atender_tarde(Duration::from_secs(1));
+    let sa = a.senas().await.unwrap();
+    let (eb, ea) = pronto(async { tokio::join!(b.llamar(&sa), a.contestar()) }).await;
+    let (eb, ea) = (eb.unwrap(), ea.unwrap());
+    assert_eq!(ea.vista().camino, Camino::Puente);
+    directo(&eb).await;
+    assert!(ea.directo_sin_ver() && !eb.directo_sin_ver());
 }

@@ -3,7 +3,7 @@ use crate::{ErrorNumero, Numero, llave::a_iroh};
 use comun::Id;
 use iroh::{
     Endpoint, EndpointId, RelayUrl, SecretKey,
-    address_lookup::{EndpointInfo, PkarrRelayClient, UserData},
+    address_lookup::{self, EndpointInfo, PkarrRelayClient, UserData},
     dns::DnsResolver,
 };
 use n0_future::StreamExt;
@@ -22,6 +22,11 @@ const AL_DIA: Duration = Duration::from_secs(6 * 60);
 const UN_INSTANTE: Duration = Duration::from_millis(250);
 /// Lo más que se espera al nuestro cuando el de n0 ya contestó: puede estar apagado.
 const UN_MOMENTO: Duration = Duration::from_millis(700);
+
+/// Un 404. iroh no deja ver el código HTTP más que en el texto de depuración, y solo en el largo.
+pub(crate) fn dice_que_no_esta(e: &address_lookup::Error) -> bool {
+    format!("{e:#?}").contains("status: 404")
+}
 
 fn desde_1970() -> Duration {
     let desde = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
@@ -199,8 +204,7 @@ impl Directorio {
                     .map_err(|_| ErrorNumero::NoExiste)?,
                 firmado: Duration::from_micros(p.timestamp().as_micros()),
             }),
-            // iroh no deja ver el código HTTP más que en el texto de depuración, y solo en el largo.
-            Ok(Err(e)) if format!("{e:#?}").contains("status: 404") => Err(ErrorNumero::NoExiste),
+            Ok(Err(e)) if dice_que_no_esta(&e) => Err(ErrorNumero::NoExiste),
             _ => Err(ErrorNumero::SinRed),
         }
     }

@@ -3,6 +3,7 @@ use crate::{
     agenda::{Accion, Agenda},
     capsulas,
     datos::{self, HORA_BASE, Persona},
+    piloto,
 };
 use comun::{
     Id,
@@ -24,6 +25,8 @@ pub(crate) struct Mundo {
     pub sucesos: Vec<Suceso>,
     pub hay_novedad: bool,
     pub fotos: HashMap<[u8; 32], PathBuf>,
+    /// Dónde está cada juego que agregó la persona.
+    pub archivos: HashMap<String, PathBuf>,
     /// El último octeto de cada quien: se conserva si sale y vuelve.
     octetos: HashMap<Id, u8>,
     pub fin_guion: Duration,
@@ -34,6 +37,8 @@ pub(crate) struct Mundo {
     pub juego_de_capsula: bool,
     /// La cápsula de la sala, entera: también la que solo tiene quien abrió la burbuja.
     pub capsula: Option<Capsula>,
+    /// Cómo se llama el archivo que elegí para el emulador.
+    pub archivo_de_juego: Option<String>,
     /// La última cápsula que se miró: solo esa se puede instalar. Sin ruta, es la que me ofrecen.
     pub mirada: Option<(Option<PathBuf>, Capsula)>,
 }
@@ -127,10 +132,14 @@ impl Mundo {
         let mias = &self.estado.capsulas;
         let la_tengo = |c: &&Capsula| mias.iter().any(|x| x.id == c.id);
         let puedo = puedo_alojar(sala);
-        // Al que ya está abierto no hay cómo decirle que aloja.
+        let puesta = self.capsula.as_ref().filter(la_tengo);
+        let emulador = puesta.and_then(piloto::maneja);
+        // Al que ya está abierto no hay cómo decirle que aloja, salvo al emulador que maneja Burbuja.
         let cierra = sala.juego.as_ref().is_some_and(|j| j.abierto)
-            && (self.capsula.as_ref().filter(la_tengo)).is_some_and(aloja_al_abrir);
+            && emulador.is_none()
+            && puesta.is_some_and(aloja_al_abrir);
         (sala.puedo_alojar, sala.cierra_para_alojar) = (puedo && !cierra, puedo && cierra);
+        piloto::deducir(sala, yo, emulador, self.archivo_de_juego.as_deref());
         let (Some(puesta), Some(capsula)) = (&mut sala.capsula, &self.capsula) else {
             return;
         };
@@ -200,6 +209,7 @@ impl Mundo {
             capsula: None,
             oferta: None,
             ocultando_ip: self.estado.ajustes.ocultar_ip,
+            piloto: None,
         }
     }
 
@@ -288,6 +298,7 @@ impl Mundo {
                 anfitrion: es_anfitrion,
                 camino: Camino::Buscando,
                 oculta: false,
+                puente_mas_rapido: false,
                 ms: None,
                 trafico: 0.0,
                 con_tarjeta: false,
@@ -435,7 +446,7 @@ impl Mundo {
         self.agenda.olvidar(Accion::de_partida);
         self.juego_de_capsula = false;
         if let Some(sala) = &mut self.estado.sala {
-            (sala.juego, sala.aloja) = (Some(juego), None);
+            (sala.juego, sala.aloja, sala.piloto) = (Some(juego), None, None);
             sala.listo = false;
             for m in &mut sala.gente {
                 (m.listo, m.jugando) = (false, false);
@@ -457,6 +468,13 @@ impl Mundo {
         let ids: Vec<Id> = sala.gente.iter().map(|m| m.id).collect();
         self.suceder(Suceso::Aloja(quien));
         self.suceder(Suceso::AJugar);
+        if self.lleva_piloto() {
+            // La sala se abre sola a su hora, y ahí entra cada quien.
+            if quien != self.estado.yo.id {
+                self.dentro_de(2_000, Accion::EntraAlEmulador(quien));
+            }
+            return;
+        }
         for (i, id) in ids.into_iter().enumerate() {
             self.dentro_de(1_200 + 400 * i as u64, Accion::Jugando(id));
         }
@@ -550,10 +568,10 @@ fn aloja_al_abrir(capsula: &Capsula) -> bool {
         Permiso::Argumentos { lineas } => Some(lineas),
         _ => None,
     });
-    capsula.clase == ClaseCapsula::Receta
-        && lineas
-            .flatten()
-            .any(|l| !l.contains(capsulas::IP_DEL_ANFITRION))
+    let se_le_dice = lineas
+        .flatten()
+        .any(|l| !l.contains(capsulas::IP_DEL_ANFITRION));
+    capsula.clase == ClaseCapsula::Receta && (se_le_dice || piloto::maneja(capsula).is_some())
 }
 
 /// Qué hacer en el juego. `con`: el nombre y la dirección de quien aloja, o nadie si la partida la creo yo.
@@ -562,7 +580,34 @@ fn pasos(capsula: &Capsula, con: Option<(&String, Ipv4Addr)>, en: bool) -> Vec<P
     let paso = |texto: String, copiar: Option<Ipv4Addr>| Paso {
         texto,
         copiar: copiar.map(|ip| ip.to_string()),
+        a_mano: false,
     };
+    // Como los de la cápsula de Dolphin: lo que hace Burbuja, y luego cómo se hace a mano.
+    if piloto::maneja(capsula).is_some() {
+        let (sola, a_mano) = match (con.is_none(), en) {
+            (true, true) => (
+                "Press Host. The first time, pick your game's file. Burbuja opens Dolphin with the room ready.",
+                "If Burbuja couldn't do it, by hand: in Dolphin's game list, right-click the game and pick Host with NetPlay.",
+            ),
+            (true, false) => (
+                "Toca Alojar. La primera vez, elige el archivo de tu juego. Burbuja abre Dolphin con la sala lista.",
+                "Si Burbuja no pudo, a mano: en la lista de juegos de Dolphin, toca el juego con el botón derecho y elige Alojar partida de juego en red.",
+            ),
+            (false, true) => (
+                "Press Join. Burbuja opens Dolphin and puts you in the room.",
+                "If Burbuja couldn't do it, by hand: in Dolphin go to Tools, Start NetPlay, and press Connect. Paste this address and use port 2626.",
+            ),
+            (false, false) => (
+                "Toca Entrar. Burbuja abre Dolphin y te mete en la sala.",
+                "Si Burbuja no pudo, a mano: en Dolphin entra a Herramientas, Comenzar juego en red, y toca Conectar. Pega esta dirección y usa el puerto 2626.",
+            ),
+        };
+        let a_mano = Paso {
+            a_mano: true,
+            ..paso(a_mano.into(), con.map(|(_, ip)| ip))
+        };
+        return vec![paso(sola.into(), None), a_mano];
+    }
     let mut pasos = vec![match con {
         None if en => paso(
             format!("Open {nombre}, go to Multiplayer, LAN, and create the match."),

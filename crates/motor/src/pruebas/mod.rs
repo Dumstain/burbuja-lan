@@ -2,16 +2,21 @@
 mod al_salir;
 mod alojar;
 mod amigos;
+mod atajo;
 mod caidas;
 mod compartir;
 mod contrato;
 mod cuidados;
 mod directo;
 mod disco;
+mod distancias;
+mod emulador;
+mod emulador_falso;
 mod escudo;
 mod intruso;
 mod juegos;
 mod medidas;
+mod mudanza;
 mod otras;
 mod paquetes;
 mod partida;
@@ -113,6 +118,8 @@ fn tiempos() -> Tiempos {
         rescate: ms(2000),
         asentar: ms(300),
         entre_caminos: ms(500),
+        faro_gana: ms(1500),
+        entre_faros: ms(3000),
         lugar: ms(30_000),
         sin_anfitrion: ms(4000),
         vigia: ms(300),
@@ -129,6 +136,7 @@ struct Nodo {
     juegos: Juegos,
     sin_enlace_con: Arc<Mutex<HashSet<Id>>>,
     solo_puente_con: Arc<Mutex<HashMap<Id, u32>>>,
+    lento_con: Arc<Mutex<HashMap<Id, Duration>>>,
     pisados: Arc<Mutex<HashSet<String>>>,
     buscados: Arc<Mutex<Vec<String>>>,
     cable_cerrado: Arc<AtomicBool>,
@@ -175,6 +183,7 @@ impl Nodo {
         cambia(&mut o);
         let (sin_enlace_con, solo_puente_con) =
             (o.sin_enlace_con.clone(), o.solo_puente_con.clone());
+        let lento_con = o.lento_con.clone();
         let (pisados, buscados) = (o.pisados.clone(), o.buscados.clone());
         let cable_cerrado = o.cable_cerrado.clone();
         let motor = MotorReal::encender(o).unwrap();
@@ -185,6 +194,7 @@ impl Nodo {
             juegos,
             sin_enlace_con,
             solo_puente_con,
+            lento_con,
             pisados,
             buscados,
             cable_cerrado,

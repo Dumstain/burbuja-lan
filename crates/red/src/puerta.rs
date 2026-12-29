@@ -81,7 +81,8 @@ impl Puerta {
             .build();
         // La puerta espera en un puente de n0 mientras haya alguno: la 0.1.1 y la 0.1.2 no llaman a quien espere en el nuestro. Es su repuesto: ver
         // `cuidar_la_casa`.
-        let b = o.puentes.constructor(&o.llave, PROTOCOLO, q, None);
+        let mapa = o.puentes.mapa(None);
+        let b = o.puentes.constructor(&o.llave, PROTOCOLO, q, mapa);
         let ep = o.puentes.anunciarse(solo_por_puente(b)).bind().await;
         let ep = ep.map_err(|_| Error::SinRed)?;
         let directorio = o.puentes.directorios(&ep).ok_or(Error::SinRed)?;

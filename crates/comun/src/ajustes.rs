@@ -10,9 +10,9 @@ pub struct Ajustes {
     pub luz: Luz,
     pub calidad: Calidad,
     pub idioma: Idioma,
-    /// Todo pasa por un puente: nadie de la sala puede ver mi IP, a cambio de más retraso.
+    /// Todo pasa por un puente: nadie de la sala puede ver mi IP, a cambio de más retraso a veces.
     pub ocultar_ip: bool,
-    /// Eligió ir oculto leyendo que es más lento, o ya se le dijo. Falta en los perfiles de la 0.1.0: ahí no se sabe.
+    /// Eligió ir oculto leyendo que a veces es más lento, o ya se le dijo. Falta en los perfiles de la 0.1.0: ahí no se sabe.
     pub conoce_oculta: bool,
     /// Dirección de un puente propio (`https://…`). Vacío: los puentes públicos.
     pub puente: Option<String>,
@@ -22,6 +22,8 @@ pub struct Ajustes {
     pub avisar_versiones: bool,
     /// Ya leyó el aviso de jugar solo con gente de confianza.
     pub leyo_confianza: bool,
+    /// Ya leyó que en el emulador que abre Burbuja solo se ve el juego de la partida, y que ahí no cambie sus carpetas de juegos.
+    pub leyo_piloto: bool,
 }
 impl Default for Ajustes {
     fn default() -> Self {
@@ -37,6 +39,7 @@ impl Default for Ajustes {
             puerto: None,
             avisar_versiones: true,
             leyo_confianza: false,
+            leyo_piloto: false,
         }
     }
 }

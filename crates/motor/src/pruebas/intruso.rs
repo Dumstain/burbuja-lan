@@ -77,13 +77,16 @@ impl Intruso {
     }
     /// Entra con el enlace de la burbuja hasta tener el cable unido con quien la abrió.
     pub fn entrar(&self, a: &Nodo, burbuja: &str) -> Dentro {
+        self.entrar_con(self.cable(), a, burbuja)
+    }
+    pub fn entrar_con(&self, suyo: (Cable, Senas), a: &Nodo, burbuja: &str) -> Dentro {
         let hilo = self.llamar(a);
         manda(&hilo, &con_pase(burbuja));
         let pasa = lee(&hilo, |m| match m {
             MsjPuerta::Pasa(p) => Some(*p),
             _ => None,
         });
-        let (cable, senas) = self.cable();
+        let (cable, senas) = suyo;
         pasa.lista
             .gente
             .iter()

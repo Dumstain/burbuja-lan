@@ -19,7 +19,7 @@ use tracing::{
 const TOPE: u64 = 1 << 20;
 const TOPE_RENGLON: usize = 2000;
 /// Lo que no está aquí no se escribe: iroh, noq, netwatch, portmapper y compañía ponen direcciones en sus mensajes.
-const NUESTRAS: [&str; 13] = [
+const NUESTRAS: [&str; 14] = [
     "adaptador",
     "app",
     "burbuja",
@@ -30,6 +30,7 @@ const NUESTRAS: [&str; 13] = [
     "juegos",
     "lienzo",
     "motor",
+    "piloto",
     "red",
     "sonido",
     "textos",

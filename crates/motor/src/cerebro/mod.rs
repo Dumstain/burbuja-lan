@@ -3,23 +3,28 @@ mod alojar;
 mod amigos;
 mod anfitrion;
 mod aparatos;
+mod atajo;
 mod caminos;
 mod capsulas;
 mod compartir;
 mod dentro;
 mod direcciones;
+mod emulador;
 mod entrada;
 mod estado;
 mod fotos;
 mod gente;
 mod juegos;
+mod mudanza;
 mod numeros;
 mod ordenes;
+mod partida;
 mod presencia;
 mod puerta;
 mod reconocer;
 mod sala;
 mod tienda;
+mod traen;
 
 use crate::{
     Opciones,
@@ -38,7 +43,7 @@ use comun::{
 use red::{Llave, Puentes, Puerta};
 use sala::SalaViva;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     mem::Discriminant,
     path::PathBuf,
     sync::Arc,
@@ -90,6 +95,10 @@ pub(crate) struct Cerebro {
     amigos: Vec<AmigoGuardado>,
     pendientes: Pendientes,
     juegos: JuegosGuardados,
+    /// Los míos que no estaban en su sitio la última vez que se miró.
+    faltan: HashSet<String>,
+    /// La cita de la revisión que va en camino.
+    revisando: Option<u64>,
     ajustes: Ajustes,
     tienda: Arc<Tienda>,
     /// Instalar y quitar cápsulas, de una en una.
@@ -116,6 +125,7 @@ pub(crate) struct Cerebro {
     pedidas: fotos::Pedidas,
 
     sala: Option<SalaViva>,
+    emulador: emulador::Manejo,
     /// Solo una tarjeta a la vez: la sala nueva espera a que la anterior termine de quitar la suya.
     turno_tarjeta: Arc<Mutex<()>>,
     /// Lo lee cada cable mientras está abierto. Quien quita una tarjeta espera antes a poder escribirlo.
@@ -166,6 +176,8 @@ impl Cerebro {
             amigos: r.amigos,
             pendientes: r.pendientes,
             juegos: r.juegos,
+            faltan: HashSet::new(),
+            revisando: None,
             ajustes: r.ajustes,
             tienda,
             turno_tienda: Arc::default(),
@@ -183,6 +195,7 @@ impl Cerebro {
             solicitudes: Cubeta::cada(amigos::ENTRE_SOLICITUDES.0, amigos::ENTRE_SOLICITUDES.1),
             pedidas: fotos::Pedidas::default(),
             sala: None,
+            emulador: emulador::Manejo::default(),
             turno_tarjeta: Arc::default(),
             cables: Arc::default(),
             turno_servidor: Arc::default(),
@@ -213,6 +226,7 @@ impl Cerebro {
         self.averiguar_mi_numero();
         self.abrir_puerta();
         self.buscar_juegos(None);
+        self.revisar_juegos();
         self.mirar_restos();
         let mut toca = tokio::time::Instant::now() + PULSO_EN_CASA;
         loop {
@@ -294,6 +308,11 @@ impl Cerebro {
                 let _ = r.send(cable.map(|c| c.puertos()).unwrap_or_default());
             }
             #[cfg(test)]
+            Aviso::DondeEspera(r) => {
+                let senas = self.sala.as_ref().and_then(|s| s.senas.as_ref());
+                let _ = r.send(senas.and_then(|s| s.donde_espera()));
+            }
+            #[cfg(test)]
             Aviso::Reenviados(r) => {
                 let s = self.sala.as_ref();
                 let _ = r.send(s.map_or(0, |s| s.reparto.cuenta(crate::reparto::Fin::Reenviado)));
@@ -320,6 +339,7 @@ impl Cerebro {
                 let r = self.juego_agregado(r);
                 self.contestar(responde, r);
             }
+            Aviso::Revisados(cita, v) => self.juegos_revisados(cita, &v),
             Aviso::Mirada(ruta, r, responde) => {
                 let r = self.capsula_mirada(ruta, r);
                 self.contestar(responde, r);
@@ -328,6 +348,12 @@ impl Cerebro {
                 let r = self.tienda_cambio(r);
                 self.contestar(responde, r);
             }
+            Aviso::Emulador(n, d) => self.dice_el_emulador(n, d),
+            Aviso::ArchivoElegido(de, ruta, responde) => {
+                let r = self.archivo_elegido(de, ruta);
+                self.contestar(responde, r);
+            }
+            Aviso::LoMio(mio) => self.vi_lo_mio(mio),
             Aviso::Sala(n, a) => {
                 if self.sala.as_ref().is_some_and(|s| s.n == n) {
                     self.de_la_sala(a);

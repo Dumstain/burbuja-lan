@@ -88,9 +88,12 @@ impl Cerebro {
             let v = s.presentes().filter(|p| son(p));
             v.map(|p| p.id).collect::<Vec<Id>>()
         };
+        // Las de antes de la 0.1.4 no saben leer una que pide el piloto.
+        let pide = self.la_que_comparto(s)?.manifiesto.asistencia.is_some();
         let sin_contestar = |p: &Persona| {
-            let e = p.enlace.as_ref();
-            !p.trato.entiende && e.is_some_and(|e| e.lleva() >= CONTESTAN)
+            let (e, entiende) = (p.enlace.as_ref(), p.trato.entiende);
+            let sabe = entiende && (!pide || p.trae.entiende);
+            !sabe && e.is_some_and(|e| e.lleva() >= CONTESTAN)
         };
         Some(Reparto {
             tienen: quienes(&|p| p.trato.tiene == Some(huella)),
@@ -152,7 +155,8 @@ impl Cerebro {
             return;
         };
         let (m, huella) = (&mia.manifiesto, mia.huella());
-        if !p.trato.entiende || p.trato.tiene == Some(huella) {
+        let sabe = p.trato.entiende && (m.asistencia.is_none() || p.trae.entiende);
+        if !sabe || p.trato.tiene == Some(huella) {
             return;
         }
         let ficha = OfertaContada {
@@ -246,6 +250,14 @@ impl Cerebro {
         let mia = self.tienda.dar(id).map(|p| p.huella());
         if otra {
             self.soltar_la_compartida();
+        }
+        // La quité: digo que tengo una que no es de nadie.
+        if mia.is_none()
+            && let Some(s) = &mut self.sala
+            && s.compartida.dije.take().is_some()
+        {
+            let anfitrion = s.anfitrion;
+            self.decir_en_sala(anfitrion, MsjSala::YaLaTengo([0; 32]));
         }
         let (Some(s), Some(h)) = (&mut self.sala, mia) else {
             return;

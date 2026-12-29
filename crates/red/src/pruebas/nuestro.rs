@@ -20,7 +20,7 @@ use std::{
 
 /// Un nombre que nadie conoce, y una dirección reservada donde nunca hay nadie que conteste.
 const NO_EXISTE: &str = "https://no.existe.test./";
-const MUDO: &str = "https://192.0.2.1/";
+pub(super) const MUDO: &str = "https://192.0.2.1/";
 
 fn en(donde: &str) -> Nuestro {
     Nuestro {
@@ -31,7 +31,7 @@ fn en(donde: &str) -> Nuestro {
 
 /// Con lo nuestro encendido, y cómo apagar nuestro puente. Al de n0 no se le puede preguntar por UDP: por HTTPS se tarda más, y así un cable ve más cerca el
 /// nuestro.
-async fn encendido() -> (Escenario, Apagar) {
+pub(super) async fn encendido() -> (Escenario, Apagar) {
     let mut e = Escenario::nuevo().await;
     e.local.mapa = RelayConfig::new(de_n0(&e), None).into();
     let (mapa, apagar) = puente().await;
@@ -42,16 +42,16 @@ async fn encendido() -> (Escenario, Apagar) {
     (e, apagar)
 }
 
-fn nuestro(e: &Escenario) -> RelayUrl {
+pub(super) fn nuestro(e: &Escenario) -> RelayUrl {
     e.local.nuestro.as_ref().unwrap().puente.url.clone()
 }
 
-fn de_n0(e: &Escenario) -> RelayUrl {
+pub(super) fn de_n0(e: &Escenario) -> RelayUrl {
     e.local.mapa.urls::<Vec<_>>().remove(0)
 }
 
 /// Acepta la conexión y no dice nada.
-async fn sordo() -> (tokio::net::TcpListener, RelayUrl) {
+pub(super) async fn sordo() -> (tokio::net::TcpListener, RelayUrl) {
     let oye = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("https://{}/", oye.local_addr().unwrap());
     (oye, url.parse().unwrap())
@@ -61,7 +61,7 @@ pub(super) async fn abrir_cable(puentes: Puentes, ocultar_ip: bool) -> (Cable, S
     let o = OpcionesCable {
         puentes,
         ocultar_ip,
-        puerto: None,
+        ..OpcionesCable::default()
     };
     let c = Cable::abrir(o).await.unwrap();
     let s = pronto(c.senas()).await.unwrap();
@@ -108,7 +108,7 @@ async fn apagado_o_mudo_no_hace_esperar() {
 
 /// Un DNS que contesta lo que diga esa función.
 #[derive(Clone)]
-struct Nombres<F>(F);
+pub(super) struct Nombres<F>(pub(super) F);
 impl<F> std::fmt::Debug for Nombres<F> {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         f.write_str("Nombres")

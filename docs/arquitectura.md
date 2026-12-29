@@ -55,6 +55,13 @@ dos direcciones están en `red::puentes`. Con un puente propio no se usa ninguno
 
 - **El cable** pregunta antes de abrirse si el nuestro contesta, 0.6 s como mucho. Si contesta, iroh los mide todos y se queda con el más cercano. Si no, ni
   se entera: con uno muerto entre los suyos, iroh tardaría dos segundos más en decidirse.
+- **Quien entra** espera solo en el que les queda mejor a los dos, según lo que tarda en abrirse una conexión TCP con cada uno. Por ahí va todo si alguno de
+  los dos va oculto, y si no, los primeros segundos y lo que no logre ir directo. Con el cable abierto iroh ya no lo cambia, así que se mide antes, desde que
+  se llama a la puerta: en 1.5 s como mucho, y no cuenta el que no atiende: abrir la conexión no basta, tiene que contestar por HTTPS. Con uno solo
+  iroh averigua igual la IP pública (si ese no se la dice, se agregan los demás), pero no si el módem cambia de puerto según a quién se llame, y entonces no
+  ofrece el que se abrió a mano: con puerto fijo, si nadie va oculto, se usan todos.
+- **El nuestro como un camino más.** Si por él se llega antes que directo o que por el faro cercano, los paquetes van por ahí: «Por el faro aunque haya otro
+  camino», en [motor.md](motor.md). También vale con un puente propio. Los de n0 son prestados, y solo se usan si no hay otra manera.
 - **La puerta** espera en uno de n0 mientras haya alguno, y el nuestro es su repuesto. La 0.1.1 y la 0.1.2 solo se fían de los de n0: si esperara en el
   nuestro, sus amigos con esas versiones no podrían llamarla. Los cables no tienen ese problema: si uno no se fía del puente del otro, el otro lo llama a él.
 - **Se cae el puente donde alguien espera.** iroh insiste con el mismo y tarda hasta un minuto en buscar otro. A los 5 s sin él, `cuidar_la_casa` hace que
@@ -123,9 +130,9 @@ total, y con la puerta llena sale el más antiguo. Máximo 50 solicitudes guarda
 
 ## Protocolo de la sala (`burbuja/cable/1/<secreto>`)
 
-Cada pareja de la sala tiene un enlace QUIC. **Un cable solo acepta llaves que el anfitrión haya presentado.** El nombre del protocolo lleva 16 bytes al
-azar que viajan en las señas: sin ellos el saludo no termina, y así nadie de fuera recibe las direcciones de esta PC. Los saludos a medio
-terminar tienen tope por persona y por IP, para que nadie tape la entrada.
+Cada pareja de la sala tiene un enlace QUIC. **Un cable solo acepta llaves que el anfitrión haya presentado**, y la del segundo cable que una de esas personas
+anuncie por su propio enlace. El nombre del protocolo lleva 16 bytes al azar que viajan en las señas: sin ellos el saludo no termina, y así nadie de fuera
+recibe las direcciones de esta PC. Los saludos a medio terminar tienen tope por persona y por IP, para que nadie tape la entrada.
 
 - **Control** (un flujo confiable por enlace): lista de gente (la manda el anfitrión, completa, con número de versión),
   listo, juego, a jugar, quién aloja la partida, la cápsula que se comparte (a todos su ficha, y el archivo solo a quien lo pide), dichos,
@@ -241,6 +248,12 @@ limitados; los puertos los abre Burbuja y solo le pasa los datos. En Windows el 
 token restringido, aun al mínimo, quitaba los archivos pero dejaba abrir conexiones TCP. La caja puede leer, nunca escribir, los archivos de Windows y de Archivos
 de programa, porque de ahí salen sus bibliotecas: un guion que rompiera el motor de JavaScript sabría qué programas tiene el anfitrión, pero no vería nada suyo. En Linux,
 `seccomp`, `no_new_privs` y límites. Si el encierro no se puede armar, el servidor no enciende.
+
+## El piloto
+
+`crates/piloto` toca por la persona los botones del juego en red de Dolphin. Entra por la accesibilidad del sistema, la puerta de los lectores de pantalla: UI Automation
+en Windows y AT-SPI en Linux. Solo toca el proceso que Burbuja acaba de abrir, cada paso empieza con un toque de la persona y no contesta lo que Dolphin pregunte; con
+cualquier tropiezo quedan los pasos a mano. Cómo se usa, qué no hace nunca y qué hacer cuando Dolphin cambie: [piloto.md](piloto.md).
 
 ## Versiones nuevas
 

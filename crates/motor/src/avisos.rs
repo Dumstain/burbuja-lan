@@ -1,5 +1,11 @@
 //! Todo lo que le puede llegar al cerebro. Lo que pertenece a una sala o a una llamada dice a cuál: si ya no existe, se tira.
-use crate::{imagenes::Huella, mensajes::MsjPuerta, mensajes::MsjSala, redes::Red};
+use crate::{
+    emulador::{Dicho, Mio},
+    guardado::JuegoGuardado,
+    imagenes::Huella,
+    mensajes::{Disco, MsjPuerta, MsjSala},
+    redes::Red,
+};
 use adaptador::{Fallo, Tarjeta};
 use capsulas::{Falla, Marcha, Paquete, Tienda};
 use comun::{
@@ -7,8 +13,10 @@ use comun::{
     api::{Conexion, EstadoServidor, Hora, Resultado},
 };
 use escudo::Escudo;
-use juegos::{ErrorAbrir, ErrorAgregar, Juego};
-use red::{Cable, Cierre, Enlace, Error, ErrorNumero, EstadoEnlace, Hilo, Puerta, Senas};
+use juegos::{ErrorAbrir, ErrorAgregar, Juego, Sitio};
+use red::{
+    Cable, Cierre, Distancias, Enlace, Error, ErrorNumero, EstadoEnlace, Hilo, Puerta, Senas,
+};
 use std::{
     io,
     net::Ipv4Addr,
@@ -64,6 +72,9 @@ pub(crate) enum Aviso {
     Dormida(Duration),
     #[cfg(test)]
     PuertosDelCable(mpsc::Sender<Vec<u16>>),
+    /// En qué puente espera mi cable.
+    #[cfg(test)]
+    DondeEspera(mpsc::Sender<Option<String>>),
     /// Paquetes de otros que se pasaron de mano en esta sala.
     #[cfg(test)]
     Reenviados(mpsc::Sender<u64>),
@@ -78,10 +89,24 @@ pub(crate) enum Aviso {
     ImagenRecibida(Huella, bool),
     // --- Juegos y cápsulas ---
     Encontrados(Vec<(Juego, Option<PathBuf>)>, Option<Responde>),
-    Agregado(Result<(Juego, Option<PathBuf>), ErrorAgregar>, Responde),
+    /// El juego, y a cuáles de los míos les quita el lugar.
+    Agregado(Result<(JuegoGuardado, Vec<String>), ErrorAgregar>, Responde),
+    /// Dónde están los puestos a mano. Con su cita: si la lista cambió mientras se miraba, no vale.
+    Revisados(u64, Vec<(String, Sitio)>),
     /// Una cápsula que se está enseñando, ya leída entera.
     Mirada(PathBuf, Result<Box<Paquete>, Falla>, Responde),
     TiendaCambio(Result<(Tienda, Resultado), Falla>, Responde),
+    // --- El emulador ---
+    /// Cómo va ese encargo.
+    Emulador(u64, Dicho),
+    /// El archivo del juego y qué disco es, si se sabe. `None`: no sirve.
+    ArchivoElegido(
+        comun::api::Emulador,
+        Option<(PathBuf, Option<Disco>)>,
+        Responde,
+    ),
+    /// `None`: es lo mismo de la última vez.
+    LoMio(Option<Mio>),
     // --- Sala ---
     Sala(u64, DeSala),
 }
@@ -97,7 +122,8 @@ pub(crate) enum DeSala {
         turno: OwnedMutexGuard<()>,
         r: Result<Arc<dyn Tarjeta>, Fallo>,
     },
-    Cable(Result<(Arc<Cable>, Senas), Error>),
+    /// Con lo que midió esta PC si la burbuja es mía.
+    Cable(Result<(Arc<Cable>, Senas, Distancias), Error>),
     AbrirCable,
     /// Mis señas al día, para volver a entrar.
     Senas(Senas),
@@ -108,6 +134,12 @@ pub(crate) enum DeSala {
         r: Result<Arc<Enlace>, Error>,
     },
     Contesto(Arc<Enlace>),
+    /// Alguien contestó en mi segundo cable.
+    Atajo {
+        a: Id,
+        cable: Arc<Cable>,
+        enlace: Arc<Enlace>,
+    },
     Llamar {
         a: Id,
         cita: u64,

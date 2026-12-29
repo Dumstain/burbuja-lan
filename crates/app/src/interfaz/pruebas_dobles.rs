@@ -145,6 +145,7 @@ fn toda_pregunta_espera_a_que_se_pueda_leer() {
                 recuerda.por_agregar = Some(PorAgregar {
                     ruta: "D:/x.lnk".into(),
                     linea: "x.exe --algo".into(),
+                    mueve: None,
                 });
                 recuerda.por_instalar = Some(PorInstalar {
                     de: hojas::Origen::Archivo("D:/x.burbuja".into()),

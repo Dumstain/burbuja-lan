@@ -1,0 +1,36 @@
+[package]
+name = "piloto"
+description = "Toca por la persona los botones del juego en red del emulador que Burbuja acaba de abrir."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+# Leer todo lo que hay en las ventanas y apretar lo que sea (`piloto::mirar`, `piloto::apretar`), para el ejemplo de la terminal. Nunca en
+# la aplicación.
+pruebas = []
+
+[[example]]
+name = "piloto"
+required-features = ["pruebas"]
+
+[dependencies]
+escudo.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# Solo para UI Automation, que es COM y windows-sys no lo trae.
+windows = { version = "0.62", features = ["Win32_System_Com", "Win32_UI_Accessibility"] }
+windows-sys = { workspace = true, features = [
+  "Win32_Foundation", "Win32_Security", "Win32_System_Com", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Lo mismo que ya trae accesskit para ofrecer la accesibilidad de Burbuja, y con el mismo motor asíncrono.
+atspi = { version = "0.29", default-features = false, features = ["proxies"] }
+zbus = { version = "5.19", default-features = false, features = ["async-io"] }
+async-io = "2"
+futures-lite = "2"

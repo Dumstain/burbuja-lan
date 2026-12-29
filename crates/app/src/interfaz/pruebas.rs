@@ -36,6 +36,8 @@ mod compartir;
 mod contrato;
 #[path = "pruebas_dobles.rs"]
 mod dobles;
+#[path = "pruebas_emulador.rs"]
+mod emulador;
 #[path = "pruebas_enlaces.rs"]
 mod enlaces;
 #[path = "pruebas_falsos.rs"]
@@ -55,6 +57,8 @@ mod instalar;
 mod juegos;
 #[path = "pruebas_momento.rs"]
 mod momento;
+#[path = "pruebas_mudanza.rs"]
+mod mudanza;
 #[path = "pruebas_novedad.rs"]
 mod novedad;
 #[path = "pruebas_partida.rs"]

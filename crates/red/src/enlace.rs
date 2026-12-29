@@ -1,7 +1,8 @@
 //! La conexión entre dos cables: conversación de control y paquetes del juego.
 use crate::{
-    Hilo,
+    Hilo, Puentes, Senas,
     cierre::{Cierre, Error, Motivo},
+    puentes::nombre_corto,
     registro::{Ficha, Registro},
     trozos::{self, Armador, Paquete},
 };
@@ -84,7 +85,12 @@ impl Enlace {
         let conn = control.conexion();
         // Primero suscribirse y luego mirar: así no se escapa un cambio entre medias.
         let cambios = conn.path_events();
-        let camino = camino_de(conn, &registro);
+        // Recién abierto siempre hay por dónde. iroh puede tener elegido el directo de una conexión anterior y no haberlo visto en esta (ver
+        // `directo_sin_ver`): se quedaría «Buscando» para siempre.
+        let camino = match camino_de(conn, &registro) {
+            Camino::Buscando => Camino::Puente,
+            c => c,
+        };
         let (tx, avisos) = watch::channel(EstadoEnlace {
             camino,
             cierre: None,
@@ -193,6 +199,25 @@ impl Enlace {
         }
     }
 
+    /// Un datagrama que la otra punta ignora. Lo que se tarda se mide con lo que sale de aquí, y mientras la otra punta mande mucho, lo que mantiene vivo el
+    /// enlace no sale nunca: sin esto, donde solo se recibe se queda la medida vieja.
+    pub fn latir(&self) {
+        let _ = self
+            .control
+            .conexion()
+            .send_datagram(Bytes::from_static(&[0]));
+    }
+
+    /// Lo que se tardaría por el puente donde espera esa persona, si puede competir y aquí solo está de respaldo. `va`: lo que se tarda ahora. Cada quien
+    /// contesta por el camino que usa: de lo que iroh mide por el puente solo la ida es suya, y la vuelta es la mitad de `va`.
+    pub fn por_el_faro(&self, puentes: &Puentes, suyas: &Senas, va: Duration) -> Option<Duration> {
+        let suyo = suyas.puente().filter(|u| puentes.compite(u))?;
+        let caminos = self.control.conexion().paths();
+        let es_ese = |a: &TransportAddr| matches!(a, TransportAddr::Relay(u) if *u == suyo);
+        let faro = (caminos.iter()).find(|p| !p.is_selected() && es_ese(p.remote_addr()))?;
+        Some((faro.rtt() * 2).saturating_sub(va))
+    }
+
     /// Hay un camino directo abierto y aquí se sigue por el puente. Le pasa a quien contesta si su PC está tan ocupada que el camino se abre antes
     /// de que iroh empiece a oír sus avisos: no se entera nunca, y quien llamó no lo nota porque de su lado ya es directo. Se arregla llamándole.
     pub fn directo_sin_ver(&self) -> bool {
@@ -240,15 +265,18 @@ fn camino_de(conn: &Connection, registro: &Registro) -> Camino {
     }
 }
 
-/// Para el registro: sin direcciones, pero que se sepa cuál de los dos faros.
-fn por_donde(conn: &Connection, camino: Camino) -> &'static str {
-    match camino {
-        Camino::Directo => "directo",
-        Camino::Puente if conn.paths().iter().any(|p| p.is_selected() && p.is_ip()) => {
-            "por el faro cercano"
+/// Para el registro: sin direcciones, pero que se sepa cuál de los faros. De uno propio no se dice.
+pub(crate) fn por_donde(conn: &Connection, camino: Camino) -> String {
+    let caminos = conn.paths();
+    let elegido = caminos.iter().find(|p| p.is_selected());
+    match (camino, elegido.as_ref().map(|p| p.remote_addr())) {
+        (Camino::Directo, _) => "directo".into(),
+        (Camino::Puente, Some(TransportAddr::Ip(_))) => "por el faro cercano".into(),
+        (Camino::Puente, Some(TransportAddr::Relay(u))) if let Some(n) = nombre_corto(u) => {
+            format!("por un faro lejano ({n})")
         }
-        Camino::Puente => "por un faro lejano",
-        _ => "sin camino",
+        (Camino::Puente, _) => "por un faro lejano".into(),
+        _ => "sin camino".into(),
     }
 }
 
@@ -261,7 +289,7 @@ async fn vigilar(
     tx: watch::Sender<EstadoEnlace>,
     llame_yo: bool,
 ) {
-    let mut antes = "";
+    let mut antes = String::new();
     let mut pulso = interval_at(tokio::time::Instant::now() + SIN_DIRECTO, SIN_DIRECTO);
     let mut fin = std::pin::pin!(debil.closed());
     let mut cambios = std::pin::pin!(cambios.fuse());
@@ -277,13 +305,13 @@ async fn vigilar(
             let camino = camino_de(&conn, &registro);
             let por = por_donde(&conn, camino);
             if por != antes {
-                antes = por;
                 let ms = conn
                     .paths()
                     .iter()
                     .find(|p| p.is_selected())
                     .map(|p| p.rtt().as_millis());
                 tracing::info!("{}: {por}, {} ms", id.corta(), ms.unwrap_or_default());
+                antes = por;
             }
             // Entre un camino y otro hay un instante sin ninguno elegido: no merece un parpadeo en la pantalla.
             if camino != Camino::Buscando || conn.paths().is_empty() {

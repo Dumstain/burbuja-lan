@@ -76,6 +76,22 @@ fn un_cable_atorado_no_se_queda_con_la_tarjeta() {
     ana.espera("otra burbuja", abierta);
 }
 
+/// En Linux es uno solo para todas las tarjetas, y la burbuja siguiente lo necesita en cuanto tenga la suya: sin él, «Probar la red» falla.
+#[test]
+fn el_puerto_del_saludo_se_suelta_antes_que_la_tarjeta() {
+    let ana = Nodo::con("Ana", |o| o.cable_se_atora = Duration::from_millis(1500));
+    abrir(&ana);
+    ana.espera("abierta", abierta);
+    ana.espera("oír", |_| ana.pc.oye_saludos());
+    let (pc, (dice, oye)) = (ana.pc.clone(), mpsc::channel());
+    ana.pc.al_irse(move || {
+        let _ = dice.send(pc.oye_saludos());
+    });
+    ana.bien(Orden::Salir);
+    let ocupado = oye.recv_timeout(PACIENCIA).unwrap();
+    assert!(!ocupado, "seguía ocupado");
+}
+
 #[test]
 fn la_tarjeta_que_llega_tarde_tambien_espera_al_cable() {
     let ana = Nodo::con("Ana", |o| o.cable_se_atora = Duration::from_millis(900));

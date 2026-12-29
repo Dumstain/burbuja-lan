@@ -197,6 +197,8 @@ impl Motor for ConBusqueda {
             imagen: None,
             capsula: None,
             usado: None,
+            carpetas: vec![],
+            falta: false,
         };
         e.juegos.insert(0, hallado);
         *self.1.lock().unwrap() = Some(Arc::new(e));
@@ -288,6 +290,7 @@ fn lo_que_se_acepta_leyendo_nunca_sale_cortado() {
         m.i.memoria.por_agregar = Some(PorAgregar {
             ruta: "D:/x.lnk".into(),
             linea: larga.clone(),
+            mueve: None,
         });
         let mut capsula = m.motor.estado().capsulas[0].clone();
         capsula.permisos = vec![

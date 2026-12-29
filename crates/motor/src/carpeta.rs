@@ -28,6 +28,8 @@ const CARPETAS: [(&str, Nombre, &[&str]); 3] = [
     ("capsulas", es_clave, &["burbuja", "nueva"]),
 ];
 type Nombre = fn(&str) -> bool;
+/// Donde se le deja a Dolphin la lista con el juego de la persona. Adentro hay una carpeta por juego.
+pub(crate) const DOLPHIN: &str = "dolphin";
 
 /// Lo que hay ahora mismo en una carpeta de datos y es del motor.
 #[derive(Debug, Default)]
@@ -59,7 +61,37 @@ pub fn lo_mio(datos: &Path) -> Mio {
         }
         mio.carpetas.push(carpeta);
     }
+    let dolphin = datos.join(DOLPHIN);
+    if es_carpeta(&dolphin) {
+        for suya in dentro_de(&dolphin).filter(|r| es_carpeta(r) && es_de_un_juego(r)) {
+            let de_un_juego = dentro_de(&suya).filter(|r| es_del_piloto(r) && !es_carpeta(r));
+            mio.archivos.extend(de_un_juego);
+            mio.carpetas.push(suya);
+        }
+        mio.carpetas.push(dolphin);
+    }
     mio
+}
+
+/// La que hace el piloto para el juego de la persona: `juego-<día>-<huella>`.
+fn es_de_un_juego(carpeta: &Path) -> bool {
+    let nombre = carpeta.file_name().and_then(OsStr::to_str);
+    let partes = nombre.and_then(|n| n.strip_prefix("juego-")?.split_once('-'));
+    partes.is_some_and(|(dia, huella)| {
+        let hex = |b: u8| matches!(b, b'0'..=b'9' | b'a'..=b'f');
+        !dia.is_empty()
+            && dia.bytes().all(|b| b.is_ascii_digit())
+            && huella.len() == 16
+            && huella.bytes().all(hex)
+    })
+}
+/// El que apunta al juego, el que se copió porque no se le puede apuntar, o uno a medias.
+fn es_del_piloto(archivo: &Path) -> bool {
+    let nombre = archivo.file_name().unwrap_or_default();
+    let tipo = archivo.extension().unwrap_or_default();
+    nombre == "juego.json"
+        || nombre == "parte"
+        || ["dol", "elf"].iter().any(|t| tipo.eq_ignore_ascii_case(t))
 }
 
 fn es_mio(nombre: &str) -> bool {

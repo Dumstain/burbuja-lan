@@ -1,0 +1,55 @@
+# GameCube and Wii in one click: Burbuja opens Dolphin and presses its netplay buttons.
+# It has the same id as the 0.2.x versions, which join by hand, so both can meet in the same room.
+format = 2
+id = "gamecube-dolphin"
+name = "GameCube / Wii (Dolphin)"
+author = "Dumstain"
+version = "0.3.0"
+license = "MIT"
+kind = "recipe"
+
+[summary]
+en = "One person hosts and the rest join in one click. It includes neither Dolphin nor any games: everyone brings their own."
+es = "Una persona aloja y las demás entran de un toque. No trae Dolphin ni juegos: cada quien pone los suyos."
+
+[game]
+executables = ["Dolphin.exe", "dolphin-emu", "dolphin.AppImage"]
+
+[network]
+ports = ["udp/2626"]
+
+[launch]
+assist = "dolphin-netplay"
+
+[[steps]]
+who = "everyone"
+en = "Before you get together: download Dolphin from its official page, dolphin-emu.org, and play alone for a bit to check that your controller responds. Everyone needs the same version and exactly the same game, each with their own copy."
+es = "Antes de juntarse: baja Dolphin de su página oficial, dolphin-emu.org, y juega un rato a solas para ver que tu control responde. Todos necesitan la misma versión y exactamente el mismo juego, cada quien el suyo."
+
+[[steps]]
+who = "host"
+en = "Press Host. The first time, pick your game's file. Burbuja opens Dolphin with the room ready. Once everyone is in, press Start."
+es = "Toca Alojar. La primera vez, elige el archivo de tu juego. Burbuja abre Dolphin con la sala lista. Cuando ya estén todos, toca Empezar."
+
+[[steps]]
+who = "guest"
+en = "Press Join {host}'s match. Burbuja opens Dolphin and puts you in the room."
+es = "Toca Entrar a la partida de {host}. Burbuja abre Dolphin y te mete en la sala."
+
+[[steps]]
+who = "host"
+by_hand = true
+en = "If Burbuja couldn't do it, by hand: in Dolphin's game list, right-click the game and pick Host with NetPlay. Set Buffer to 1 for every 15 ms that Burbuja shows, and never less than 5. When Game Status says OK for everyone, press Start."
+es = "Si Burbuja no pudo, a mano: en la lista de juegos de Dolphin, toca el juego con el botón derecho y elige Alojar partida de juego en red. En Búfer pon 1 por cada 15 ms que marque Burbuja, y nunca menos de 5. Cuando en Estado del juego diga Aceptar para cada quien, toca Comenzar."
+
+[[steps]]
+who = "guest"
+by_hand = true
+en = "If Burbuja couldn't do it, by hand: in Dolphin go to Tools, Start NetPlay, and press Connect. If {host}'s address isn't filled in, paste this one and use port 2626."
+es = "Si Burbuja no pudo, a mano: en Dolphin entra a Herramientas, Comenzar juego en red, y toca Conectar. Si no está puesta la dirección de {host}, pega esta y usa el puerto 2626."
+copy = "{host_ip}"
+
+[[steps]]
+who = "everyone"
+en = "Start with GameCube games. Wii games over the network still fail more often."
+es = "Empiecen con juegos de GameCube. Los de Wii en red todavía fallan más."

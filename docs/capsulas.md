@@ -27,6 +27,7 @@ instalada solo para tres cosas: [entrar directo a la partida](#entrar-directo-a-
 [sus puertos](#puertos) se abran en su PC. Desde la burbuja se puede [compartir con todos](#compartirla).
 
 Este formato funciona desde Burbuja 0.1.2. Que aloje cualquiera, y compartir la cápsula desde la burbuja, desde la 0.1.3.
+`format = 2`, que trae [`launch.assist`](#un-emulador-de-un-toque), desde la 0.1.4.
 
 ## Haz la tuya
 
@@ -262,7 +263,7 @@ Una clave que no existe es un error: así una falta de ortografía no pasa de la
 
 | Clave | Obligatoria | Qué lleva |
 |---|---|---|
-| `format` | sí | Siempre `1` |
+| `format` | sí | `1`, o `2` si llevas `launch.assist` o `by_hand`. Una Burbuja de antes de la 0.1.4 solo instala las de `1` |
 | `id` | sí | De 2 a 40 letras minúsculas sin acento, números y guiones, sin guion en las orillas. Ver [El `id`](#el-id) |
 | `name` | sí | El nombre del juego, hasta 60 caracteres. Si quien abrió la burbuja usa la cápsula antes de elegir un juego, cada PC busca el suyo por este nombre |
 | `author` | sí | Quien hizo la cápsula, no el juego. Hasta 60 caracteres. Si firma como Burbuja, al instalarla se avisa que no viene con Burbuja |
@@ -275,7 +276,8 @@ Una clave que no existe es un error: así una falta de ortografía no pasa de la
 | `network.ports` | | Hasta 32, como `udp/50001` o `tcp/3074`. Un puerto por elemento: no hay rangos. Ver [Puertos](#puertos) |
 | `network.multicast` | | Hasta 8 direcciones de multidifusión, como `224.0.2.60`. No `224.0.0.x` ni `239.255.255.250`: esas son del sistema |
 | `launch.host`, `launch.guest` | | Hasta 30 argumentos cada una, uno por elemento. Hasta 300 caracteres cada uno |
-| `steps` | | Hasta 30. Cada uno lleva `who`, su texto en `en`, en `es` o en los dos (hasta 400 caracteres) y, si quieres, `copy` (hasta 200) |
+| `launch.assist` | | `dolphin-netplay`. Solo en una receta con `format = 2`, y sin `launch.host` ni `launch.guest`. Ver [Un emulador de un toque](#un-emulador-de-un-toque) |
+| `steps` | | Hasta 30. Cada uno lleva `who`, su texto en `en`, en `es` o en los dos (hasta 400 caracteres) y, si quieres, `copy` (hasta 200). Con `launch.assist`, `by_hand = true` en los que dicen cómo hacerlo a mano |
 | `server.file` | en un servidor | El archivo `.js` que trae la cápsula |
 | `server.listen` | en un servidor | De 1 a 16 puertos, con las mismas reglas que `network.ports` |
 | `server.memory_mb` | | De 16 a 256. Si falta, 64 |
@@ -327,6 +329,30 @@ Si escribes `launch.host`, se es anfitrión desde que se abre el juego. Quien ya
 Solo vale para los invitados que también tienen la cápsula instalada: los argumentos nunca llegan de la PC de otra persona. A quien le falta,
 Burbuja se lo avisa y le da un botón para pedírsela a quien abrió la burbuja. Escribe siempre también cómo entrar a mano: Epic no deja pasar
 argumentos, Steam pregunta antes de usarlos y un juego que ya estaba abierto no los recibe.
+
+### Un emulador de un toque
+
+Un emulador no siempre tiene un argumento para abrir la sala o entrar a ella. Con `launch.assist`, lo hace Burbuja: abre el emulador que cada quien ya
+tiene y toca por la persona los botones de su juego en red.
+
+```toml
+format = 2
+
+[launch]
+assist = "dolphin-netplay"
+```
+
+- **La cápsula solo lo nombra.** Lo que se toca, y en qué programa, vive dentro de Burbuja. Por eso no lleva `host` ni `guest`: los argumentos también los
+  escribe ella.
+- **`dolphin-netplay`** es el juego en red de Dolphin, para GameCube y Wii. Quien aloja toca **Alojar**, elige la primera vez el archivo de su juego y,
+  cuando ya están todos, toca **Empezar**. Los demás tocan **Entrar a la partida de…** y quedan en la sala. Por ahora es el único.
+- **La ruta y el nombre de ese archivo nunca salen de la PC de cada quien**, y la cápsula no los ve.
+- **Pon en `[game]` el emulador**, no el juego: solo `executables`, y solo `Dolphin.exe`, `dolphin-emu` o `dolphin.AppImage`. Y en `network.ports` el puerto de su sala: `udp/2626` en Dolphin.
+- **Escribe también cómo se hace a mano.** Si el emulador pregunta algo, o cambió sus ventanas, Burbuja se detiene y quedan tus pasos. A los que dicen
+  cómo hacerlo ponles `by_hand = true`: entonces solo se enseñan esos.
+- **Si ya tenías una con `format = 1`**, deja el mismo `id`. Quien siga con una Burbuja de antes se queda con la suya y entra a mano a la misma sala.
+
+Hay una completa en [`gamecube-dolphin`](../crates/capsulas/ejemplos/gamecube-dolphin/capsule.toml).
 
 ### Puertos
 

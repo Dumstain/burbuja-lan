@@ -3,7 +3,7 @@ use crate::redes::{self, Red};
 use adaptador::{Avisos, Config, Fallo, Futuro, Tarjeta};
 pub(crate) use comun::paquete::PUERTO_SALUDO;
 use escudo::Escudo;
-use juegos::{ErrorAbrir, ErrorAgregar, Juego, Vigia};
+use juegos::{Ademas, ErrorAbrir, ErrorAgregar, Juego, Sitio, Vigia};
 use std::{
     io,
     net::{Ipv4Addr, SocketAddr},
@@ -51,7 +51,20 @@ pub trait Oreja: Send + Sync {
 pub trait Ludoteca: Send + Sync {
     fn buscar(&self) -> Vec<Juego>;
     fn agregar(&self, archivo: &Path, nombre: Option<&str>) -> Result<Juego, ErrorAgregar>;
+    /// Si el programa de uno puesto a mano sigue en su sitio.
+    fn sitio(&self, _: &Juego) -> Sitio {
+        Sitio::Esta
+    }
     fn abrir(&self, juego: &Juego, extra: &[String]) -> Result<Option<u32>, ErrorAbrir>;
+    /// Lo mismo con un emulador, que además tiene que poder leer esas carpetas.
+    fn abrir_emulador(
+        &self,
+        programa: &Juego,
+        argumentos: &[String],
+        _ve: &[&Path],
+    ) -> Result<Option<u32>, ErrorAbrir> {
+        self.abrir(programa, argumentos)
+    }
     fn abierto(&self, juego: &Juego) -> bool;
     /// Cuáles de todos estos lo están sin duda, por su identificador.
     fn abiertos(&self, juegos: &[Juego]) -> Vec<String> {
@@ -162,8 +175,25 @@ impl Ludoteca for MisJuegos {
     fn agregar(&self, archivo: &Path, nombre: Option<&str>) -> Result<Juego, ErrorAgregar> {
         juegos::agregar(archivo, nombre)
     }
+    fn sitio(&self, juego: &Juego) -> Sitio {
+        let programa = juego.programa.as_deref();
+        programa.map_or(Sitio::Esta, juegos::sitio)
+    }
     fn abrir(&self, juego: &Juego, extra: &[String]) -> Result<Option<u32>, ErrorAbrir> {
         juegos::abrir(juego, extra)
+    }
+    fn abrir_emulador(
+        &self,
+        programa: &Juego,
+        argumentos: &[String],
+        ve: &[&Path],
+    ) -> Result<Option<u32>, ErrorAbrir> {
+        let ademas = Ademas {
+            argumentos,
+            ambiente: &[piloto::dolphin::AMBIENTE],
+            carpetas: ve,
+        };
+        juegos::abrir_con(programa, &ademas)
     }
     fn abierto(&self, juego: &Juego) -> bool {
         self.vigia().abierto(juego)

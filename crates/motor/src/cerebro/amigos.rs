@@ -130,6 +130,7 @@ impl Cerebro {
             MsjPuerta::YaNoQuiero => self.ya_no_quiere(de),
             MsjPuerta::Aqui { sala, senas, firma } => self.trajo_senas(de, sala, senas, firma),
             MsjPuerta::Espera => self.me_piden_esperar(de),
+            MsjPuerta::Distancias(v) => self.me_dicen_distancias(de, v),
             MsjPuerta::Pasa(p) => self.me_dejan_pasar(de, *p),
             MsjPuerta::NoPasa(n) => self.no_me_dejan(de, n),
             MsjPuerta::Estoy(_) | MsjPuerta::TeInvito { .. } => {}

@@ -42,10 +42,13 @@ interior, brillo inferior, línea exterior, sombra y resplandor), para que sean 
   `#285069`. Lo que no cabe en 26 va en 20 y, si ni así, sin el nombre. Versión chica: 50 de alto, letra 20.
 - **Gema**: círculo de 56 con icono de trazo 1.9; blanco→`#d9eff8`→`#b9e2f2`, luz `#c9f6ff` desde abajo y reflejo arriba. Con
   texto al lado (20) forma los botones laterales.
-- **Blanco**: botón secundario de 48, bruma, letra 17 media en agua honda. En peligro, letra «mal». Versión chica, para ir en el renglón de una nota:
-  28 de alto, letra 15. Si lo que se lee no dice a qué se refiere, el lector de pantalla dice el nombre completo.
-- **Suelto**: para lo que casi nunca hace falta. Sin fondo, 28 de alto, icono de 17 y letra 15 «suave»; con el ratón encima, bruma y tinta. Dos
-  botones chicos pegados se reparten el hueco a la mitad, y a cada uno le quedan 44 que tocar.
+- **Blanco**: botón secundario de 48, bruma, letra 17 media en agua honda. En peligro, letra «mal». Versión chica, para lo de vez en cuando o para ir en
+  el renglón de una nota: 28 de alto, letra 15. Dos chicos pegados se reparten el hueco a la mitad, y a cada uno le quedan 44 que tocar. Si lo que
+  se lee no dice a qué se refiere, el lector de pantalla dice el nombre completo.
+- **Botón de esquina** (`piezas/esquina.rs`): disco blanco de 30 encima de una portada o de una cápsula de la repisa, el «…» o el basurero. Sale con el
+  ratón encima de su pieza, y ahí sigue con el ratón en él aunque se salga de ella, o con el foco del teclado en cualquiera de los dos; el tabulador pasa
+  de una al otro, y el clic derecho en la pieza hace lo mismo. Mientras no se ve no se toca, pero un lector de pantalla siempre lo encuentra, con su
+  nombre entero.
 - **Campo**: 56 de alto, radio 20, bruma con línea; con foco, línea de 2.5 en agua.
 - **Interruptor**: 56×32, vidrio agua cuando está encendido, bruma cuando no; la bolita es una gota.
 - **Opciones**: pastilla de 44 con 2 a 4 partes; la elegida se desliza como una burbuja.
@@ -88,7 +91,7 @@ interior, brillo inferior, línea exterior, sombra y resplandor), para que sean 
   fijos**: izquierda, centro y derecha. Bajo el gel va un solo renglón, en 15: su nota y, si hace falta, un botón chico; entonces el gel sube 14 para
   dejarle lugar o, si la ventana mide menos de 500 de alto, se achica. La loma va detrás de todo lo que se lee.
 - **Techo**: a la izquierda la marca (la burbuja del ícono, de 20, con un dibujo para cada escala de la pantalla; «burbuja» en 20 y enseguida «lan», más
-  ligera y en agua honda, sobre su niebla; las dos palabras salen de `comun::NOMBRE`), al centro la frase de estado (17), a la derecha
+  ligera y en agua honda, sobre su niebla; las dos palabras salen de `comun::NOMBRE`), al centro la frase de estado (17; si no cabe, en dos renglones), a la derecha
   minimizar, agrandar y cerrar en círculos de 36. Todo el techo arrastra la ventana.
 
 Ventana de 1180×760, mínima 900×600, sin bordes del sistema y con esquinas redondeadas.
@@ -144,7 +147,7 @@ despierto abre su hoja (Invitar o Pedir entrar, Quitar amigo).
 |---|---|---|---|
 | Quien abrió la burbuja | sin juego | Elegir juego | |
 | Los demás | sin juego | Esperando el juego (apagado) | |
-| Todos | con juego, no sé dónde está el mío | ¿Dónde está Cometa? | |
+| Todos | con juego, y no sé cuál es el mío o ya no lo encuentro | ¿Dónde está Cometa? | |
 | Todos | nadie aloja | Alojar | «Quien aloja crea la partida y los demás entran.» y, chico, «Estoy listo» |
 | Todos | aloja Marisol, y su juego todavía no contesta | Marisol está creando la partida… (apagado) | |
 | Todos | aloja Marisol, y mi cápsula entra directo | Entrar a la partida de Marisol (late despacio) | |
@@ -156,6 +159,40 @@ despierto abre su hoja (Invitar o Pedir entrar, Quitar amigo).
 | Todos | tengo mi juego abierto y aloja Marisol | Jugando Cometa (apagado) | «La partida es de Marisol.» |
 | Todos | alojo yo | Jugando Cometa (apagado) | |
 | Todos | sin tarjeta de red | Activar la red | |
+
+**Con un emulador que maneja Burbuja** (GameCube y Wii en Dolphin) es la misma sala, con el mismo gel, y las palabras salen de `interfaz/partida.rs`:
+
+| Quién | Situación | Gel | Debajo |
+|---|---|---|---|
+| Quien va a alojar | la primera vez | Alojar: abre «¿Cuál es tu juego?» y, al elegirlo, aloja | «Quien aloja crea la partida y los demás entran.» |
+| Quien va a alojar | ya eligió su juego | Alojar | «Tu juego: Faroles.rvz» y, chico, «Elegir otro» |
+| Quien aloja | Burbuja abre la sala | Abriendo la sala en Dolphin… (apagado) | chico, «Detener» |
+| Quien aloja | falta alguien, o algo | Empezar (apagado) | «1 de 3 listos. A Marisol le falta el juego.» Quien trae otra versión también cuenta |
+| Quien aloja | todos están bien | Empezar; ya jugaron: Empezar otra vez | «3 de 3 listos. Tus botones van a tardar unas 8 centésimas de segundo.» |
+| Quien aloja | Dolphin no dice qué trae Diego | Empezar | el retraso y «No se sabe si Diego trae el mismo juego.» |
+| Quien aloja | llegó Diego, que está lejos, y Dolphin no deja subir el retraso | Empezar (apagado) | «Diego está más lejos: cierra Dolphin y vuelve a alojar.» |
+| Quien aloja | Windows bloquea Dolphin | Empezar (apagado) | que lo bloquea y dónde se le permite |
+| Los demás | Windows bloquea el Dolphin de quien aloja | Valentina está creando la partida… (apagado) | «El Firewall de Windows no deja entrar a la partida de Valentina.» |
+| Quien aloja | Burbuja toca Comenzar | Empezando… (apagado) | chico, «Detener» |
+| Los demás | la sala contesta | Entrar a la partida de Valentina | «Van a jugar BOSQUE DE FAROLES.» |
+| Los demás | Burbuja los mete | Entrando a la partida de Valentina… (apagado) | chico, «Detener» |
+| Todos | tienen abierto el Dolphin de antes | Entrando a la partida de Valentina…, o Abriendo la sala en Dolphin… (apagado) | «Cierra el Dolphin que tienes abierto y Burbuja sigue sola.» y, chico, «Detener» |
+| Los demás | adentro | Esperando a que Valentina empiece… (apagado) | el retraso |
+| Los demás | su juego no sirve aquí | Elegir mi juego: al elegirlo, entra | «Te falta el juego de esta partida.» |
+| Los demás | traen otra versión | Entrar a la partida de Valentina (apagado) | «Traes Dolphin 2609b y Valentina trae 2612.» |
+| Los demás | ya empezaron | Entrar a la partida de Valentina (apagado) | «Ya empezaron. Puedes entrar cuando terminen.» |
+| Todos | se juega | Jugando BOSQUE DE FAROLES (apagado) | |
+| Todos | algo se atravesó | Volver a intentar | qué pasó y, chico, «Pasos a mano» |
+
+Lo que le falta a cada quien va además bajo su nombre, y solo lo ve quien aloja: a los demás no se les dice qué le falta a nadie. La palomita es de quien ya entró
+con el mismo juego, no de quien tiene abierto Dolphin. Si la nota no cabe entera pierde sus últimas frases, no media frase; un lector de pantalla la dice cada vez que
+cambia. Aquí «Entrar» no se enciende solo tras un rato: si la sala no contesta, Dolphin no deja pasar a nadie.
+
+Cuando toca hacer algo en Burbuja (ya se puede empezar, mi juego no sirve, algo se atravesó, cerraron la partida) suena y se llama en la barra de tareas, porque la
+persona está viendo la ventana de Dolphin. Lo que Dolphin pregunta se enseña tal cual en un aviso y Burbuja no lo contesta. Una sola vez en la vida se avisa que en
+ese Dolphin solo se ve el juego de la partida; queda escrito en «La partida en Dolphin», la hoja de la pastilla, con quién está y los pasos a mano. Los pasos van
+plegados, y si algo se atravesó salen abiertos y primero, pero solo los que dicen cómo hacerlo a mano. A quien entró
+con su lista de siempre no se le dice lo de un solo juego: ve todos los suyos.
 
 **Quién aloja.** El primero que lo toca, haya abierto la burbuja o no. Si dos tocan a la vez, a quien llegó después se le dice «Marisol llegó primero.», sin
 sonido de error y sin abrirle nada: su botón ya es el de entrar. Quien aloja lleva la casa en la orilla de su burbuja, en el lugar de la palomita, y en su hoja
@@ -297,10 +334,10 @@ su número completo, de cuatro en cuatro.
 minúscula). Nunca letras de su llave.
 
 **Acceso directo con argumentos.** Si el juego que se agrega viene de un acceso directo que trae instrucciones propias, sale una hoja
-chica con la línea exacta en un recuadro, y no se guarda nada hasta decir que sí.
+chica con la línea exacta en un recuadro, y no se guarda nada hasta decir que sí. Igual si se elige al decir dónde quedó uno que se movió.
 
 **Conexión: Rápida u Oculta.** Una elección, no un interruptor: «Ocultar mi IP» anunciaba el beneficio y callaba el costo, y cualquiera lo encendía. El costo va en
-el nombre mismo, «Oculta, más lenta», para leerlo antes de elegir; debajo, lo que significa la elegida, y si es Oculta, en color de aviso. De fábrica, Rápida. Con una burbuja
+el nombre mismo, «Oculta, a veces más lenta», para leerlo antes de elegir (a veces: se usa el faro que les quede mejor a los dos); debajo, lo que significa la elegida, y si es Oculta, en color de aviso. De fábrica, Rápida. Con una burbuja
 abierta vale desde la siguiente, y se dice en los dos sentidos. Mientras se va oculto, la frase de arriba lo recuerda, y la hoja de cada persona dice por qué se
 va por un faro: por mi conexión, por la suya, por las dos o porque no hubo camino directo. Quien ya iba oculto desde la 0.1.0, que no lo decía, ve una sola vez en la casa
 un aviso con acción para pasar a Rápida; cerrarlo es «ya lo sé».
@@ -343,28 +380,44 @@ abre esta misma hoja: si Burbuja ya estaba abierta, en ella y al frente; si otra
 **Borrar el perfil.** Si Burbuja no está instalada ni quedó nada que solo un administrador pueda quitar, en el lugar de «Quitar Burbuja» va «Borrar mi perfil y mis amigos», con su propia pregunta.
 
 **Quitar a un amigo.** «Quitar amigo», en su hoja, pregunta en otra, con el mismo respiro y los mismos lados: «Ahora no» a la izquierda y «Quitar» a la
-derecha. Sacar a alguien de la sala, y quitar un juego, se hace de un toque.
+derecha. Sacar a alguien de la sala, o quitar un juego de la lista, que no borra nada, se hace de un toque.
 
 **Juegos.** Las dos pestañas llevan arriba el mismo renglón, a la altura del botón de cerrar: las opciones y, del otro lado, lo que se agrega a esa pestaña
 («Agregar», «Instalar»). El título no se ve, pero se lee. Con más de nueve juegos o cápsulas hay un segundo renglón para buscar, que tampoco se desplaza.
 Entonces la hoja ocupa todo su alto aunque se encuentre uno solo: el campo no se mueve mientras se escribe. Si nada se llama así, se dice.
+Si dos se llaman igual, cada uno lleva debajo, en 15, su tienda o su última carpeta; si también es la misma, la de afuera.
+
+**El juego que se movió.** El que no está donde estaba sale con el mismo vaho que la cápsula sin su juego y, abajo, «No lo encuentro» con el triángulo ámbar.
+También si está en un disco que hoy no está conectado: al volver, se quita solo. Tocarlo no lo elige, abre su hoja. No hay botón de limpiar: si se agrega de
+nuevo toma el lugar del que faltaba, con su nombre y su sitio en la burbuja, y si ya habían quedado dos se hacen uno. Nada se quita porque falte un disco. Los
+archivos se vuelven a mirar cada vez que se abre la repisa y, mientras falte alguno, cada 3 s, sin que se note. Si al tocar «Alojar» o «Abrir» el archivo ya
+no está, tampoco es un error: el gel pasa a «¿Dónde está Cometa?», que abre su hoja, y al encontrarlo la partida sigue como iba.
+
+**La hoja de un juego.** Se abre con el «…» de su portada, arriba a la izquierda porque a la derecha va la marca de cápsula, con clic derecho y, sin una
+burbuja donde usarlo, tocándolo. Dice de qué tienda es o en qué carpeta está: solo las dos últimas («…\Emuladores\Dolphin»), nunca la ruta entera, que puede
+llevar el nombre de la persona. El gel es lo que sigue: abrir mi burbuja con él, usarlo en la mía o, en la de alguien más, «Es este»; si ya es el de la
+burbuja, se dice y no hay botón. Los que puso la persona llevan además «Cambiar de lugar», que mueve ese juego al archivo que se elija aunque se llame
+distinto, y «Quitar de la lista». Ninguno de los dos sale mientras ese juego está abierto en la burbuja: se acabaría la partida. Del que no se encuentra se
+dice por qué, y el gel es «Buscarlo», que hace lo mismo que «Cambiar de lugar».
 
 **La repisa de cápsulas.** Cada una de pie en su tabla, con su nombre y cómo está: en tu burbuja, le falta el juego, o se entra sin escribir nada. Hasta cinco
 van en una sola tabla; si son más, de cuatro en cuatro. Cómo está va en un renglón con su signo; si dos vecinas se tocan, esa fila va sin signos. La que no
 tiene su juego tampoco tiene portada: va empañada a la mitad, para que se distingan su color y su inicial. Primero va la que está puesta, en su propia
 burbuja, y la primera tabla queda siempre a la misma altura: al usar una o soltarla nada brinca. Junto al buscador va además la que está puesta, así se ve
-aunque la repisa vaya abajo. Tocar una la enseña de cerca y nunca cambia lo que se está jugando. Que falta el juego se dice solo cuando ya se buscaron los
-instalados: antes sería mentira. Con una sola, la pestaña es su hoja; sin ninguna, dice para qué sirve una y cómo se instala.
+aunque la repisa vaya abajo. Las que instaló la persona llevan su basurero en la misma esquina que el «…» de un juego. Tocar una la enseña de cerca y nunca
+cambia lo que se está jugando. Que falta el juego se dice solo cuando ya se buscaron los instalados: antes sería mentira. Con una sola, la pestaña es su hoja;
+sin ninguna, dice para qué sirve una y cómo se instala.
 
-**Una cápsula de cerca.** A la izquierda, el vidrio y, debajo, lo que se hace de vez en cuando: quitarla de la burbuja o de esta PC. A la derecha, qué te da, lo
-que cuenta quien la hizo, si falta su juego y quién la tiene ya. Abajo, un solo gel con lo que sigue: abrir mi burbuja con ella, usarla, agregar el juego que
-falta, compartirla con todos o, si no hay a quién, lo mismo que dice el botón del centro. En la burbuja de otra persona la cápsula la pone quien la abrió, y en
-lugar de botones se dice. Cuando lo que se toca cambia los botones, ninguno contesta por un respiro: el segundo toque de un doble clic no hace lo que sigue. Si
-hay mucho que leer a la derecha se desplaza, y el vidrio con lo suyo queda arriba.
+**Una cápsula de cerca.** A la izquierda, el vidrio y, debajo, en botones chicos, lo que se hace de vez en cuando: quitarla de la burbuja o de esta PC. A la
+derecha, qué te da, lo que cuenta quien la hizo, si falta su juego y quién la tiene ya. Abajo, un solo gel con lo que sigue: abrir mi burbuja con ella,
+usarla, agregar el juego que falta, compartirla con todos o, si no hay a quién, lo mismo que dice el botón del centro. En la burbuja de otra persona la
+cápsula la pone quien la abrió, y en lugar de botones se dice. Cuando lo que se toca cambia los botones, ninguno contesta por un respiro: el segundo toque de
+un doble clic no hace lo que sigue. Si hay mucho que leer a la derecha se desplaza, y el vidrio con lo suyo queda arriba.
 
-**Quitar una cápsula.** Sin su archivo no hay regreso: «Quitar de esta PC», en su hoja, abre la misma pregunta. Con «Ahora no», `Esc` o tocando fuera se
-regresa a su hoja; si se quitó, a la pestaña donde estaba, con el foco en la que queda en su lugar. El segundo toque de un doble clic no contesta nada, ni
-siquiera que no. La que viene con Burbuja no se quita: volvería a aparecer.
+**Quitar una cápsula.** Sin su archivo no hay regreso: el basurero de la repisa y «Quitar de esta PC», en su hoja, abren la misma pregunta. Con «Ahora no»,
+`Esc` o tocando fuera se regresa a donde se preguntó; si se quitó, a la pestaña donde estaba, con el foco en la que queda en su lugar. La que está puesta en
+mi burbuja se suelta primero. El segundo toque de un doble clic no contesta nada, ni siquiera que no. La que viene con Burbuja no se quita: volvería a
+aparecer.
 
 **Portada sin imagen.** Un pedazo del mundo visto por dentro de la burbuja grande: cielo, agua con el camino del sol, tres burbujas y el canto del
 vidrio; de noche, el mismo con aurora y estrellas. Encima, la primera letra del nombre en blanco, o el icono del programa si lo tiene. El color sale
@@ -379,7 +432,7 @@ vez una que sigue pendiente la vuelve la más nueva.
 **Escudo.** Los juegos llevan su portada, o el mando si no tienen, y los demás programas una ventana; lo cerrado sin portada, un candado. La puerta es solo para «Salir». En lo cerrado van
 primero los que ya corrían al entrar, con su explicación debajo.
 
-**Hojas**: Agregar a un amigo · Invitar · Persona · Juegos (con pestaña Cápsulas) · Una cápsula · Instalar cápsula · Cómo jugar · Escudo · Tú · Antes
+**Hojas**: Agregar a un amigo · Invitar · Persona · Juegos (con pestaña Cápsulas) · Un juego · Una cápsula · Instalar cápsula · Cómo jugar · Escudo · Tú · Antes
 de tu primera burbuja · Entrar a otra burbuja · Cerrar mi burbuja · Versión nueva · Quitar a un amigo · Quitar una cápsula · Quitar Burbuja · Borrar el perfil.
 
 ## Textos
@@ -419,11 +472,21 @@ comillas (“ ”), no los de la máquina de escribir.
 | acerca | Versión {v} · Código en GitHub · Licencias | Version {v} · Code on GitHub · Licenses |
 | fases | Inflando tu burbuja… · Windows te está pidiendo permiso. Di que Sí. · Escribe tu contraseña para crear la red. · Tocaste la burbuja de {nombre}. Esperando… · Entrando a la burbuja de {nombre}… | Inflating your bubble… · Windows is asking for permission. Choose Yes. · Type your password to create the network. · You knocked on {nombre}’s bubble. Waiting… · Entering {nombre}’s bubble… |
 | fases | Tu burbuja está lista. Invita a alguien. · Están en la misma red. · Los juegos todavía no se ven entre sí. · Se perdió {nombre}. Volviendo… · Se perdieron {n}. Volviendo… · Se cortó la conexión. Volviendo… | Your bubble is ready. Invite someone. · You’re all on the same network. · Games can’t see each other yet. · Lost {nombre}. Reconnecting… · Lost {n} people. Reconnecting… · Connection lost. Getting back… |
-| fases, con mi conexión oculta | Están en la misma red. Tu conexión está oculta y va más lenta. | You share a network. Your connection is hidden, so it’s slower. |
+| fases, con mi conexión oculta | Están en la misma red. Tu conexión está oculta y a veces va más lenta. | You share a network. Your connection is hidden, so it’s sometimes slower. |
 | fases, a uno le falta | A {nombre} le falta activar la red. | Waiting for {nombre} to turn on the network. |
 | orilla sala | Salir · Escudo · Elegir juego · Esperando a {nombre}… · Esperando el juego · Estoy listo · Listo · ¿Dónde está {juego}? · Abrir {juego} · Abriendo… · Activar la red · {a} de {b} listos | Leave · Shield · Choose a game · Waiting for {nombre}… · Waiting for the game · I’m ready · Ready · Where is {juego}? · Open {juego} · Opening… · Turn on the network · {a} of {b} ready |
 | orilla sala, quién aloja | Alojar · Quien aloja crea la partida y los demás entran. · {nombre} está creando la partida… · Entrar a la partida de {nombre} · Cuando {anfitrion} ya la haya creado · La partida es de {nombre}. · Para alojar, cierra primero tu juego. | Host · Whoever hosts creates the match; everyone else joins them. · {nombre} is setting up the match… · Join {nombre}’s match · Once {anfitrion} has created it · It’s {nombre}’s match. · To host, close your game first. |
 | orilla sala, sin el nombre | Abrir · Jugando · ¿Dónde está? · Creando la partida… · Entrar a la partida | Open · Playing · Where is it? · Setting up the match… · Join the match |
+| orilla sala, con un emulador | Abriendo la sala en {programa}… · Entrando a la partida de {nombre}… · Empezar · Empezando… · Empezar otra vez · Esperando a que {nombre} empiece… · Elegir mi juego · Volver a intentar · Detener · Elegir otro · Pasos a mano | Opening the room in {programa}… · Joining {nombre}’s match… · Start · Starting… · Start again · Waiting for {nombre} to start… · Choose my game · Try again · Stop · Choose another · Steps by hand |
+| orilla sala, con un emulador, sin el nombre | Entrando a la partida… · Ya estás dentro | Joining the match… · You’re in |
+| con un emulador, elegir mi juego | ¿Cuál es tu juego? · Primero te va a preguntar cuál es tu juego. · Tu juego: {archivo} · Tu juego · Todavía no lo eliges | Which one is your game? · First it will ask which one is your game. · Your game: {archivo} · Your game · Not chosen yet |
+| con un emulador, bajo el botón | Van a jugar {juego}. · Falta que entre alguien más. · {a} de {b} listos. · Tus botones van a tardar unas {n} centésimas de segundo. · {nombre} está más lejos: cierra {programa} y vuelve a alojar. · El Firewall de Windows no deja entrar a la partida de {nombre}. · {programa} encontró tu juego en tu lista. · Ya empezaron. Puedes entrar cuando terminen. | You’ll play {juego}. · Someone else needs to join. · {a} of {b} ready. · Your buttons will lag about {n} hundredths of a second. · {nombre} is farther away: close {programa} and host again. · Windows Firewall isn’t letting anyone into {nombre}’s match. · {programa} found your game in your list. · They’ve already started. You can join when they finish. |
+| con un emulador, lo que lee quien aloja | A {nombre} le falta el juego. · {nombre} trae {programa} {suya} y tú {tuya}. · El juego de {nombre} es de otra región. · El juego de {nombre} es de otra edición. · El juego de {nombre} es otro disco. · El archivo de {nombre} no es igual al tuyo. · No se sabe si {nombre} trae el mismo juego. · Comparando el juego de {nombre}… | {nombre} doesn’t have the game. · {nombre} has {programa} {suya} and you have {tuya}. · {nombre}’s game is from another region. · {nombre}’s game is a different edition. · {nombre}’s game is a different disc. · {nombre}’s file doesn’t match yours. · Can’t tell if {nombre} has the same game. · Comparing {nombre}’s game… |
+| con un emulador, lo que lee cada quien de lo suyo | Te falta el juego de esta partida. · Traes {programa} {tuya} y {nombre} trae {suya}. · Tu juego es de otra región. · Tu juego es de otra edición. · Tu juego es otro disco. · Tu archivo no es igual al de los demás. · Para jugar tienen que traer la misma. · Comparando tu juego… | You don’t have the game for this match. · You have {programa} {tuya} and {nombre} has {suya}. · Your game is from another region. · Your game is a different edition. · Your game is a different disc. · Your file doesn’t match everyone else’s. · You both need the same one to play. · Comparing your game… |
+| con un emulador, junto a cada persona | Falta que entre · Ya entró · Comparando… · Le falta el juego · Trae {programa} {v} · Juego de otra región · Juego de otra edición · Trae otro disco · Su archivo es distinto · Juego: no se sabe | Not in yet · Already in · Comparing… · Missing the game · Has {programa} {v} · Game from another region · Different edition · Different disc · Their file is different · Game: can’t tell |
+| con un emulador, tropiezos | {programa} se cerró antes de terminar. · {programa} te pregunta algo. Contéstale en su ventana. · {programa} pregunta: “{pregunta}” · {programa} no reconoce ese archivo. · Cierra el {programa} que tienes abierto y Burbuja sigue sola. · Burbuja no pudo manejar {programa}. Ciérralo y vuelve a intentar. · Si lo abres como administrador, quítale esa opción. · Burbuja no pudo seguir en {programa}. | {programa} closed before it was done. · {programa} is asking you something. Answer in its window. · {programa} asks: “{pregunta}” · {programa} doesn’t recognize that file. · Close the {programa} you have open and Burbuja will take it from there. · Burbuja couldn’t control {programa}. Close it and try again. · If you run it as administrator, turn that off. · Burbuja couldn’t continue in {programa}. |
+| con un emulador, una sola vez | En este {programa} solo se ve el juego de la partida. No agregues ni quites carpetas ahí: tu lista de siempre vuelve al abrirlo por tu cuenta. | This {programa} only shows the match’s game. Don’t add or remove folders in it: your usual list is back when you open it yourself. |
+| con un emulador, su hoja | La partida en {programa} · Para jugar otro, cierra {programa} y vuelve a alojar. | Your match in {programa} · To play another one, close {programa} and host again. |
 | la marca de quien aloja | Aloja la partida | Hosting the match |
 | falta la cápsula, aviso | Te falta la cápsula {nombre}: el juego se abre sin conectarte. · Pedírsela a {nombre} | You don’t have the {nombre} capsule: the game opens without connecting you. · Ask {nombre} for it |
 | falta la cápsula, cómo jugar | Con la cápsula {nombre} entrarías directo. · Pedírsela a {nombre} | With the {nombre} capsule you’d go straight in. · Ask {nombre} for it |
@@ -438,20 +501,22 @@ comillas (“ ”), no los de la máquina de escribir.
 | cerrar mi burbuja | ¿Cerrar tu burbuja? · {nombre} se va a quedar sin burbuja. · Se van a quedar sin burbuja: {nombres}. · Cerrar mi burbuja · Quedarme | Close your bubble? · {nombre} will be left without a bubble. · They will be left without a bubble: {nombres}. · Close my bubble · Stay |
 | invitar | Invitar · Copiar invitación · Quien tenga este enlace entra sin tocar, mientras tu burbuja siga abierta. · Cambiar enlace · Invitado | Invite · Copy invite · Anyone with this link gets in without knocking while your bubble is open. · Change link · Invited |
 | persona | Directo, {ms} ms · Por un faro, {ms} ms · A través de {nombre}, {ms} ms · Sin conexión · Su dirección aquí · Su número · Copiar · Agregar como amigo · Sacar de la burbuja · Invitar a mi burbuja · Pedir entrar · Quitar amigo | Direct, {ms} ms · Through a lighthouse, {ms} ms · Through {nombre}, {ms} ms · Not connected · Their address here · Their number · Copy · Add as friend · Remove from bubble · Invite to my bubble · Ask to join · Remove friend |
-| persona, por qué va por un faro | Porque en esta burbuja tu conexión está en Oculta. · Porque su conexión está en Oculta. · Porque tu conexión y la suya están en Oculta. · No se pudo ir directo: suele ser por un módem. | Because your connection is on Hidden in this bubble. · Because their connection is on Hidden. · Because your connection and theirs are on Hidden. · No direct path: it’s usually a router. |
+| persona, por qué va por un faro | Porque en esta burbuja tu conexión está en Oculta. · Porque su conexión está en Oculta. · Porque tu conexión y la suya están en Oculta. · No se pudo ir directo: suele ser por un módem. · Por el faro llegan más rápido. | Because your connection is on Hidden in this bubble. · Because their connection is on Hidden. · Because your connection and theirs are on Hidden. · No direct path: it’s usually a router. · The lighthouse is quicker for you two. |
 | quitar a un amigo | ¿Quitar a {nombre} de tus amigos? · No se le avisa. Para volver a ser amigos tendrás que agregar su número otra vez. | Remove {nombre} from your friends? · They won’t be told. To be friends again, you’ll have to add their number again. |
 | persona, sin la red | Pídele que toque Activar la red. | Ask them to choose Turn on the network. |
 | juegos | Tus juegos · Cápsulas · Agregar un juego · Buscar · No hay nada con ese nombre. · No encontré juegos instalados. Agrega uno y elige su programa. | Your games · Capsules · Add a game · Search · Nothing with that name. · No installed games found. Add one by choosing its program. |
+| juegos, uno solo | No lo encuentro · No está donde estaba. Si lo moviste, dime dónde quedó. · Buscarlo · Cambiar de lugar · Es este · Quitar de la lista · No se borra nada de tu PC. | Can’t find it · It’s not where it was. If you moved it, show me where it is. · Find it · Change location · It’s this one · Remove from the list · Nothing gets deleted. |
+| los botones chicos de la repisa, para quien no los ve | Más de {juego} · Quitar {nombre} de esta PC | More about {juego} · Remove {nombre} from this PC |
 | acceso directo | Este acceso directo trae instrucciones · Abre el juego con esto de más. Agrégalo solo si sabes quién lo hizo. | This shortcut brings its own options · It opens the game with these extras. Add it only if you know who made it. |
 | archivo suelto | Ese archivo no es un juego, una cápsula ni una foto. | That file isn’t a game, a capsule or a picture. |
 | cápsulas | Instalar una cápsula · Usar en mi burbuja · Quitar | Install a capsule · Use in my bubble · Remove |
 | cápsulas, cómo está cada una | En tu burbuja · En esta burbuja · Falta el juego · Sin escribir nada | In your bubble · In this bubble · Needs the game · No typing |
 | cápsulas, sin ninguna | Una cápsula le enseña un juego a Burbuja · Adentro van los pasos, o cómo abrirlo para que tus amigos entren contigo sin escribir nada. Las hace la comunidad. Casi ningún juego con LAN la necesita. · Instalar una cápsula · o suelta aquí un archivo .burbuja | A capsule teaches Burbuja a game · Inside go the steps, or how to open it so your friends join you without typing anything. The community makes them. Most LAN games don’t need one. · Install a capsule · or drop a .burbuja file here |
-| una cápsula de cerca | Volver · Tus amigos entran sin escribir nada · Entras sin escribir nada · Te lleva paso a paso · Viene con Burbuja, versión {v} · La puso {nombre} · Quitar de la burbuja · Quitar de esta PC · Abrir mi burbuja con ella · Usar en mi burbuja · Ver los pasos · En esta burbuja, la cápsula la pone {nombre}. | Back · Friends join without typing · You join without typing · Walks you through it · Comes with Burbuja, version {v} · {nombre} put it here · Take out of the bubble · Remove from this PC · Open my bubble with it · Use in my bubble · See the steps · In this bubble, {nombre} picks the capsule. |
+| una cápsula de cerca | Volver · Tus amigos entran sin escribir nada · Entras sin escribir nada · Te lleva paso a paso · Viene con Burbuja, versión {v} · La puso {nombre} · Quitar de la burbuja · Quitar de esta PC · Abrir mi burbuja con ella · Usar en mi burbuja · Ver los pasos · En esta burbuja, la cápsula la pone {nombre}. | Back · Friends join without typing · You join without typing · Walks you through it · Comes with Burbuja, version {v} · {nombre} put it here · Take out of the bubble · Remove from PC · Open my bubble with it · Use in my bubble · See the steps · In this bubble, {nombre} picks the capsule. |
 | una cápsula de cerca, sin su juego | No encontré este juego en tu PC. Si lo tienes, agrégalo. · Agregar el juego · Usarla de todos modos | I couldn’t find this game on your PC. If you have it, add it. · Add the game · Use it anyway |
 | cápsula que se trae arrastrando | Suéltala y la miramos por dentro · Suéltalas y las miramos una por una · {n} cápsulas · Todavía no se instala nada. · Primero ves quién la hizo y qué podrá hacer en tu PC, y tú decides. | Drop it and we’ll look inside · Drop them and we’ll look at them one by one · {n} capsules · Nothing gets installed yet. · First you see who made it and what it could do on your PC, and you decide. |
 | quitar una cápsula | ¿Quitar {nombre} de esta PC? · Para volver a usarla necesitarás su archivo. | Remove {nombre} from this PC? · You’ll need its file to use it again. |
-| instalar | ¿Instalar {nombre}? · Hecha por {autor}, versión {v} · No dice quién la hizo. Versión {v} · Dice que la hizo “{autor}”, pero no viene con Burbuja. Versión {v} · Solo trae instrucciones. No corre nada. · Cambia cómo se abre tu juego · Enciende un servidor encerrado en tu PC · Abre un programa con tus permisos · Va a abrir {programa}, que tú eliges, con los mismos permisos que tú. · Lo abre así: · Abre el juego así: · Solo corre mientras la uses. · La primera vez verás la orden exacta. · Ver todo lo que podrá hacer · Solo acéptala de alguien de confianza. · Instalar | Install {nombre}? · Made by {autor}, version {v} · It doesn’t say who made it. Version {v} · It says “{autor}” made it, but it doesn’t come with Burbuja. Version {v} · It only brings instructions. Nothing runs. · Changes how your game opens · Runs a sealed server on your PC · Opens a program with your permissions · It will open {programa}, which you choose, with the same permissions as you. · It opens it like this: · Opens the game like this: · It only runs while you use it. · The first time, you’ll see the exact command. · See everything it could do · Only accept it from someone you trust. · Install |
+| instalar | ¿Instalar {nombre}? · Hecha por {autor}, versión {v} · No dice quién la hizo. Versión {v} · Dice que la hizo “{autor}”, pero no viene con Burbuja. Versión {v} · Solo trae instrucciones. No corre nada. · Cambia cómo se abre tu juego · Abre {programa} y toca sus botones por ti · Enciende un servidor encerrado en tu PC · Abre un programa con tus permisos · Va a abrir {programa}, que tú eliges, con los mismos permisos que tú. · Lo abre así: · Abre el juego así: · Solo corre mientras la uses. · La primera vez verás la orden exacta. · Ver todo lo que podrá hacer · Solo acéptala de alguien de confianza. · Instalar | Install {nombre}? · Made by {autor}, version {v} · It doesn’t say who made it. Version {v} · It says “{autor}” made it, but it doesn’t come with Burbuja. Version {v} · It only brings instructions. Nothing runs. · Changes how your game opens · Opens {programa} and presses its buttons for you · Runs a sealed server on your PC · Opens a program with your permissions · It will open {programa}, which you choose, with the same permissions as you. · It opens it like this: · Opens the game like this: · It only runs while you use it. · The first time, you’ll see the exact command. · See everything it could do · Only accept it from someone you trust. · Install |
 | instalar, lo que podrá hacer: la primera palabra y lo que sigue | Puede · No puede · leer tus archivos. · leer y cambiar tus archivos. · salir a internet. · recibir a los de tu burbuja en estos puertos de tu PC: {puertos}. | Can · Can’t · read your files. · read and change your files. · reach the internet. · let your bubble in, on these ports of your PC: {puertos}. |
 | instalar, lo que Burbuja llena sola en una orden | IP de quien aloja · tu IP · tu nombre · nombre de quien aloja · red de tu burbuja | the host’s IP · your IP · your name · the host’s name · your bubble’s network |
 | instalar, la que comparte alguien | Te la comparte {nombre}. | {nombre} is sharing it with you. |
@@ -460,17 +525,17 @@ comillas (“ ”), no los de la máquina de escribir.
 | programa de cápsula | ¿Encender {programa}? · Se va a correr exactamente esto: · Va a tener los mismos permisos que tú. Se cierra al salir de la burbuja. · Encender · Elegir otro archivo | Start {programa}? · This is exactly what will run: · It will have the same permissions as you. It closes when you leave the bubble. · Start · Choose another file |
 | cómo jugar | Cómo jugar {juego} · Servidor encendiendo… · Servidor listo · El servidor se cayó · Volver a encender · Lo que dice el servidor · Quitar de la burbuja · Cambiar de juego · No es este programa | How to play {juego} · Server starting… · Server ready · The server crashed · Start again · What the server says · Take out of the bubble · Change the game · That’s not the right program |
 | cómo jugar, si nadie aloja | Todavía nadie aloja. Si alojas tú, se hace así: · Todavía nadie aloja. Si aloja {nombre}, se hace así: | Nobody is hosting yet. If you host, do this: · Nobody is hosting yet. If {nombre} hosts, do this: |
-| escudo | Desde esta burbuja solo se puede llegar a: · Nada de tu PC está a la vista. · Siempre cerrado: archivos compartidos, escritorio remoto y servicios del sistema. · Siguen cerrados: {programas} · Lo de arriba ya estaba abierto cuando entraste: sigue cerrado hasta que tú lo abras. · 1 intento detenido · {n} intentos detenidos · Probar la red · Te oyeron: {nombres} · Nadie te oyó. Revisa que los demás tengan la red activada. · El Firewall de Windows bloquea {programa}: los demás no van a ver tu partida. | From this bubble, people can only reach: · Nothing on your PC is in sight. · Always closed: shared files, remote desktop and system services. · Still closed: {programas} · What’s above was already open when you came in: it stays closed until you open it. · 1 attempt stopped · {n} attempts stopped · Test the network · They heard you: {nombres} · Nobody heard you. Check that the others turned on the network. · Windows Firewall is blocking {programa}: the others won’t see your match. |
+| escudo | Desde esta burbuja solo se puede llegar a: · Nada de tu PC está a la vista. · Siempre cerrado: archivos compartidos, escritorio remoto y servicios del sistema. · Siguen cerrados: {programas} · Lo de arriba ya estaba abierto cuando entraste: sigue cerrado hasta que tú lo abras. · 1 intento detenido · {n} intentos detenidos · Probar la red · Te oyeron: {nombres} · Nadie te oyó. Revisa que los demás tengan la red activada. · El Firewall de Windows bloquea {programa}: los demás no van a ver tu partida. · En Windows busca “Permitir una aplicación a través del Firewall” y marca {programa}. | From this bubble, people can only reach: · Nothing on your PC is in sight. · Always closed: shared files, remote desktop and system services. · Still closed: {programas} · What’s above was already open when you came in: it stays closed until you open it. · 1 attempt stopped · {n} attempts stopped · Test the network · They heard you: {nombres} · Nobody heard you. Check that the others turned on the network. · Windows Firewall is blocking {programa}: the others won’t see your match. · In Windows, search for “Allow an app through Windows Firewall” and check {programa}. |
 | escudo, aviso | La sala no ve {programa}, que ya tenías abierto. ¿Es el juego? · Dejarlo pasar | The room can’t see {programa}, which you already had open. Is it the game? · Let it through |
-| tú, qué es cada conexión | Directa entre ustedes siempre que se puede. Tu dirección de internet (IP) no es pública: solo quienes estén en tu burbuja podrían averiguarla. · Todo da la vuelta por un faro, una computadora de internet: en la burbuja nadie ve tu dirección (IP), pero los juegos rápidos se sienten mal. | Direct between you whenever possible. Your internet address (IP) isn’t public: only the people in your bubble could find it out. · Everything takes a detour through a lighthouse, a computer on the internet: nobody in the bubble sees your address (IP), but fast games won’t play well. |
+| tú, qué es cada conexión | Burbuja busca sola el camino que menos tarda: directo entre ustedes o por un faro. Tu dirección de internet (IP) no es pública: solo quienes estén en tu burbuja podrían averiguarla. · En tu burbuja nadie puede averiguar tu dirección (IP). Todo pasa por un faro, una computadora de internet, y Burbuja usa el que les quede mejor: a veces tarda casi lo mismo que Rápida y a veces más. | Burbuja finds the quickest path on its own: direct between you or through a lighthouse. Your internet address (IP) isn’t public: only the people in your bubble could find it out. · Nobody in your bubble can find out your address (IP). Everything goes through a lighthouse, a computer on the internet, and Burbuja uses the one that suits you both best: sometimes it’s almost as quick as Fast, and sometimes slower. |
 | tú, cambiarla con una burbuja abierta: a Oculta · a Rápida | Vale desde tu próxima burbuja: quienes están aquí ya pueden ver tu conexión. · Vale desde tu próxima burbuja: en esta tu conexión sigue oculta. | It applies from your next bubble: the people here can already see your connection. · It applies from your next bubble: in this one your connection stays hidden. |
-| conexión oculta, aviso | Tu conexión está oculta, y por eso va más lenta. · Pasar a rápida | Your connection is hidden, and that makes it slower. · Switch to fast |
+| conexión oculta, aviso | Tu conexión está oculta. Si el juego se siente lento, prueba con Rápida. · Pasar a rápida | Your connection is hidden. If the game feels slow, try Fast. · Switch to fast |
 | actualizar | Esta Burbuja es más nueva que la de tu menú Inicio. · Actualizarla | This Burbuja is newer than the one in your Start menu. · Update it |
 | la abierta no contesta | Burbuja ya está abierta, pero no contesta. Ciérrala y toca Aceptar para abrirla otra vez. | Burbuja is already open, but it isn’t responding. Close it, then click OK to open it again. |
 | versión nueva | **Abriste una versión más nueva.** ¿Cerrar esta y pasar a ella? · Cerrar y pasar · Ahora no | **You opened a newer version.** Close this one and switch to it? · Close and switch · Not now |
 | versión publicada | Hay una versión nueva de Burbuja. · Actualizar · Bajando… {n} % · Abriendo la versión nueva… · No se pudo actualizar. · Abrir la página · La versión nueva ya está lista. | There’s a new version of Burbuja. · Update · Downloading… {n}% · Opening the new version… · Couldn’t update. · Open the website · The new version is ready. |
 | tú, versiones | Avisarme de versiones nuevas · Una vez al día, Burbuja le pregunta a GitHub si hay una. | Tell me about new versions · Once a day, Burbuja asks GitHub if there is one. |
-| tú | Tu nombre · Sonidos · Mar de fondo · Luz · Auto · Día · Noche · Idioma · Conexión · Rápida · Oculta, más lenta · Avisarme de versiones nuevas · Más ajustes · Calidad de imagen · Alta · Media · Baja · Faro propio · Puerto fijo · Quitar Burbuja de esta PC | Your name · Sounds · Sea in the background · Light · Auto · Day · Night · Language · Connection · Fast · Hidden, slower · Tell me about new versions · More settings · Image quality · High · Medium · Low · Your own lighthouse · Fixed port · Remove Burbuja from this PC |
+| tú | Tu nombre · Sonidos · Mar de fondo · Luz · Auto · Día · Noche · Idioma · Conexión · Rápida · Oculta, a veces más lenta · Avisarme de versiones nuevas · Más ajustes · Calidad de imagen · Alta · Media · Baja · Faro propio · Puerto fijo · Quitar Burbuja de esta PC | Your name · Sounds · Sea in the background · Light · Auto · Day · Night · Language · Connection · Fast · Hidden, sometimes slower · Tell me about new versions · More settings · Image quality · High · Medium · Low · Your own lighthouse · Fixed port · Remove Burbuja from this PC |
 | quitar | Se va de tus programas y del menú Inicio. Tu perfil y tus amigos se quedan guardados por si vuelves. · Borrar también mi perfil y mis amigos · No se puede deshacer: si vuelves, tendrás otro número. | It leaves your programs and the Start menu. Your profile and friends stay saved in case you come back. · Also delete my profile and friends · This can’t be undone: if you come back, you’ll have a different number. |
 | quitar, con el perfil | Se va de tus programas y del menú Inicio, junto con tu perfil y tus amigos. | It leaves your programs and the Start menu, along with your profile and friends. |
 | quitar, sin copia instalada | Se quita lo que Burbuja dejó en esta PC. Tu perfil y tus amigos se quedan guardados por si vuelves. · Se quita lo que Burbuja dejó en esta PC, junto con tu perfil y tus amigos. | What Burbuja left on this PC goes away. Your profile and friends stay saved in case you come back. · What Burbuja left on this PC goes away, along with your profile and friends. |
@@ -512,6 +577,11 @@ Problemas, por código:
 | JuegoSinPermiso | {dato} no abrió porque dijiste que no al permiso. | {dato} didn’t open because you said no to the permission. |
 | YaAlojan | {dato} llegó primero. | {dato} got there first. |
 | JuegoTarda | {dato} tarda en abrir. Mientras tanto, puede alojar otra persona. | {dato} is taking a while to open. Meanwhile, someone else can host. |
+| ArchivoNoSirve | Ese archivo no es de un juego que se pueda abrir, o ya no está. | That file isn’t from a game that can be opened, or it’s gone. |
+| NoEmpezo | No empezó: falta {dato}. | It didn’t start: {dato} is missing. |
+| CerroLaPartida | {dato} cerró la partida. | {dato} closed the match. |
+| SeCortoLaPartida | Se cortó la conexión con la partida de {dato}. | You lost the connection to {dato}’s match. |
+| OtroJuego | Ese no es el juego de esta partida, o es de otra región. | That isn’t this match’s game, or it’s from another region. |
 | CapsulaNoSirve | Esa cápsula tiene un error: {dato}. | That capsule has a problem: {dato}. |
 | CapsulaPesada | Esa cápsula pesa más de 250 KB y así no se puede mandar. | That capsule is larger than 250 KB, too big to send. |
 | CapsulaFallo | El servidor de la cápsula se cayó. | The capsule’s server crashed. |

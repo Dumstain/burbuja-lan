@@ -30,7 +30,8 @@ pub fn hoja(ui: &mut Ui, v: &mut Vista, m: &mut Memo) {
     for p in &escudo.bloqueados_por_windows {
         let programa = p.file_name().unwrap_or(p.as_os_str()).to_string_lossy();
         entrada(ui, n, |ui| {
-            con_icono(ui, Icono::Atencion, &t.firewall_bloquea(&programa), c.ojo)
+            con_icono(ui, Icono::Atencion, &t.firewall_bloquea(&programa), c.ojo);
+            texto(ui, &t.firewall_se_arregla(&programa));
         });
         n += 1;
     }

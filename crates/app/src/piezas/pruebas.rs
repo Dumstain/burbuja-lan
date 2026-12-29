@@ -7,6 +7,7 @@ use eframe::egui::{
 use std::{cell::Cell, sync::Arc};
 
 mod botones;
+mod esquina;
 mod hojas;
 mod partes;
 

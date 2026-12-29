@@ -1,6 +1,6 @@
 //! La pestaña de las cápsulas: la repisa, lo que hay cuando no se tiene ninguna, y la pregunta antes de quitar una.
 use super::{
-    Memoria, PorQuitar, VidrioVisto,
+    Hoja, Memoria, PorQuitar, VidrioVisto,
     ajeno::como_se_llama,
     de_cerca,
     juegos::{flecha, llano, nada_con_ese_nombre},
@@ -15,7 +15,7 @@ use crate::{
     },
     letra::{Peso, trabajo},
     piezas::{
-        Gel, Toque, a_la_medida, bruma,
+        Esquina, Gel, Toque, a_la_medida, bruma,
         capsula::{self, Adentro, Pose, Tono, tonos},
         enfocar, entrada, estampa, lista_con_respiro, medido, parrafo, poner, que_baja, renglon_de,
     },
@@ -287,7 +287,8 @@ fn reparte(n: usize) -> (usize, f32) {
     }
 }
 
-/// La repisa. Tocar una la enseña de cerca: nunca cambia lo que se está jugando. Las flechas pasan a la vecina.
+/// La repisa. Tocar una la enseña de cerca: nunca cambia lo que se está jugando. Las que instaló la persona llevan su basurero. Las
+/// flechas pasan a la vecina.
 fn repisa(ui: &mut Ui, v: &mut Vista, m: &mut Memoria, mias: &[&Capsula]) {
     let e = Estilo::de(ui.ctx());
     let tonos = tonos(v.e.capsulas.iter().map(|c| c.nombre.as_str()));
@@ -344,27 +345,44 @@ fn repisa(ui: &mut Ui, v: &mut Vista, m: &mut Memoria, mias: &[&Capsula]) {
                     pos2(x, piso - alto),
                     pos2(x + paso, piso + BAJO_LA_TABLA + rotulo.alto()),
                 );
-                let t = Toque::nuevo(ui, zona, id, true, &rotulo.completo, Role::Button);
+                let mut t = Toque::nuevo(ui, zona, id, true, &rotulo.completo, Role::Button);
                 let i = n * columnas + k;
                 if t.r.has_focus()
                     && let Some(a) = flecha(ui, id, i, lista.len(), columnas)
                 {
                     pasa = lista.get(a);
                 }
-                let asoma = if usa { 0. } else { t.encima.max(t.foco) };
-                let pose = Pose {
-                    burbuja: en_su_burbuja(ui, id, usa),
-                    vaho: con_vaho(ui, id, !usa && falta_el_juego(v, c)),
-                    ..Pose::asomada(asoma)
-                };
                 // La de la orilla no saca su burbuja del margen.
                 let margen = caja.left() + capsula::ancho_burbuja(d) / 2.;
                 let x = x + paso / 2.;
                 let x = if usa { x.max(margen) } else { x };
+                let burbuja = en_su_burbuja(ui, id, usa);
+                let asomada = |cuanto: f32| Pose {
+                    burbuja,
+                    ..Pose::asomada(if usa { 0. } else { cuanto })
+                };
+                let basurero = (!c.incluida).then(|| {
+                    // Va donde queda la tapa ya levantada: así no se mueve bajo el ratón.
+                    let pose = asomada(1.);
+                    let centro = capsula::de_pie(pos2(x, piso), d, &pose);
+                    let esquina = capsula::esquina(centro, d, &pose);
+                    let dice = v.t.quitar_esa_capsula(&como_se_llama(c));
+                    Esquina::nueva(ui, &mut t, esquina, Icono::Basura, &dice)
+                });
+                let asoma = basurero.as_ref().map_or(0., |b| b.asoma);
+                let pose = Pose {
+                    vaho: con_vaho(ui, id, !usa && falta_el_juego(v, c)),
+                    ..asomada(t.encima.max(t.foco).max(asoma))
+                };
                 let centro = capsula::de_pie(pos2(x, piso), d, &pose);
-                if t.r.clicked() {
+                let quita = basurero.as_ref().is_some_and(|b| b.tocada);
+                if quita || t.r.clicked() {
                     // Al regresar, el foco vuelve a ella.
                     ui.memory_mut(|m| m.request_focus(id));
+                }
+                if quita {
+                    preguntar_si_se_quita(v, m, c);
+                } else if t.r.clicked() {
                     m.vidrio = Some(VidrioVisto {
                         id: c.id.clone(),
                         centro,
@@ -372,14 +390,14 @@ fn repisa(ui: &mut Ui, v: &mut Vista, m: &mut Memoria, mias: &[&Capsula]) {
                     });
                     de_cerca::abrir(v, m, c);
                 }
-                puestas.push((*c, t, pose, x, rotulo));
+                puestas.push((*c, t, basurero, pose, x, rotulo));
             }
             if !se_ve {
                 return;
             }
-            let centros: Vec<f32> = puestas.iter().map(|p| p.3).collect();
+            let centros: Vec<f32> = puestas.iter().map(|p| p.4).collect();
             capsula::tabla(ui.painter(), caja.x_range(), piso, &centros, d);
-            for (c, t, pose, x, rotulo) in puestas {
+            for (c, t, basurero, pose, x, rotulo) in puestas {
                 let suyo = v.e.capsulas.iter().position(|otra| otra.id == c.id);
                 let tono = suyo.and_then(|i| tonos.get(i).copied());
                 let adentro = lleva(v, c, tono.unwrap_or(Tono::de(&c.nombre)));
@@ -391,6 +409,9 @@ fn repisa(ui: &mut Ui, v: &mut Vista, m: &mut Memoria, mias: &[&Capsula]) {
                 let vidrio = capsula::caja(centro, chica, &pose);
                 t.anillo(p, &e, vidrio, vidrio.width() / 2.);
                 rotulo.pintar(p, pos2(x, piso + BAJO_LA_TABLA));
+                if let Some(b) = basurero {
+                    b.pintar(p, &e, Vec2::ZERO);
+                }
             }
         });
     }
@@ -586,6 +607,24 @@ fn disco(p: &Painter, e: &Estilo, centro: Pos2, lleva: &Adentro) {
 }
 
 // --- Quitar una ---
+
+/// Pregunta antes de quitarla. Con «Ahora no» se regresa a donde se pidió.
+pub fn preguntar_si_se_quita(v: &mut Vista, m: &mut Memoria, c: &Capsula) {
+    m.por_quitar = Some(PorQuitar {
+        id: c.id.clone(),
+        nombre: como_se_llama(c),
+        vecina: vecina(v, c),
+    });
+    v.pedir(Pedido::Preguntar(Hoja::QuitarCapsula));
+}
+
+/// La que toma su lugar en la repisa si se quita, o la de antes si era la última.
+fn vecina(v: &Vista, c: &Capsula) -> Option<String> {
+    let mias = mias(v);
+    let i = mias.iter().position(|otra| otra.id == c.id)?;
+    let otra = mias.get(i + 1).or_else(|| mias.get(i.checked_sub(1)?))?;
+    Some(otra.id.clone())
+}
 
 /// Quitar una cápsula: sin su archivo no hay regreso.
 pub fn quitar(ui: &mut Ui, v: &mut Vista, que: Option<&PorQuitar>) {

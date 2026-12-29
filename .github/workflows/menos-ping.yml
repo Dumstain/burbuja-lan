@@ -1,0 +1,113 @@
+# A mano. Dos máquinas, Linux y Windows, juntas por internet y con el faro de Burbuja de verdad: que los paquetes vayan solos por donde se
+# llega antes, y que vuelvan si ese faro se cae. A los de n0 no se les deja pasar, así que también enseña que Burbuja funciona sin ellos.
+# Es una sola pareja unos minutos: contra ese faro, nada de carga. Cómo se cuida el enlace de la sala: ver red-real.yml.
+name: Menos ping
+on:
+  workflow_dispatch:
+    inputs:
+      compilado:
+        description: Número de una corrida de hoy de «Red real», de donde salen los programas
+        type: string
+        required: true
+      al_reves:
+        description: Que abra Windows. La de Linux es la del camino lento, y no es lo mismo que sea quien llama o quien contesta
+        type: boolean
+        default: false
+permissions: {}
+concurrency:
+  group: menos-ping-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  DE_N0: use1-1 usw1-1 euc1-1 aps1-1
+jobs:
+  par:
+    name: Quien ${{ matrix.papel }}
+    strategy:
+      fail-fast: false
+      matrix:
+        papel: [abre, entra]
+    runs-on: ${{ (matrix.papel == 'abre') != inputs.al_reves && 'ubuntu-22.04' || 'windows-2025' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # Para bajar los programas, y para ver si ya está el enlace.
+      actions: read
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Bibliotecas del sistema
+        if: runner.os == 'Linux'
+        run: |
+          sudo bash herramientas/linux-dependencias.sh
+          sudo modprobe sch_netem || { sudo apt-get install -y "linux-modules-extra-$(uname -r)"; sudo modprobe sch_netem; }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: "burbuja-${{ runner.os == 'Linux' && 'linux' || 'windows' }}", path: programa, run-id: "${{ inputs.compilado }}", github-token: "${{ github.token }}" }
+      - name: Sin los faros de n0 (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          for f in $DE_N0; do
+            for ip in $(getent ahostsv4 "$f.relay.n0.iroh.link" | awk '{print $1}' | sort -u); do sudo iptables -I OUTPUT -d "$ip" -j DROP; done
+          done
+      - name: Sin los faros de n0 (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ips = $env:DE_N0.Split(' ') | ForEach-Object { [Net.Dns]::GetHostAddresses("$_.relay.n0.iroh.link") } | ForEach-Object { "$_" } | Sort-Object -Unique
+          New-NetFirewallRule -DisplayName 'Sin los faros de n0' -Direction Outbound -Action Block -RemoteAddress $ips | Out-Null
+      - name: Solo queda el nuestro
+        run: |
+          for f in $DE_N0; do
+            if curl -s -m 5 -o /dev/null "https://$f.relay.n0.iroh.link/ping"; then echo "::error::$f sigue ahí"; exit 1; fi
+          done
+          curl -sf -m 10 -o /dev/null https://mx1.faros.burbujalan.com/ping || { echo "::error::El faro de Burbuja no contesta"; exit 1; }
+      - name: Preparar la orden
+        run: |
+          if [[ $RUNNER_OS == Windows ]]; then
+            echo 'ORDEN=python -u pruebas/menos_ping.py --programa programa/burbuja.exe' >> "$GITHUB_ENV"
+          else
+            chmod +x programa/burbuja
+            echo 'ORDEN=sudo python3 -u pruebas/menos_ping.py --programa programa/burbuja --manda' >> "$GITHUB_ENV"
+          fi
+      # GitHub cierra lo que comparte la consola de un paso cuando el paso termina: nace sin ella.
+      - name: Abrir la burbuja (sigue corriendo)
+        if: matrix.papel == 'abre'
+        run: |
+          py=python3; [[ $RUNNER_OS == Windows ]] && py=python
+          $py - $ORDEN abre --datos datos --enlace enlace.txt --informe informe.json <<'P'
+          import os, subprocess, sys
+          suelta = {"creationflags": 0x208} if os.name == "nt" else {"start_new_session": True}
+          with open("abre.log", "wb") as f:
+              subprocess.Popen(sys.argv[1:], stdin=subprocess.DEVNULL, stdout=f, stderr=f, **suelta)
+          P
+          for _ in $(seq 150); do if [[ -e enlace.txt || -e informe.json ]]; then break; fi; sleep 2; done
+          [[ -e enlace.txt ]] || { cat abre.log; exit 1; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.papel == 'abre'
+        with: { name: "enlace-${{ github.run_attempt }}", path: enlace.txt, retention-days: 1 }
+      - name: Esperar a que termine
+        if: matrix.papel == 'abre'
+        run: |
+          for _ in $(seq 600); do if [[ -e informe.json ]]; then break; fi; sleep 2; done
+          sleep 2; cat abre.log
+          grep -q '^ "bien": true' informe.json
+      - name: Esperar el enlace
+        if: matrix.papel == 'entra'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOMBRE: enlace-${{ github.run_attempt }}
+        run: |
+          for _ in $(seq 60); do
+            hay=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$NOMBRE" --jq .total_count || echo 0)
+            if [[ "$hay" != 0 ]]; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::Quien abre no subió el enlace en 10 minutos"
+          exit 1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: matrix.papel == 'entra'
+        with: { name: "enlace-${{ github.run_attempt }}" }
+      - name: Entrar
+        if: matrix.papel == 'entra'
+        run: $ORDEN entra --datos datos --enlace enlace.txt --informe informe.json

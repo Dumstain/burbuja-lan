@@ -63,7 +63,7 @@ fn con_uno_sin_tarjeta_se_dice_quien_y_nunca_que_estan_en_la_misma_red() {
     assert_eq!(llega, "Esperando a Diego…");
     let mut e = estado("sala");
     e.sala.as_mut().unwrap().ocultando_ip = true;
-    let oculta = "Están en la misma red. Tu conexión está oculta y va más lenta.";
+    let oculta = "Están en la misma red. Tu conexión está oculta y a veces va más lenta.";
     assert_eq!(frase(&e, t()), oculta);
     // Y si no queda nadie, sí.
     let todos = con(|g| g.iter_mut().for_each(|m| m.camino = Camino::Perdido));
@@ -375,6 +375,12 @@ fn el_gel_de_cada_situacion() {
         abierto: false,
     });
     assert_eq!(dice(&e), "¿Dónde está Cometa?");
+    // Sé cuál es, pero ya no está donde estaba. Si ya corre, da igual.
+    let mut e = estado("juego-perdido");
+    assert_eq!(dice(&e), "¿Dónde está Isla de Cubos?");
+    let j = e.sala.as_mut().unwrap().juego.as_mut().unwrap();
+    j.abierto = true;
+    assert_eq!(dice(&e), "Alojar");
     // Mientras se abre no hay nada que tocar.
     for escena in ["juego", "creada", "jugando"] {
         let mut e = estado(escena);

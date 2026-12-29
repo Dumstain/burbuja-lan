@@ -20,7 +20,7 @@ from windows.puesto import DESCARGADA, guardar_registro, puesto
 from windows.puntos_hojas import abrir_la_primera, hojas_de_la_casa, hojas_de_la_sala, sin_grafica, solo_teclado
 from windows.puntos_medidas import al_150, gasto, pantallas, tamanos
 from windows.puntos_pc import copia_y_enlaces, en_el_menu_inicio, quitarla
-from windows.puntos_red import a_la_fuerza, con_la_equis, enlace_en_mi_sala, mi_burbuja, salir_de_la_burbuja, un_juego, vueltas
+from windows.puntos_red import a_la_fuerza, con_la_equis, enlace_en_mi_sala, mi_burbuja, salir_de_la_burbuja, tras_el_permiso, un_juego, vueltas
 from windows.sistema import Diario, burbujas, tapar, ventanas
 
 PUNTOS = {
@@ -44,6 +44,7 @@ SECCIONES = {
     "sin-grafica": ("0", sin_grafica), "abrir": ("1", abrir_la_primera), "hojas-casa": ("4", hojas_de_la_casa), "burbuja": ("2", mi_burbuja),
     "hojas-sala": ("4", hojas_de_la_sala), "juego": ("3", un_juego), "enlace-en-sala": ("6", enlace_en_mi_sala), "copia": ("6", copia_y_enlaces),
     "menu": ("7", en_el_menu_inicio), "quitar": ("9", quitarla), "teclado": ("4", solo_teclado), "salir": ("5", salir_de_la_burbuja),
+    "permiso": ("2", tras_el_permiso),
     "fuerza": ("8", a_la_fuerza), "equis": ("10", con_la_equis), "vueltas": ("5", vueltas), "gasto": ("12", gasto), "tamanos": ("11", tamanos),
     "pantallas": ("11", pantallas), "escala": ("11", al_150),
 }

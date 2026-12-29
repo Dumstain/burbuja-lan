@@ -180,9 +180,11 @@ impl Cerebro {
                     imagen: g.imagen.clone(),
                     capsula: self
                         .tienda
-                        .para_juego(g.juego.programa.as_deref(), g.juego.steam)
+                        .para_juego(g.juego.ejecutable().as_deref(), g.juego.steam)
                         .map(Into::into),
                     usado: g.usado,
+                    carpetas: g.juego.ultimas_carpetas(),
+                    falta: self.faltan.contains(&g.juego.id),
                 })
                 .collect(),
             capsulas: self
@@ -222,6 +224,7 @@ impl Cerebro {
                         anfitrion: p.id == s.anfitrion,
                         camino: p.camino(limite),
                         oculta: p.senas.sin_ip(),
+                        puente_mas_rapido: p.atajo.si_va().is_some(),
                         ms: p.ms,
                         trafico: p.trafico,
                         con_tarjeta: p.como.con_tarjeta,
@@ -266,7 +269,11 @@ impl Cerebro {
                 nombre: c.nombre().into(),
                 pasos: self
                     .datos_de_sala()
-                    .map(|d| c.pasos(&d, idioma))
+                    .map(|d| match self.capsula_que_vale() {
+                        // La mía dice cuáles son para cuando Burbuja no puede.
+                        Some(p) if self.lleva_piloto() => p.manifiesto.pasos(&d, idioma),
+                        _ => c.pasos(&d, idioma),
+                    })
                     .unwrap_or_default(),
                 entrada: self.entrada(),
                 servidor: c.servidor,
@@ -276,6 +283,7 @@ impl Cerebro {
             oferta: self.oferta(s),
             // Mientras no nazca, nacerá como digan los ajustes.
             ocultando_ip: s.ocultando_ip.unwrap_or(self.ajustes.ocultar_ip),
+            piloto: self.foto_del_piloto(s),
         }
     }
 }

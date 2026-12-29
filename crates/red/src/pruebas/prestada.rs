@@ -111,6 +111,19 @@ fn el_faro_es_solo_para_quien_no_va_directo() {
     assert!(en(0).is_empty(), "se fue");
 }
 
+/// Quien va en Oculta, y el segundo cable de cualquiera: por ellos no se despierta a nadie.
+#[tokio::test]
+async fn sin_saber_su_ip_no_se_avisa() {
+    let (registro, id) = (sala(), Llave::nueva().id());
+    registro.agregar(id);
+    let aviso = || timeout(Duration::from_millis(50), registro.falta_faro.notified());
+    registro.lejos(&id, true);
+    assert!(aviso().await.is_err());
+    registro.recordar_ip(&id, "189.203.1.1".parse().unwrap());
+    registro.lejos(&id, true);
+    assert!(aviso().await.is_ok());
+}
+
 #[test]
 fn tras_un_corte_se_vuelve_a_pedir_pronto() {
     let mut espera = 60;

@@ -4,7 +4,7 @@ use crate::{
     iconos::{self, Icono, TRAZO},
     interfaz::{
         escenario::detalle,
-        identidad, palabras,
+        identidad, palabras, partida,
         vista::{Pedido, Vista, colores, copiar, fila},
     },
     letra::Peso,
@@ -39,6 +39,13 @@ pub fn hoja(ui: &mut Ui, v: &mut Vista, id: Id) {
             lineas.push((Icono::Atencion, t.pidele_red.into(), c.ojo));
         } else if palabras::aloja(s, id) {
             lineas.push((Icono::Casa, t.aloja_la_partida.into(), c.honda));
+        } else if let Some(p) = partida::suyo(s, id) {
+            let (dice, mal) = partida::junto_a(s, p, v.e.yo.id, t);
+            lineas.push(match (partida::esta_bien(p), mal) {
+                (true, _) => (Icono::Palomita, dice, c.bien),
+                (_, true) => (Icono::Atencion, dice, c.ojo),
+                _ => (Icono::Mando, dice, c.suave),
+            });
         } else if palabras::esta_listo(m) && s.juego.is_some() {
             lineas.push((Icono::Palomita, t.listo.into(), c.bien));
         }
@@ -173,6 +180,7 @@ fn por_que_faro(s: &Sala, m: &Miembro, t: &Frases) -> Option<&'static str> {
         (true, true) => t.faro_por_los_dos,
         (true, false) => t.faro_por_mi,
         (false, true) => t.faro_por_su,
+        (false, false) if m.puente_mas_rapido => t.faro_por_rapido,
         (false, false) => t.faro_por_modem,
     })
 }

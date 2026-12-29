@@ -44,8 +44,9 @@ Computers connect directly to each other. That's why it's fast, and why you shou
 
 - **Your IP address isn't public.** Burbuja never shows or publishes it, and it isn't in your number or your links. Only the people in a bubble with you could
   find it out; your other friends can't.
-- **Your connection can be Fast or Hidden.** Out of the box it's Fast: direct whenever possible. On "Hidden, slower" everything takes a detour through a lighthouse, a
-  public computer on the internet: nobody in the bubble sees your IP, but fast games won't play well. Choose it under **You**, before you enter.
+- **Your connection can be Fast or Hidden.** Out of the box it's Fast: direct whenever possible. On "Hidden,
+  sometimes slower" nobody in the bubble can find out your IP: everything goes through a lighthouse, a public computer on the internet. Burbuja uses the one that
+  suits you both best, so sometimes it's almost as quick as Fast, and sometimes slower. Choose it under **You**, before you enter.
 - **The lighthouse also introduces the computers.** It sees their addresses, never what they send: every connection is encrypted and the lighthouse doesn't have the key. If
   two computers can't connect directly, what they send goes through it, with more lag, or through the computer of whoever opened the bubble, who could read it.
 - **The Shield decides what can be reached on your PC.** Your games get through, and so does what you open once you're inside. Everything else stays closed:

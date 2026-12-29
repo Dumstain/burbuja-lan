@@ -17,8 +17,8 @@ Usar
   crear una tarjeta de red y dejarla pasar por el firewall. Las dos cosas duran lo que dura la burbuja.
 
 Es para gente de confianza
-  Quienes entran contigo a una burbuja podrían averiguar tu dirección IP. Con la conexión en "Oculta, más lenta",
-  que se elige en Tú antes de entrar, no; pero los juegos rápidos se sienten mal.
+  Quienes entran contigo a una burbuja podrían averiguar tu dirección IP. Con la conexión en
+  "Oculta, a veces más lenta", que se elige en Tú antes de entrar, no: todo pasa por un faro, y a veces tarda más.
 
 Quitar
   Con el .deb:      sudo apt remove burbuja-lan
@@ -37,4 +37,5 @@ In English
   password (it may remember it for a few minutes): it creates a network card and lets it through the firewall, both only
   while the bubble lasts.
   Play with people you trust: whoever shares a bubble with you could learn your IP address unless you set
-  your connection to "Hidden, slower", under You, before you enter; fast games won't play well that way.
+  your connection to "Hidden, sometimes slower", under You, before you enter: everything goes through a
+  lighthouse, and that's sometimes slower.

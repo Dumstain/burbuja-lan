@@ -1,5 +1,5 @@
 //! Palabras sobre la escena: rótulos bajo las burbujas, lo que alguien dice y la frase de estado.
-use super::{alrededor, poner, renglon_de};
+use super::{alrededor, poner, renglon_de, tinta};
 use crate::{
     letra::{self as tipo, Peso},
     resorte::entra,
@@ -7,7 +7,7 @@ use crate::{
     vidrio::{Vidrio, sombras_de_hoja},
 };
 use eframe::egui::{
-    Align2, Color32, Galley, Mesh, Painter, Pos2, Rect, Shape, Stroke, Ui, Vec2, pos2, vec2,
+    Align, Align2, Color32, Galley, Mesh, Painter, Pos2, Rect, Shape, Stroke, Ui, Vec2, pos2, vec2,
 };
 use std::sync::Arc;
 
@@ -261,17 +261,24 @@ fn mitades(texto: &str) -> Option<[&str; 2]> {
 /// La frase de estado del techo. Su niebla es un óvalo muy ancho y tenue: en lo alto del cielo cualquier borde se nota.
 pub fn frase(p: &Painter, centro: Pos2, texto: &str, ancho: f32) -> Rect {
     let e = Estilo::de(p.ctx());
-    let g = renglon_de(p, texto, Peso::Normal, letra::TEXTO, e.c.rotulo, ancho);
-    let nucleo = Rect::from_center_size(centro, vec2(g.size().x * 0.72, 2.));
+    let armar = |ancho, renglones| {
+        let id = Peso::Normal.id(letra::TEXTO);
+        let mut t = tipo::trabajo(texto, id, e.c.rotulo, ancho, renglones);
+        t.halign = Align::Center;
+        p.layout_job(t)
+    };
+    let mut g = armar(ancho, 1);
+    if g.elided {
+        // En dos renglones casi iguales, no uno lleno y una palabra suelta.
+        let entera = armar(f32::INFINITY, 1).size().x;
+        g = armar(ancho.min(entera * 0.6), 2);
+    }
+    let caja = Rect::from_center_size(centro, g.size());
+    let nucleo = Rect::from_center_size(centro, vec2(caja.width() * 0.72, caja.height() - 21.));
     Vidrio::bruma(1., 62., e.c.niebla.gamma_multiply(0.8)).pintar(p, &e.vidriera, nucleo);
-    poner(
-        p,
-        centro,
-        Align2::CENTER_CENTER,
-        g,
-        letra::TEXTO,
-        e.c.rotulo,
-    )
+    let caja = caja.translate(vec2(0., tipo::ajuste_optico(letra::TEXTO)));
+    tinta(p, caja.center_top(), g, e.c.rotulo);
+    caja
 }
 
 /// Lo que dura un dicho antes de reventar: seis segundos y, si es largo, lo que haga falta para leerlo.

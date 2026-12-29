@@ -14,8 +14,8 @@ use crate::{
     texto::{esencia, se_parecen},
 };
 use ::capsulas::Manifiesto;
-use ::juegos::{ErrorAbrir, ErrorAgregar, Juego, Origen};
-use comun::api::{Codigo, Hora, Problema, Respuesta, Resultado};
+use ::juegos::{ErrorAbrir, Juego, Origen};
+use comun::api::{Codigo, Hora, Problema, Resultado};
 use escudo::Marca;
 use std::{
     cmp::Reverse,
@@ -64,9 +64,18 @@ impl JuegoPuesto {
     pub fn abriendo(&self) -> bool {
         self.abriendo.is_some()
     }
+    /// El mío ahora es otro de la lista: el mismo juego en otra carpeta.
+    pub fn se_mudo(&mut self, a: &str) {
+        self.mio = Some(a.into());
+        (self.proceso, self.abriendo, self.mirado) = (None, None, None);
+    }
     /// Abierto, o en eso.
     pub fn en_curso(&self) -> bool {
         self.abierto || self.abriendo()
+    }
+    /// Ya no se está abriendo.
+    pub fn ya_no_abre(&mut self) {
+        self.abriendo = None;
     }
     /// Era el que se esperaba para seguir alojando.
     pub fn sigue(&mut self) -> bool {
@@ -131,48 +140,6 @@ impl Cerebro {
         self.reconocer_el_de_la_sala();
     }
 
-    pub(super) fn agregar_juego(
-        &mut self,
-        programa: PathBuf,
-        nombre: Option<String>,
-        linea: Option<String>,
-        responde: Responde,
-    ) {
-        let (l, iconos) = (self.o.ludoteca.clone(), self.o.datos.join("iconos"));
-        self.lanzar_pesado(move || {
-            let r = l.agregar(&programa, nombre.as_deref());
-            // Los argumentos los escribió quien hizo el acceso directo: valen solo si la persona ya vio exactamente esos.
-            if let Ok(Some(ajenos)) = r.as_ref().map(Juego::argumentos_ajenos)
-                && linea.as_deref() != Some(ajenos)
-            {
-                let linea = ajenos.to_string();
-                let _ = responde.send(Ok(Respuesta::Argumentos { linea }));
-                return None;
-            }
-            let r = r.map(|j| con_imagen(&*l, j, &iconos));
-            Some(Aviso::Agregado(r, responde))
-        });
-    }
-
-    pub(super) fn juego_agregado(
-        &mut self,
-        r: Result<(Juego, Option<PathBuf>), ErrorAgregar>,
-    ) -> Resultado {
-        let (juego, imagen) = r.map_err(|_| Problema::nuevo(Codigo::JuegoNoEsta))?;
-        let id = juego.id.clone();
-        self.juegos.olvidados.remove(&id);
-        self.juegos.juegos.retain(|g| g.juego.id != juego.id);
-        self.juegos.juegos.push(JuegoGuardado {
-            juego,
-            usado: None,
-            imagen,
-        });
-        self.guardar_juegos();
-        self.cambiaron_mis_juegos();
-        self.reconocer_el_de_la_sala();
-        Ok(Respuesta::Agregado(id))
-    }
-
     pub(super) fn olvidar_juego(&mut self, id: &str) -> Resultado {
         let g = &mut self.juegos;
         if let Some(i) = g.juegos.iter().position(|j| j.juego.id == id) {
@@ -182,6 +149,7 @@ impl Cerebro {
                 g.olvidados.insert(id.into());
             }
             g.elegidos.retain(|_, mio| mio != id);
+            self.faltan.remove(id);
         }
         self.guardar_juegos();
         self.cambiaron_mis_juegos();
@@ -206,7 +174,7 @@ impl Cerebro {
     }
 
     /// El de la sala, si es ese de los míos.
-    fn puesto_mio(&mut self, id: &str) -> Option<&mut JuegoPuesto> {
+    pub(super) fn puesto_mio(&mut self, id: &str) -> Option<&mut JuegoPuesto> {
         let puesto = self.sala.as_mut()?.juego.as_mut();
         puesto.filter(|j| j.mio.as_deref() == Some(id))
     }
@@ -220,7 +188,7 @@ impl Cerebro {
             return falla(Codigo::JuegoNoEsta);
         };
         let ficha = ficha_de(juego);
-        let (programa, steam) = (juego.programa.clone(), juego.steam);
+        let (programa, steam) = (juego.ejecutable(), juego.steam);
         // El que tiene su propia cápsula es otro juego.
         let tiene_otra = self.tienda.para_juego(programa.as_deref(), steam).is_some();
         let Some(s) = &mut self.sala else {
@@ -271,7 +239,7 @@ impl Cerebro {
         indicio(juego, m, self.dicho(&m.nombre))
     }
     fn el_de_la_capsula(&self, m: &Manifiesto) -> Option<(Indicio, &Juego)> {
-        el_de_la_capsula(&self.juegos.juegos, m, self.dicho(&m.nombre))
+        el_de_la_capsula(&self.juegos.juegos, &self.faltan, m, self.dicho(&m.nombre))
     }
 
     /// El de una cápsula, aunque no esté en mi lista. El que ya hay se queda si también es de ella, o si lo eligió la persona y la cápsula
@@ -378,10 +346,15 @@ impl Cerebro {
             return;
         };
         let elegido = self.dicho(&j.ficha.nombre).and_then(|id| self.mi_juego(id));
-        let mio = elegido
-            .or_else(|| reconocer(&self.juegos.juegos, &j.ficha))
-            .or_else(|| self.por_la_capsula(&j.ficha))
-            .map(|j| j.id.clone());
+        let posibles = [
+            elegido,
+            reconocer(&self.juegos.juegos, &self.faltan, &j.ficha),
+            self.por_la_capsula(&j.ficha),
+        ];
+        // El primero que sí esté. Si faltan todos, el primero.
+        let posibles = posibles.into_iter().flatten();
+        let mio = posibles.min_by_key(|j| self.faltan.contains(&j.id));
+        let mio = mio.map(|j| j.id.clone());
         if let Some(j) = self.sala.as_mut().and_then(|s| s.juego.as_mut()) {
             j.mio = mio;
         }
@@ -407,6 +380,9 @@ impl Cerebro {
         if s.juego.is_none() {
             return Err(Problema::con(Codigo::Interno, "no hay juego elegido"));
         }
+        if let Some(j) = self.el_que_falta() {
+            return Err(Problema::con(Codigo::JuegoNoEsta, &j.nombre));
+        }
         let mio = self.mio_en_sala().cloned();
         mio.ok_or_else(|| Problema::nuevo(Codigo::JuegoNoEsta))
     }
@@ -417,6 +393,9 @@ impl Cerebro {
             Ok(j) => j,
             Err(p) => return self.contestar(responde, Err(p)),
         };
+        if self.lleva_piloto() {
+            return self.abrir_con_piloto(juego, responde);
+        }
         let Some(s) = &mut self.sala else { return };
         let Some(puesto) = s.juego.as_mut().filter(|j| !j.en_curso()) else {
             return self.contestar(responde, HECHO);
@@ -456,6 +435,9 @@ impl Cerebro {
                 if let Some(j) = self.puesto_mio(id) {
                     j.abriendo = None;
                     self.revisar_si_alojo();
+                }
+                if matches!(e, ErrorAbrir::NoEsta) {
+                    self.se_perdio(id);
                 }
                 let nombre = self.mi_juego(id).map(|j| j.nombre.clone());
                 let codigo = match e {
@@ -497,8 +479,10 @@ impl Cerebro {
             return;
         };
         let (n, l) = (s.n, self.o.ludoteca.clone());
+        // El proceso de un Flatpak no se reconoce por su programa.
+        let vivo = self.emulador_vivo();
         self.lanzar_pesado(move || {
-            let abierto = l.abierto(&juego);
+            let abierto = vivo || l.abierto(&juego);
             Some(Aviso::Sala(
                 n,
                 DeSala::Abierto {

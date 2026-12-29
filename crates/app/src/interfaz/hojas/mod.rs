@@ -5,6 +5,7 @@ mod capsulas;
 mod como_jugar;
 mod compartir;
 mod de_cerca;
+mod emulador;
 mod escudo;
 mod instalar;
 mod invitar;
@@ -43,7 +44,7 @@ pub enum Hoja {
     Invitar,
     Persona(Id),
     Juegos,
-    /// Un juego solo, fuera de una sala.
+    /// El juego de [`juegos::Memo::elegido`].
     UnJuego,
     /// La cápsula de [`Memoria::de_cerca`].
     UnaCapsula,
@@ -106,6 +107,8 @@ pub struct Memoria {
     pub desde: Option<f64>,
     /// Lo que dice el servidor de la cápsula, a la vista.
     pub registro_abierto: bool,
+    /// Los pasos a mano, donde Burbuja maneja el emulador.
+    pub pasos_abiertos: bool,
     /// Amigos que no cupieron en la escena.
     pub sobran: Vec<Id>,
     /// El último vidrio grande que se vio en una hoja. Lo apunta quien lo pinta; al usar esa cápsula, de ahí sale.
@@ -199,6 +202,8 @@ pub struct PorPreguntar {
 pub struct PorAgregar {
     pub ruta: PathBuf,
     pub linea: String,
+    /// El de mi lista que estaría ahí, si no es uno nuevo.
+    pub mueve: Option<String>,
 }
 
 impl Hoja {
@@ -252,7 +257,13 @@ impl Hoja {
                 t.encender_titulo(&suyo.unwrap_or_else(|| nombre_de_archivo(&p.ruta)))
             }),
             Hoja::Atajo => t.atajo_titulo.into(),
-            Hoja::ComoJugar => t.como_jugar(como_jugar::que_juego(v.e)),
+            Hoja::ComoJugar => {
+                let sala = v.e.sala.as_ref();
+                match sala.and_then(|s| s.piloto.as_ref()) {
+                    Some(p) => t.la_partida_en(p.emulador.nombre()),
+                    None => t.como_jugar(como_jugar::que_juego(v.e)),
+                }
+            }
             Hoja::Escudo => t.escudo.into(),
             Hoja::Tu => t.casa_tu.into(),
             Hoja::AntesDeEmpezar => t.antes_de_empezar.into(),
@@ -288,7 +299,7 @@ impl Hoja {
                 ..Pagina::default()
             },
             // Desde la pastilla del juego no hay a dónde volver, y la flecha no sale.
-            Hoja::ComoJugar => Pagina {
+            Hoja::UnJuego | Hoja::ComoJugar => Pagina {
                 volver: Some(t.volver.into()),
                 ..Pagina::default()
             },
@@ -304,9 +315,13 @@ impl Hoja {
     }
 
     pub fn llenar(&self, ui: &mut Ui, parte: Parte, v: &mut Vista, m: &mut Memoria) {
+        let se_abre = m.desde.is_none();
         let desde = *m.desde.get_or_insert(ui.ctx().time());
         let hasta_el_final = parte != Parte::Pie { visto: false };
         v.leida = hasta_el_final && (!self.pregunta() || ya_respiro(ui.ctx(), desde));
+        if matches!(self, Hoja::Juegos | Hoja::UnJuego) {
+            juegos::revisar(ui, v, &mut m.juegos, se_abre);
+        }
         match self {
             Hoja::Agregar => agregar::hoja(ui, v, &mut m.agregar),
             Hoja::Lista => persona::lista_larga(ui, v, &m.sobran),
@@ -354,6 +369,12 @@ impl Hoja {
                     || sala.is_some_and(|s| s.gente.iter().any(|p| p.id == *id))
             }
             Hoja::QuitarAmigo(id) => e.amigos.iter().any(|a| a.id == *id),
+            Hoja::UnJuego => m.juegos.elegido.as_ref().is_some_and(|id| {
+                // Al cambiar de lugar su identificador es otro, y enseguida lo dice el motor.
+                let se_muda =
+                    |a: &Asunto| matches!(a, Asunto::MoverJuego { id: ese, .. } if ese == id);
+                e.juegos.iter().any(|j| j.id == *id) || mandados.alguno(se_muda)
+            }),
             Hoja::UnaCapsula => m.de_cerca.as_ref().is_some_and(mia),
             Hoja::InstalarCapsula => m.por_instalar.as_ref().is_some_and(|p| p.sigue(e)),
             Hoja::QuitarCapsula => m.por_quitar.as_ref().is_some_and(|p| mia(&p.id)),

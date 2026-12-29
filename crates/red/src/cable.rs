@@ -28,7 +28,7 @@ use std::{
 use tokio::{
     sync::{Mutex, OwnedSemaphorePermit, Semaphore, mpsc},
     task::JoinSet,
-    time::timeout,
+    time::{sleep, timeout},
 };
 use tracing::debug;
 
@@ -49,6 +49,8 @@ pub struct OpcionesCable {
     pub ocultar_ip: bool,
     /// Puerto UDP fijo, para quien lo abrió a mano en su módem. Si está ocupado se usa otro.
     pub puerto: Option<u16>,
+    /// Esperar solo en este puente público: el que dijo [`crate::mejor_para_los_dos`]. Si se apaga, se busca otro.
+    pub solo_en: Option<String>,
 }
 
 /// El extremo de una sala: llave nueva cada vez, y se tira al salir.
@@ -97,11 +99,11 @@ impl Cable {
         let mut secreto = Secreto::default();
         secreto.copy_from_slice(&Llave::nueva().secreto()[..16]);
         let registro = Registro::nuevo(false, Limites::default(), HashSet::new());
-        let nuestro = o.puentes.nuestro_puente().await;
+        let (mapa, tiene) = o.puentes.del_cable(o.solo_en.as_deref()).await;
         let armar = |puerto: Option<u16>| -> Result<Builder, Error> {
             let b = o
                 .puentes
-                .constructor(&llave, &protocolo(&secreto), transporte(), nuestro.as_ref())
+                .constructor(&llave, &protocolo(&secreto), transporte(), mapa.clone())
                 .hooks(Portero(registro.clone()));
             if o.ocultar_ip {
                 return Ok(solo_por_puente(b));
@@ -129,8 +131,10 @@ impl Cable {
         let (tx, llegan) = mpsc::channel(16);
         let mut tareas = JoinSet::new();
         tareas.spawn(atender(ep.clone(), registro.clone(), tx));
-        let tiene = nuestro.is_some();
         tareas.spawn(cuidar_la_casa(ep.clone(), o.puentes.clone(), tiene));
+        if o.solo_en.is_some() && !o.ocultar_ip && !o.puentes.es_prueba() {
+            tareas.spawn(saber_mi_ip(ep.clone(), o.puentes.clone()));
+        }
         Ok(Cable {
             ep,
             puentes: o.puentes,
@@ -141,6 +145,20 @@ impl Cable {
             llegan: Mutex::new(llegan),
             tareas,
         })
+    }
+
+    /// Otro cable, que solo va por el puente donde espera esa persona. iroh usa un camino a la vez con cada llave, y este tiene la suya: con los dos se manda
+    /// por donde convenga, sin que se corte ninguno. Vuelve ya conectado al puente: si no, la primera medida contaría también lo que tarda eso.
+    pub async fn por_su_puente(puentes: Puentes, suyas: &Senas) -> Result<Cable, Error> {
+        let o = OpcionesCable {
+            puentes,
+            ocultar_ip: true,
+            puerto: None,
+            solo_en: suyas.puente().map(|u| u.to_string()),
+        };
+        let c = Cable::abrir(o).await?;
+        let listo = timeout(PARA_HALLAR_PUENTE, c.ep.online()).await;
+        listo.map(|()| c).map_err(|_| Error::SinPuente)
     }
 
     /// Con quien no haya camino directo, probar el faro de Cloudflare antes que los lejanos. Le enseña a esta PC la IP de los demás,
@@ -205,6 +223,10 @@ impl Cable {
         self.registro.trae_faro(&s.id(), ajeno);
         s.ips_creibles(&self.aqui(), self.puentes.es_prueba())
             .for_each(|ip| self.registro.recordar_ip(&s.id(), ip));
+    }
+    /// Alguien a quien ya se deja entrar llamará también con esa llave: la de su [`Cable::por_su_puente`].
+    pub fn permitir_otra(&self, llave: Id) {
+        self.registro.agregar(llave);
     }
     /// Deja de permitirlo y corta en el acto su enlace, si lo hay.
     pub fn quitar(&self, id: Id) {
@@ -328,7 +350,10 @@ fn transporte() -> QuicTransportConfig {
         .congestion_controller_factory(Arc::new(Freno))
         .datagram_send_buffer_size(COLA_SALIDA)
         .datagram_receive_buffer_size(Some(COLA_ENTRADA))
-        .keep_alive_interval(Duration::from_secs(1))
+        // Cada camino pregunta cada segundo si el otro lado sigue ahí, pero lo deja para después si por él pasó algo, aunque sea un acuse; y los acuses de lo que
+        // llega por el puente salen por el directo. Con los dos lados callados podían aplazarle la pregunta cada vez, y a los 3 s se daba por muerto. Esta otra va
+        // por todos los caminos a la vez, y tiene que tocar antes.
+        .keep_alive_interval(Duration::from_millis(700))
         .default_path_keep_alive_interval(Duration::from_secs(1))
         .default_path_max_idle_timeout(Duration::from_secs(3))
         .max_idle_timeout(Some(
@@ -337,6 +362,19 @@ fn transporte() -> QuicTransportConfig {
                 .expect("20 s caben de sobra"),
         ))
         .build()
+}
+
+/// Si el puente escogido no dice por cuál IP sale esta PC, que lo digan los demás: sin saberla nadie le llega directo.
+async fn saber_mi_ip(ep: Endpoint, puentes: Puentes) {
+    ep.online().await;
+    // Lo que tarde de más en apuntarla.
+    sleep(Duration::from_secs(1)).await;
+    let publica = |a: &SocketAddr| a.is_ipv4() && !privada(a.ip()) && !a.ip().is_loopback();
+    if !ep.addr().ip_addrs().any(publica) {
+        for p in puentes.todos().relays::<Vec<_>>() {
+            ep.insert_relay(p.url.clone(), p).await;
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]

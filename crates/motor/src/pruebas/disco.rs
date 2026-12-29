@@ -114,7 +114,7 @@ fn sala_de_una(n: &Nodo) {
     n.bien(Orden::Salir);
 }
 
-/// La 0.1.0 no guardaba si la persona leyó que oculta es más lenta: se conserva lo que eligió y se le puede preguntar. Lo que conteste
+/// La 0.1.0 no guardaba si la persona leyó que oculta puede ser más lenta: se conserva lo que eligió y se le puede preguntar. Lo que conteste
 /// queda para otro día.
 #[test]
 fn un_perfil_de_la_0_1_0_no_sabe_si_leyo_el_costo_de_ir_oculto() {

@@ -65,6 +65,16 @@ async fn el_faro_de_burbuja() {
     println!("y lo encuentra en {:?}", ahora.elapsed());
 }
 
+/// A cuánto queda de aquí cada faro público, como lo mide el programa.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "usa internet"]
+async fn a_cuanto_quedan() {
+    let ahora = Instant::now();
+    let v = Puentes::Publicos.medir().await;
+    println!("{v:?} en {:?}", ahora.elapsed());
+    assert!(v.len() > 3);
+}
+
 /// Dos cables con la IP oculta: así no hay que abrir puertos en la PC donde se prueba.
 async fn por_puente(puentes: Puentes) {
     let ahora = Instant::now();

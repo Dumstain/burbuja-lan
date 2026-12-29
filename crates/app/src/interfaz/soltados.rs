@@ -1,6 +1,6 @@
 //! Lo que se suelta en la ventana. Casi todo termina en una pregunta y el motor solo recuerda la última cápsula que miró, así que
 //! se hace fila: se atiende uno a la vez, en su orden, y nada se mira hasta que se pueda preguntar por él.
-use super::{Asunto, Hoja, Interfaz, ParaQue, Sonido};
+use super::{Asunto, Hoja, Interfaz, ParaQue, Sonido, partida::Sigue};
 use eframe::egui::Context;
 use std::{
     collections::VecDeque,
@@ -43,6 +43,10 @@ impl Interfaz {
             (self.hojas.cual(), &self.memoria.por_encender)
         {
             return self.elegido(ParaQue::Programa(p.id.clone()), ruta);
+        }
+        let piloto = self.visto.sala.as_ref().and_then(|s| s.piloto.as_ref());
+        if let Some(p) = piloto.filter(|p| es(&ruta, p.emulador.extensiones())) {
+            return self.elegido(ParaQue::DelEmulador(p.emulador, Sigue::Nada), ruta);
         }
         let que = if es(&ruta, &IMAGENES) {
             ParaQue::MiFoto
@@ -92,6 +96,7 @@ impl Interfaz {
                     | Asunto::InstalarOferta
                     | Asunto::MirarPrograma { .. }
                     | Asunto::AgregarJuego(_)
+                    | Asunto::MoverJuego { .. }
             )
         };
         while self.por_abrir.is_empty()

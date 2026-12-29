@@ -257,11 +257,15 @@ fn lo_que_hara(ui: &mut Ui, v: &mut Vista, que: &PorInstalar, lleva: f32) -> Vid
             derecha.pon(entre, ta.permiso(que, Some(Chapa::Cerrado), dice));
         }
     }
+    let maneja = capsula.permisos.iter().find_map(|p| match p {
+        Permiso::Manejar(e) => Some(t.maneja(e.nombre())),
+        _ => None,
+    });
     if !programa && !encerrado {
-        let (dice, atencion) = if argumentos {
-            (t.cambia_como_abre, de_alguien)
-        } else {
-            (t.solo_instrucciones, false)
+        let (dice, atencion) = match &maneja {
+            Some(dice) => (dice.as_str(), de_alguien),
+            None if argumentos => (t.cambia_como_abre, de_alguien),
+            None => (t.solo_instrucciones, false),
         };
         derecha.pon(0., ta.encabezado(dice, atencion));
     }

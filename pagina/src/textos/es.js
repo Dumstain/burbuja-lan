@@ -72,7 +72,7 @@ export default {
     control: 'Por dónde pasa la conexión',
     directo: 'Rápida',
     // El costo va en el nombre, como en la aplicación: se lee antes de elegirla.
-    oculto: 'Oculta, más lenta',
+    oculto: 'Oculta, a veces más lenta',
     dibujoDirecto: 'Dibujo: cuatro personas dentro de una burbuja, unidas entre sí por líneas directas. Afuera, un faro solo las presenta.',
     dibujoOculto: 'Dibujo: cuatro personas dentro de una burbuja. Ninguna línea va de una a otra: todas pasan por el faro.',
     arquitectura: 'Cómo está hecha por dentro',
@@ -83,8 +83,8 @@ export default {
       ['Tu dirección de internet (IP)', 'no es pública: Burbuja no la enseña ni la publica, y no va en tus enlaces. Solo quienes estén contigo en la burbuja podrían averiguarla: por eso es para gente de confianza.'],
     ],
     puntosOculto: [
-      ['Es más lenta:', 'todo da la vuelta por el faro, una computadora pública de internet. Los juegos rápidos se sienten mal.'],
-      ['Nadie en la burbuja', 've tu dirección de internet (IP). Se elige antes de entrar.'],
+      ['Nadie en la burbuja', 'puede averiguar tu dirección de internet (IP). Se elige antes de entrar.'],
+      ['A veces tarda más:', 'todo pasa por un faro, una computadora pública de internet. Burbuja usa el que les quede mejor, pero en un juego rápido se puede notar.'],
       ['El faro', 'sí la ve, pero nunca lo que se mandan: va cifrado.'],
     ],
   },

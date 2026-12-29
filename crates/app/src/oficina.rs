@@ -136,6 +136,14 @@ impl Servicios for Oficina {
                 d.add_filter(".exe, .lnk, .url", &["exe", "lnk", "url"])
             }
             QueArchivo::Programa => d,
+            QueArchivo::DelEmulador(e) => {
+                let mut suyas: Vec<_> = e.extensiones().iter().map(|x| x.to_string()).collect();
+                // Ahí JUEGO.ISO no es lo mismo que juego.iso, y no saldría.
+                if !cfg!(windows) {
+                    suyas.extend(e.extensiones().iter().map(|x| x.to_uppercase()));
+                }
+                d.add_filter(e.nombre(), &suyas)
+            }
             QueArchivo::Llamado(nombres) => match terminaciones(&nombres) {
                 Some(t) => d.add_filter(nombres.join(", "), &t),
                 None => d,

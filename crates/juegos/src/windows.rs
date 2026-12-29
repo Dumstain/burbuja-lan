@@ -1,5 +1,5 @@
-//! Lo único que se le pide a Windows por FFI: leer el registro, abrir algo como lo haría el Explorador y mirar qué
-//! procesos hay.
+//! Lo único que se le pide a Windows por FFI: leer el registro, abrir algo como lo haría el Explorador, y mirar qué
+//! procesos hay y qué unidades no se quitan.
 use crate::abrir::ErrorAbrir;
 use std::{
     ffi::{OsStr, OsString},
@@ -10,17 +10,22 @@ use std::{
 };
 use windows_sys::Win32::{
     Foundation::{CloseHandle, ERROR_CANCELLED, GetLastError, INVALID_HANDLE_VALUE},
+    Storage::FileSystem::GetDriveTypeW,
     System::{
         Com::{
             COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoTaskMemFree,
             CoUninitialize,
         },
-        Diagnostics::ToolHelp::{
-            CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
-            TH32CS_SNAPPROCESS,
+        Diagnostics::{
+            Debug::{SEM_FAILCRITICALERRORS, SetThreadErrorMode},
+            ToolHelp::{
+                CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
+                TH32CS_SNAPPROCESS,
+            },
         },
         Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW},
         Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW},
+        WindowsProgramming::DRIVE_FIXED,
     },
     UI::{
         Shell::{
@@ -130,6 +135,19 @@ pub fn carpetas_de_la_persona() -> Vec<PathBuf> {
         }
     };
     cuales.iter().filter_map(donde).collect()
+}
+
+/// Esa letra es de un disco que no se quita. No lo son una memoria, una tarjeta ni un CD.
+pub fn es_fija(letra: u8) -> bool {
+    let raiz = ancho(format!(r"{}:\", char::from(letra)));
+    // SAFETY: la cadena acaba en cero.
+    unsafe { GetDriveTypeW(raiz.as_ptr()) == DRIVE_FIXED }
+}
+
+/// Al mirar en un lector de tarjetas vacío, que Windows conteste sin sacar su propia ventana. Solo en este hilo.
+pub fn sin_ventana_de_unidad_vacia() {
+    // SAFETY: no lee ni escribe memoria nuestra.
+    unsafe { SetThreadErrorMode(SEM_FAILCRITICALERRORS, null_mut()) };
 }
 
 /// Los procesos que hay: número y nombre del ejecutable.

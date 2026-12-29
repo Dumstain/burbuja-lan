@@ -112,12 +112,9 @@ pub fn techo(ui: &mut Ui, t: Techo) -> Option<Accion> {
     marca(ui.painter(), &e, pos2(v.left() + 24., y));
 
     if !t.frase.is_empty() {
-        let caja = frase(
-            ui.painter(),
-            pos2(v.center().x, y),
-            t.frase,
-            v.width() * 0.56,
-        );
+        // Lo que queda libre a cada lado del centro, sin llegar a la marca.
+        let cabe = (v.width() - 2. * 175.).max(0.);
+        let caja = frase(ui.painter(), pos2(v.center().x, y), t.frase, cabe);
         let r = ui.interact(caja, Id::unique("frase"), Sense::hover());
         r.widget_info(|| eframe::egui::WidgetInfo::labeled(Role::Status, true, t.frase));
     }

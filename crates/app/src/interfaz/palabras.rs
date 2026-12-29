@@ -1,8 +1,12 @@
 //! Qué se lee arriba y qué dice el botón del centro, según el estado. Nunca afirma más de lo que el motor sabe.
-use super::{escenario::adentro, identidad};
+use super::{
+    escenario::adentro,
+    identidad,
+    partida::{self, Chico, Sigue},
+};
 use comun::{
     Id,
-    api::{Camino, Conexion, Entrada, Estado, Fase, Miembro, Presencia, Sala},
+    api::{Camino, Conexion, Emulador, Entrada, Estado, Fase, Juego, Miembro, Presencia, Sala},
 };
 use textos::Frases;
 
@@ -172,6 +176,24 @@ pub enum Central {
         late: bool,
     },
     ActivarRed,
+    // --- Con el emulador que maneja Burbuja ---
+    AbriendoSala(Emulador),
+    /// Burbuja me está metiendo en la sala de esa persona.
+    Entrando(Id),
+    /// Alojo, y empieza cuando yo toque.
+    Empezar {
+        /// Ya se jugó.
+        otra: bool,
+        /// Hay con quién, y a nadie le falta nada.
+        ya: bool,
+    },
+    Empezando,
+    /// Estoy en la sala de esa persona.
+    EsperoQueEmpiece(Id),
+    /// El que tengo no sirve aquí.
+    ElegirArchivo(Sigue),
+    /// Tropezó, y se vuelve a intentar.
+    OtraVez(Sigue),
 }
 
 impl Central {
@@ -188,10 +210,20 @@ impl Central {
         let j = match &s.juego {
             None if s.soy_anfitrion => return Central::ElegirJuego,
             None => return Central::Esperando,
-            Some(j) if j.mio.is_none() => return Central::Donde(j.nombre.clone()),
-            Some(j) if j.abriendo => return Central::Abriendo,
+            Some(j) if j.mio.is_none() || perdido(e).is_some() => {
+                // Lo que se busca es el emulador, no la cápsula ni el juego.
+                let suyo = s.piloto.as_ref().map(|p| p.emulador.nombre().into());
+                return Central::Donde(suyo.unwrap_or_else(|| j.nombre.clone()));
+            }
             Some(j) => j,
         };
+        let piloto = s.piloto.as_ref();
+        if let Some(suyo) = piloto.and_then(|p| partida::central(e, s, p, j)) {
+            return suyo;
+        }
+        if j.abriendo {
+            return Central::Abriendo;
+        }
         let podia = antes.podia && s.fase == Fase::Reconectando;
         match s.aloja {
             None if s.puedo_alojar || podia => Central::Alojar,
@@ -204,13 +236,11 @@ impl Central {
             a => {
                 // Si nadie lo dice, es quien abrió la burbuja.
                 let de = a.map_or(s.anfitrion, |a| a.quien);
-                let volviendo = s.fase == Fase::Reconectando && de == s.anfitrion;
-                let perdido = |m: &Miembro| m.id == de && m.camino == Camino::Perdido;
                 Central::Abrir {
                     juego: j.nombre.clone(),
                     de,
                     directo: entra_directo(s),
-                    late: !volviendo && !s.gente.iter().any(perdido),
+                    late: alcanzo(s, de),
                 }
             }
         }
@@ -227,6 +257,11 @@ impl Central {
                 | Central::Jugando(_)
                 | Central::Creando(_)
                 | Central::Abrir { late: false, .. }
+                | Central::AbriendoSala(_)
+                | Central::Entrando(_)
+                | Central::Empezar { ya: false, .. }
+                | Central::Empezando
+                | Central::EsperoQueEmpiece(_)
         )
     }
 
@@ -254,6 +289,16 @@ impl Central {
             } => t.abrir_juego(juego),
             Central::Abrir { de, .. } => t.entrar_con(&identidad::en_medio(e, *de, t)),
             Central::ActivarRed => t.activar_red.into(),
+            Central::AbriendoSala(emulador) => t.abriendo_la_sala(emulador.nombre()),
+            Central::Entrando(quien) => t.entrando_con(&identidad::en_medio(e, *quien, t)),
+            Central::Empezar { otra: false, .. } => t.empezar.into(),
+            Central::Empezar { .. } => t.empezar_otra_vez.into(),
+            Central::Empezando => t.empezando.into(),
+            Central::EsperoQueEmpiece(quien) => {
+                t.esperando_que_empiece(&identidad::en_medio(e, *quien, t))
+            }
+            Central::ElegirArchivo(_) => t.elegir_mi_juego.into(),
+            Central::OtraVez(_) => t.volver_a_intentar.into(),
         }
     }
 
@@ -265,12 +310,27 @@ impl Central {
             Central::Creando(_) => Some(t.creando_corto),
             Central::Abrir { directo: true, .. } => Some(t.entrar_a_la_partida),
             Central::Abrir { .. } => Some(t.abrir_corto),
+            Central::Entrando(_) => Some(t.entrando_corto),
+            Central::EsperoQueEmpiece(_) => Some(t.esperando_corto),
             _ => None,
         }
     }
 
-    /// El renglón bajo el botón. `cabe`: el botón ya dice de quién es la partida.
-    pub fn nota(&self, e: &Estado, t: &Frases, cabe: bool) -> Option<String> {
+    /// Lo que va en el renglón bajo el botón, de lo más a lo menos importante: se lee lo que quepa.
+    pub fn notas(&self, e: &Estado, t: &Frases, cabe: bool) -> Vec<String> {
+        let nota = self.nota(e, t, cabe);
+        match partida::notas(self, e, t) {
+            None => nota.into_iter().collect(),
+            // Si no cupo de quién es la partida, eso va primero.
+            Some(suyas) => {
+                let de_quien = nota.filter(|_| *self != Central::Alojar);
+                de_quien.into_iter().chain(suyas).collect()
+            }
+        }
+    }
+
+    /// `cabe`: el botón ya dice de quién es la partida.
+    fn nota(&self, e: &Estado, t: &Frases, cabe: bool) -> Option<String> {
         let s = e.sala.as_ref()?;
         let dice = |frase: fn(&Frases, &str) -> String, quien| {
             Some(frase(t, &identidad::sin_confundir(e, quien, t)))
@@ -295,15 +355,28 @@ impl Central {
             Central::Abrir { directo, de, .. } if !directo || no_basta(de) => {
                 dice(Frases::la_partida_es_de, de)
             }
-            Central::Creando(quien) if no_basta(quien) => dice(Frases::la_partida_es_de, quien),
+            Central::Creando(quien)
+            | Central::Entrando(quien)
+            | Central::EsperoQueEmpiece(quien)
+                if no_basta(quien) =>
+            {
+                dice(Frases::la_partida_es_de, quien)
+            }
             _ => None,
         }
     }
 
-    /// Mientras nadie aloja, decir que estoy listo va aparte. Quien ya abrió su juego no tiene que decirlo.
-    pub fn con_listo(&self, e: &Estado) -> bool {
+    /// El botón chico junto a la nota.
+    pub fn chico(&self, e: &Estado) -> Option<Chico> {
+        partida::chico(self, e).or_else(|| self.con_listo(e).then_some(Chico::Listo))
+    }
+
+    /// Mientras nadie aloja, decir que estoy listo va aparte. Quien ya abrió su juego no tiene que decirlo, y en un emulador que maneja Burbuja
+    /// se ve al entrar.
+    fn con_listo(&self, e: &Estado) -> bool {
         let abierto = |s: &Sala| s.juego.as_ref().is_some_and(|j| j.abierto);
-        let sala = e.sala.as_ref().filter(|s| !abierto(s));
+        let sala = e.sala.as_ref();
+        let sala = sala.filter(|s| !abierto(s) && s.piloto.is_none());
         *self == Central::Alojar && sala.is_some_and(|s| !s.gente.is_empty())
     }
 }
@@ -317,7 +390,21 @@ pub fn numero(cifras: &str) -> Option<String> {
     bueno.then(|| grupos.join(" "))
 }
 
-fn entra_directo(s: &Sala) -> bool {
+/// El de la sala, si es uno de los míos que no se encuentra. Con él abierto no hace falta saber dónde está.
+pub fn perdido(e: &Estado) -> Option<&Juego> {
+    let puesto = e.sala.as_ref()?.juego.as_ref();
+    let mio = puesto.filter(|j| !j.abierto && !j.abriendo)?.mio.as_ref()?;
+    e.juegos.iter().find(|j| j.id == *mio && j.falta)
+}
+
+/// Esa persona está ahí. Si se perdió, o es quien abrió la burbuja y estoy volviendo, no hay a quién llegar.
+pub fn alcanzo(s: &Sala, quien: Id) -> bool {
+    let volviendo = s.fase == Fase::Reconectando && quien == s.anfitrion;
+    let perdido = |m: &Miembro| m.id == quien && m.camino == Camino::Perdido;
+    !volviendo && !s.gente.iter().any(perdido)
+}
+
+pub fn entra_directo(s: &Sala) -> bool {
     s.capsula
         .as_ref()
         .is_some_and(|c| c.entrada == Entrada::Directa)

@@ -1,10 +1,8 @@
 //! Una cápsula de cerca: cómo está, qué te da, quién la tiene ya y lo que se puede hacer con ella. Si es la única, es la pestaña.
 use super::{
-    Hoja, Memoria, PorQuitar,
+    Hoja, Memoria,
     ajeno::{como_se_llama, quien_la_hizo, seguido},
-    capsulas::{
-        self, Marca, centrado, con_vaho, en_su_burbuja, en_uso, falta_el_juego, mias, que_lleva,
-    },
+    capsulas::{self, Marca, centrado, con_vaho, en_su_burbuja, en_uso, falta_el_juego, que_lleva},
     compartir::{self, Reparto},
 };
 use crate::{
@@ -18,7 +16,7 @@ use crate::{
     },
     letra::Peso,
     piezas::{
-        BOTONES, Blanco, Gel, Suelto, a_la_medida, cambiantes,
+        BOTONES, Blanco, Gel, a_la_medida, cambiantes,
         capsula::{self, Pose},
         entrada, medido, parrafo, que_baja,
     },
@@ -157,26 +155,13 @@ fn debajo(ui: &mut Ui, v: &mut Vista, m: &mut Memoria, c: &Capsula, usa: bool) {
         }
         if !c.incluida {
             ui.add_space(6.);
-            let quita = Suelto::nuevo(t.quitar_de_esta_pc, Icono::Basura)
-                .id(Id::unique("quitar-de-esta-pc"));
-            if ui.add(quita.zona(3., 13.)).clicked() {
-                m.por_quitar = Some(PorQuitar {
-                    id: c.id.clone(),
-                    nombre: como_se_llama(c),
-                    vecina: vecina(v, c),
-                });
-                v.pedir(Pedido::Preguntar(Hoja::QuitarCapsula));
+            let quita = Blanco::chico(t.quitar_de_esta_pc).icono(Icono::Basura);
+            let quita = quita.id(Id::unique("quitar-de-esta-pc")).zona(3., 13.);
+            if ui.add(quita).clicked() {
+                capsulas::preguntar_si_se_quita(v, m, c);
             }
         }
     });
-}
-
-/// La que toma su lugar en la repisa si se quita, o la de antes si era la última.
-fn vecina(v: &Vista, c: &Capsula) -> Option<String> {
-    let mias = mias(v);
-    let i = mias.iter().position(|otra| otra.id == c.id)?;
-    let otra = mias.get(i + 1).or_else(|| mias.get(i.checked_sub(1)?))?;
-    Some(otra.id.clone())
 }
 
 /// La columna de la derecha.

@@ -24,7 +24,7 @@ Carpeta de datos, un archivo por tema, en JSON con número de versión: `perfil`
 enviadas), `numeros` (el número de cada quien, con la llave de la que salió: calcularlo cuesta y no cambia), `juegos` y `ajustes`. La llave va aparte y cifrada (DPAPI; en Linux `0600`). Se escribe a un archivo temporal, se fuerza al
 disco y se renombra. Un archivo ilegible se aparta como `.roto` y se empieza de nuevo **solo ese**; si el ilegible es la llave no se crea
 otra en silencio: se avisa, porque cambiaría la identidad. Imágenes en `imagenes/<huella>`: las mías y las de mis amigos, con limpieza de
-las que ya nadie usa. Los iconos de mis juegos van en `iconos/` y las cápsulas instaladas en `capsulas/`.
+las que ya nadie usa. Los iconos de mis juegos van en `iconos/`, las cápsulas instaladas en `capsulas/` y lo que se le deja a Dolphin, en `dolphin/`.
 
 Si el disco no acepta algo se dice con `NoSeGuarda`, se sigue intentando solo y no se pierde nada mientras Burbuja siga abierta. `motor::lo_mio(datos)`
 dice qué archivos de esa carpeta son del motor: lo usa «Borrar mi perfil», y una prueba exige que no quede ninguno sin nombrar.
@@ -63,6 +63,8 @@ En esta guía, **anfitrión** es quien abrió la burbuja: reparte la lista y dej
 porque su ayudante también le abre paso a Burbuja en el firewall, y así Windows no enseña su propia pregunta. Si dicen que no, la sala sigue en
 `SinTarjeta`: se puede entrar, hablar y reintentar. También queda ahí si la tarjeta se muere: pedir otra enseña otra vez la pregunta de permiso, así que
 solo se hace cuando la persona lo pide.
+Para preguntar, Windows se lleva el frente, y al contestarle puede dejar a Burbuja guardada o detrás de otra ventana. Si lo tenía al preguntar, lo recupera sola
+(`regresar_al_frente`, en `crates/adaptador/src/windows/quien.rs`): se mira dos segundos, y en cuanto regresa una vez ya no se le quita a nadie.
 
 **Orden para salir.** Las despedidas, el cable y al final la tarjeta, con 1.5 s como mucho para las primeras y 3.5 s para el cable: con alguien
 caído se le está llamando, y cerrar una llamada que nadie contesta tarda unos 3 s. Con la tarjeta se va el permiso del firewall: un cable todavía abierto lo
@@ -76,6 +78,8 @@ comprueba lo mismo al entrar; si choca, sale con `RedChoca`.
 **Entrar.** Invitado → `QuieroEntrar { pase? }`. El anfitrión decide: con pase vigente o invitado, `Pasa`; si es amigo, `Espera` y lo muestra tocando; si no,
 `NoPasa`. `Pasa` lleva la sala, la red, mi lugar y la lista de gente **con sus señas**. El invitado crea su cable, permite a todos los de la lista y
 contesta `Aqui { mis señas }`. El anfitrión lo agrega y manda la lista nueva a todos.
+Justo antes de `Pasa` va `Distancias`: a cuántos ms le queda al anfitrión cada puente público, medidos al abrir. El invitado mide los suyos desde que llama a
+la puerta, suma y abre su cable solo en el de la suma menor: ahí lo llamarán. Con puerto fijo, si nadie va oculto, los usa todos.
 
 Quien comparte su enlace en cuanto abre tarda unos segundos en aparecer en el directorio: si todavía nadie sabe dónde está, el invitado lo sigue buscando 12 s
 antes de decir `SalaCerrada`. Si está anunciado pero no contesta, bastan dos llamadas.
@@ -99,9 +103,22 @@ en 12 s, por el anfitrión mientras se sigue intentando.
 
 El camino directo se cae si la red o la PC se traban 3 s, y se sigue por el puente. La biblioteca de red solo lo busca otra vez cada minuto o con una conexión
 nueva (medido: 50 s para un corte de 4), así que quien había marcado vuelve a marcar a los 5, 15 y 30 s; si nunca hubo camino directo, una sola vez.
+El enlace viejo sigue abierto 3 s más, porque la biblioteca busca por una sola de las dos conexiones, a menudo la vieja: si se corta antes, la nueva se queda
+por el puente.
 El faro cercano, para esto, vale como directo: se cae y se busca igual.
 Si la PC de quien contesta está muy ocupada, el camino directo puede abrirse antes de que la biblioteca empiece a oír sus avisos: de ese lado se seguiría por el
-puente para siempre, y el que marcó no lo nota (medido: 1 de cada 200 llamadas con la PC llena). El que contestó lo ve y, a los 12 s, marca él.
+puente para siempre, y el que marcó no lo nota (medido: 1 de cada 200 llamadas con la PC llena). El que contestó lo ve y, a los 12 s, marca él. Mientras,
+cuenta como ir por el puente y nunca como quedarse sin camino, que para la sala es haber perdido a esa persona.
+
+**Por el faro aunque haya otro camino** (`cerebro/atajo.rs`). iroh solo usa el puente si no hay nada mejor. Cuando por el de Burbuja, o por el propio, se llega
+un 15 % y 10 ms antes durante 10 s, los paquetes del juego van por un segundo cable que solo usa ese puente. Lo abre quien había marcado, o a los 20 s quien
+contestó, si es el único que ve lento el camino: le dice su llave a la otra persona (`Atajo`), le llama, y antes de usarlo se mide otros 10 s. Se vuelve cuando
+el camino de siempre lo iguala 10 s, con un minuto por lo menos entre dos cambios; o en el acto si por el faro no llega nada en 2 s, y entonces no se intenta
+otra vez en 10 minutos. Van y vuelven juntos: decide quien lo abrió y se lo dice a la otra persona (`PorElFaro`), porque con uno por cada lado se puede tardar
+más que por cualquiera de los dos (medido: 205 ms, con 151 directo y 110 por el faro). Los dos enlaces se tocan cada segundo mientras haya segundo cable: iroh
+solo mide con lo que sale de esta PC, y donde nada más se recibe se queda con la medida vieja. El primer enlace sigue abierto, midiéndose y con el control. Va
+aparte porque con un solo cable no se puede (medido con iroh 1.7): si el puente lo escoge un solo lado, a los 7 s se pierde el camino directo; y si se apaga
+cuando lo escogieron los dos, pasan 30 s sin que llegue nada. Con quien tiene una versión que no conoce `Atajo`, todo es como siempre.
 
 **Alguien se cae.** Un enlace sano se oye cada segundo aunque nadie hable. A los 3.5 s de silencio esa persona se ve `Perdido` (en total, menos de 6 s) y,
 si es el anfitrión, la fase es `Reconectando` y se empieza a llamar a su puerta. El enlace no se corta: si vuelve, todo sigue donde estaba, sin que nadie salga ni
@@ -150,7 +167,8 @@ como antes.
 
 El anfitrión propone uno de los suyos. A los demás solo les llegan **datos para reconocerlo**: nombre, número de Steam y nombre del ejecutable. Cada quien lo
 busca en sus propios juegos (Steam, luego ejecutable, luego nombre parecido) y, si no aparece y tiene la cápsula de la sala, por lo que diga ella: un mismo
-juego no se llama igual en Windows que en Linux. Nada de lo que llega de otra persona se usa como ruta, orden o argumento.
+juego no se llama igual en Windows que en Linux. Antes que todo vale el que la persona ya dijo que era. Uno que no está en su sitio solo se toma si no hay
+otro que sirva, y lo mismo al buscar el de una cápsula. Nada de lo que llega de otra persona se usa como ruta, orden o argumento.
 Cada quien abre solo el suyo, con su botón. El programa del juego se marca «de la sala» en el Escudo mientras esté elegido.
 
 Cada 2 s se mira si está abierto, lo haya abierto Burbuja o no. En cuanto se ve en la PC del anfitrión, y si nadie más la aloja, la partida se anuncia sola; al cerrarse, deja de anunciarse.
@@ -179,10 +197,44 @@ la aloja; si nadie la aloja, el `Jugar` del anfitrión es `Alojar`.
   `Aloja`, y todo es como antes: aloja quien la abrió.
 - **Topes.** De cada quien se atiende un cambio por segundo, con ráfaga de 5: los de en medio se saltan y el último siempre llega.
 
+**Con el piloto.** Si la cápsula lo pide (`launch.assist`), `Alojar` y `Jugar` no solo abren el emulador: Burbuja pone la sala o entra a ella ([piloto.md](piloto.md)). Lo decide
+`cerebro/emulador.rs`; tocar y esperar es de un hilo aparte (`emulador.rs`), uno por motor, que cuenta cómo va con avisos numerados: lo de un encargo que ya no vale se tira. Los turnos son los de arriba, con esto distinto:
+
+- **Se aloja** mientras haya sala o se esté abriendo. Que Dolphin se vea abierto no basta: puede estar viendo sus controles. Una sala puesta a mano también cuenta, por su puerto. Después de un
+  tropiezo se sigue alojando mientras ese Dolphin siga abierto, para ponerla a mano, y si aparece se vuelve a leer sola.
+- **Ya se puede entrar** cuando la sala escucha en su puerto. Si el Firewall de Windows bloquea ese programa, no: a nadie le contestaría. Esto vale para toda cápsula que mete directo.
+- **Nunca hay dos Dolphin abiertos por Burbuja.** El que ya está sirve si se abrió para lo mismo (el juego, la dirección y el apodo) y no le quedó una ventana de sala. Si
+  no, es `SalaDeAntes` y se espera: en cuanto la persona cierra esa ventana, o ese Dolphin, se sigue solo. El que ella abrió por su cuenta ni se toca. Con uno que
+  no se dejó tomar tampoco se abre otro: al volver a intentar se prueba con ese (`SinPermiso`).
+- **El retraso** sale de los ms de quienes están en la sala. Si entra alguien que está más lejos, o el camino empeora, Burbuja lo sube ahí mismo (`cuidar_el_retraso`), con la mediana de cinco pulsos;
+  nunca lo baja, y mientras se juega no lo toca. Si Dolphin no se deja, `Piloto::lejos` dice por quién, no se empieza, y se prueba otra vez cada 30 s.
+- **Qué archivo.** Quien aloja lo elige una vez (`ElegirArchivo`) y queda en `juegos.json`. A quien entra se le pregunta solo si su Dolphin no lo encontró, o si es de los que no saben decirlo. Si el
+  que tiene elegido es otro juego, se entra sin él y Dolphin lo busca en la lista de siempre.
+- **Lo que trae cada quien** va en `Traigo`, al anfitrión, que reparte `Traen` a todos: la versión de su Dolphin, qué disco es, con qué nombre entra y, de quien aloja, cómo va su sala. Nunca la ruta ni el nombre del
+  archivo. Se mira cada 3 s, por si actualizó Dolphin ahí mismo. Lo que no se sabe va como `None`, que nunca quiere decir «distinto». Quien no cuenta nada, ni vacío, trae
+  una Burbuja que no sabe leer estas cápsulas: no se le ofrecen.
+- **Quién es quién** en la tabla se sabe por el apodo, que es el nombre en Burbuja. Si en la burbuja hay dos iguales, el segundo en entrar lleva su lugar: «Beto 3».
+- **Empezar** es solo de quien aloja y lleva los nombres que veía. Si alguno ya no está, es `NoEmpezo` con su nombre, aunque se vaya cuando ya se estaba empezando.
+- **Cuando se acaba**, a quien estaba adentro se le dice quién la cerró (`CerroLaPartida`), o que se cortó la conexión (`SeCortoLaPartida`). Si cerró su propia ventana, no se le dice nada.
+- **`Detener`** se nota al momento. Dolphin se queda abierto: es de la persona, y sirve para la siguiente.
+
 Mientras el anfitrión no tiene juego puesto se miran así todos los suyos, y el que pasa de cerrado a abierto se elige solo. Ante la duda no cuenta ninguno: de uno
 agregado a mano solo vale su ejecutable, no lo que haya en su carpeta; uno que corre en un intérprete («javaw.exe») no se distingue de otros programas; y lo que
 Steam vende sin ser un juego (Wallpaper Engine, OBS Studio…) ni siquiera está en la lista. Si se abren varios a la vez gana el último que se jugó desde Burbuja.
 A un invitado sin juego en la sala, y a quien no está en una, no se le mira nada.
+
+**Los que pone la persona** se identifican por la ruta de su programa, así que movido es otro. Es el mismo si el archivo se llama igual (en Windows, sin distinguir
+mayúsculas) y el juego también. `AgregarJuego` busca uno así entre los de la lista y, si su archivo ya no está, el nuevo toma su lugar: hereda su nombre, cuándo se
+usó, lo que la persona dijo de él (`elegidos`) y su sitio en la sala, donde nadie más se entera y el Escudo cambia de programa. `MoverJuego` hace lo mismo con el
+que la persona diga, se llame como se llame el archivo, y conserva sus argumentos; si en ese archivo ya había otro juego de la lista, queda ese, con su nombre. Los dos
+contestan el identificador nuevo o, si es un acceso directo que trae los suyos, `Argumentos`.
+
+`RevisarJuegos` mira si cada archivo sigue ahí, siempre en el hilo de lo pesado: con un disco dormido o una carpeta de red tarda medio minuto. Lo pide la pantalla al
+abrir la lista, y el motor al fallar abrir uno. `Sitio` tiene tres respuestas: está; ya no está, que es que su disco sí y el archivo no; y no se sabe, cuando falta el
+disco, es una carpeta de red o el sistema no deja mirar. Los dos últimos salen con `falta`, pero solo el que ya no está se une a uno igual que sí. Nada se quita porque
+falte un disco. En Windows, si en una unidad que no es fija no queda ni una carpeta de la ruta, tampoco se sabe: otra memoria pudo tomar la letra de la que falta. En
+Linux, donde al quitar un disco queda su carpeta vacía, eso sale de los montajes (`/proc/self/mounts` y `/etc/fstab`). A la pantalla le llegan las dos últimas carpetas
+(`carpetas`), sin la de la persona. La ruta entera se queda en `juegos.json`: no va al registro ni sale de la PC.
 
 `abriendo` es verdadero desde que se manda abrir hasta que se ve abierto, falla o pasan 60 s; mientras tanto, otro `Jugar` no lo lanza de nuevo. Si a la PC de
 quien aloja se le acaba esa paciencia, la partida queda libre y se le dice (`JuegoTarda`, que se quita en cuanto se ve abierto). Decir que no al permiso que pide el juego es `JuegoSinPermiso`.

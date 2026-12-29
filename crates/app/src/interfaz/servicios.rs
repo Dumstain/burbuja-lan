@@ -1,6 +1,6 @@
 //! Lo que la interfaz pide de fuera de ella: elegir un archivo, instalarse, quitarse. La aplicación trae los de verdad;
 //! las pruebas y las fotos, unos que no tocan la computadora.
-use comun::Id;
+use comun::{Id, api::Emulador};
 use std::{
     cell::RefCell,
     path::{Path, PathBuf},
@@ -15,6 +15,8 @@ pub enum QueArchivo {
     Capsula,
     /// El programa de una cápsula, que se puede llamar de una de estas formas.
     Llamado(Vec<String>),
+    /// Un juego de los que abre ese emulador.
+    DelEmulador(Emulador),
 }
 
 /// Las terminaciones de esos nombres. Nada si alguno no tiene: entonces hay que enseñar todos los archivos.

@@ -10,7 +10,7 @@ use comun::{
     api::{Codigo, Conexion, Presencia, Resultado},
     enlace::Pase,
 };
-use red::{Puentes, Senas};
+use red::{Distancias, Puentes, Senas};
 use std::time::{Duration, Instant};
 
 /// Entre un «¿sigues ahí?» y otro.
@@ -72,7 +72,9 @@ impl Cerebro {
         self.salir(None);
         self.quitar_invitacion(id);
         self.estrenar_sala(id, self.nombre_de(id), false, etapa);
+        let medida = tokio::spawn(self.medir_puentes());
         if let Some(s) = &mut self.sala {
+            s.medida = Some(medida);
             s.mi_pase = pase;
             s.espero_desde = Some(Instant::now());
         }
@@ -202,6 +204,16 @@ impl Cerebro {
                 Negativa::No => Codigo::NoTeDejaronPasar,
                 Negativa::PaseViejo => Codigo::EnlaceNoSirve,
             }));
+        }
+    }
+
+    pub(super) fn me_dicen_distancias(&mut self, de: Id, v: Distancias) {
+        if !self.busco_al_anfitrion(de) {
+            return;
+        }
+        let v = self.puentes().limpias(v);
+        if let Some(s) = &mut self.sala {
+            s.distancias = v;
         }
     }
 

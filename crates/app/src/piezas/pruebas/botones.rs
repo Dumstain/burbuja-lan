@@ -1,4 +1,4 @@
-//! El botón suelto, el que dice más de lo que se lee, los que van pegados y el que cambia de oficio.
+//! El botón que dice más de lo que se lee, los que van pegados y el que cambia de oficio.
 use super::*;
 
 /// Uno bajo otro, con 6 entre ellos: dónde se toca cada uno y cuántas veces contestó.
@@ -21,10 +21,11 @@ impl Pila {
             .dice("Quitar de la burbuja")
             .zona(13., 3.);
         let blanco = ui.add(blanco);
-        let suelto = ui.add(Suelto::nuevo("Quitar de esta PC", Icono::Basura).zona(3., 13.));
-        self.zonas.set([blanco.interact_rect, suelto.interact_rect]);
+        let abajo = Blanco::chico("Quitar de esta PC").icono(Icono::Basura);
+        let abajo = ui.add(abajo.zona(3., 13.));
+        self.zonas.set([blanco.interact_rect, abajo.interact_rect]);
         let [a, b] = self.veces.get();
-        let mas = [blanco.clicked() as u32, suelto.clicked() as u32];
+        let mas = [blanco.clicked() as u32, abajo.clicked() as u32];
         self.veces.set([a + mas[0], b + mas[1]]);
     }
 }
@@ -34,16 +35,16 @@ impl Pila {
 fn dos_botones_pegados_no_se_quitan_el_toque() {
     let (mut m, p) = (Mesa::nueva(), Pila::nueva());
     m.pasar(0.1, |ui| p.pinta(ui));
-    let [blanco, suelto] = p.zonas.get();
-    assert_eq!((blanco.height(), suelto.height()), (44., 44.));
-    assert_eq!(blanco.bottom(), suelto.top());
-    let x = suelto.left() + 40.;
+    let [arriba, abajo] = p.zonas.get();
+    assert_eq!((arriba.height(), abajo.height()), (44., 44.));
+    assert_eq!(arriba.bottom(), abajo.top());
+    let x = abajo.left() + 40.;
     for (y, contesta) in [
-        (blanco.top() + 1., [1, 0]),
-        (blanco.bottom() - 1., [2, 0]),
-        (suelto.top() + 1., [2, 1]),
-        (suelto.bottom() - 1., [2, 2]),
-        (suelto.bottom() + 9., [2, 2]),
+        (arriba.top() + 1., [1, 0]),
+        (arriba.bottom() - 1., [2, 0]),
+        (abajo.top() + 1., [2, 1]),
+        (abajo.bottom() - 1., [2, 2]),
+        (abajo.bottom() + 9., [2, 2]),
     ] {
         m.tocar(pos2(x, y), |ui| p.pinta(ui));
         assert_eq!(p.veces.get(), contesta, "{y}");

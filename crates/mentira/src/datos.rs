@@ -196,6 +196,8 @@ pub(crate) fn juego(nombre: &str, origen: Origen) -> Juego {
         imagen: None,
         capsula: None,
         usado: None,
+        carpetas: vec!["Juegos".into(), nombre.into()],
+        falta: false,
     }
 }
 

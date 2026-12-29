@@ -78,6 +78,8 @@ impl Director {
                 // Con su cápsula llevarían un sello en la esquina, encima del nombre que trae la portada.
                 capsula: None,
                 usado: Some(1_798_200_000 - 90_000 * i as u64),
+                carpetas: vec!["Juegos".into(), (*nombre).into()],
+                falta: false,
             })
             .collect();
         poner_portadas(&mut estado, portadas);
@@ -510,6 +512,7 @@ fn abrir_sala(e: &mut Estado) {
         capsula: None,
         oferta: None,
         ocultando_ip: false,
+        piloto: None,
     });
 }
 
@@ -542,6 +545,7 @@ fn meter(e: &mut Estado, s: &mut Vec<Suceso>, id: Persona) {
         anfitrion: false,
         camino: Camino::Buscando,
         oculta: false,
+        puente_mas_rapido: false,
         ms: Some(ms),
         trafico: 0.,
         con_tarjeta: true,
@@ -661,6 +665,7 @@ fn poner_capsula(c: &Capsula, en: bool) -> CapsulaEnSala {
             .map(|texto| Paso {
                 texto,
                 copiar: None,
+                a_mano: false,
             })
             .into(),
         entrada: Entrada::PorPasos,

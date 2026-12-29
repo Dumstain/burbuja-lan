@@ -187,6 +187,12 @@ impl MotorReal {
         espera.recv_timeout(DESPEDIDA).unwrap_or_default()
     }
     #[cfg(test)]
+    pub fn donde_espera(&self) -> Option<String> {
+        let (responde, espera) = mpsc::channel();
+        let _ = self.buzon.send(Aviso::DondeEspera(responde));
+        espera.recv_timeout(DESPEDIDA).ok().flatten()
+    }
+    #[cfg(test)]
     pub fn reenviados(&self) -> u64 {
         let (responde, espera) = mpsc::channel();
         let _ = self.buzon.send(Aviso::Reenviados(responde));

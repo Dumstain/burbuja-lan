@@ -319,8 +319,9 @@ fn quien_ya_corria_se_explica_en_la_hoja_del_escudo() {
     assert!(antes[0] < dice[0] && dice[0] < otras[0]);
 }
 
-const OCULTA: &str = "Oculta, más lenta";
-const MAS_LENTA: &str = "Tu conexión está oculta, y por eso va más lenta.";
+const OCULTA: &str = "Oculta, a veces más lenta";
+const AVISO_OCULTA: &str =
+    "Tu conexión está oculta. Si el juego se siente lento, prueba con Rápida.";
 
 /// Como quien la encendió con la 0.1.0, que no guardaba si leyó el costo.
 fn poner_oculta(m: &Mesa, conoce_oculta: bool) {
@@ -333,8 +334,11 @@ fn poner_oculta(m: &Mesa, conoce_oculta: bool) {
 
 /// El costo está en la opción misma, antes de elegirla, y lo que significa cada una, debajo.
 #[test]
-fn la_conexion_se_elige_y_oculta_dice_que_es_mas_lenta() {
-    let (directa, faro) = ("Directa entre ustedes", "da la vuelta por un faro");
+fn la_conexion_se_elige_y_oculta_dice_que_a_veces_es_mas_lenta() {
+    let (directa, faro) = (
+        "directo entre ustedes o por un faro",
+        "Todo pasa por un faro",
+    );
     let mut m = Mesa::nueva("casa");
     m.i.abrir(&m.ctx.clone(), Hoja::Tu);
     m.pasar(0.8);
@@ -351,6 +355,47 @@ fn la_conexion_se_elige_y_oculta_dice_que_es_mas_lenta() {
     m.pasar(0.1);
     m.tecla(Key::ArrowLeft);
     assert!(!m.motor.estado().ajustes.ocultar_ip && m.dice(directa));
+}
+
+/// Con las letras al doble en la ventana de siempre, o a la mitad más en la más chica, tampoco se corta.
+#[test]
+fn las_dos_conexiones_se_leen_enteras() {
+    for idioma in [Idioma::Es, Idioma::En] {
+        let t = textos::para(idioma);
+        for medida in [(1180., 760.), (900., 600.), (590., 380.), (600., 400.)] {
+            for (oculta, explica) in [(false, t.rapida_explicada), (true, t.oculta_explicada)] {
+                let mut m = Mesa::con("casa", idioma, Copia::AlDia);
+                m.medida = medida.into();
+                poner_oculta(&m, true);
+                if !oculta {
+                    m.motor.mandar(Orden::Ajustar(Ajustes::default()));
+                    hablar(&m.motor, idioma);
+                }
+                m.i.abrir(&m.ctx.clone(), Hoja::Tu);
+                m.pasar(1.2);
+                let caja = |dice: &str| {
+                    let suya = |f: &Shape| match f {
+                        Shape::Text(g) if g.galley.text() == dice && !g.galley.elided => {
+                            Some(g.visual_bounding_rect())
+                        }
+                        _ => None,
+                    };
+                    let hay = m.formas.iter().find_map(suya);
+                    hay.unwrap_or_else(|| panic!("«{dice}» no se lee entero en {medida:?}"))
+                };
+                let renglon = [t.conexion, t.rapida, t.oculta].map(caja);
+                assert!(
+                    renglon.is_sorted_by(|a, b| a.right() + 8. < b.left()),
+                    "{renglon:?}"
+                );
+                let (explica, sigue) = (caja(explica), caja(t.avisar_versiones));
+                assert!(renglon.iter().all(|r| r.bottom() < explica.top()));
+                assert!(
+                    explica.bottom() < sigue.top() && explica.right() <= renglon[2].right() + 24.
+                );
+            }
+        }
+    }
 }
 
 /// La sala ya nació de una forma: cambiarla vale para la que sigue, y se dice en los dos sentidos.
@@ -398,26 +443,26 @@ fn a_quien_ya_iba_oculto_sin_saberlo_se_le_pregunta_una_vez() {
     for (boton, sigue_oculta) in [("Pasar a rápida", false), ("Cerrar", true)] {
         let mut m = Mesa::nueva("casa");
         m.pasar(1.);
-        assert!(!m.dice(MAS_LENTA));
+        assert!(!m.dice(AVISO_OCULTA));
         poner_oculta(&m, false);
         m.pasar(1.);
-        assert!(m.dice(MAS_LENTA), "{:?}", m.nombres());
+        assert!(m.dice(AVISO_OCULTA), "{:?}", m.nombres());
         m.tocar(boton);
         m.pasar(3.);
-        assert!(!m.dice(MAS_LENTA));
+        assert!(!m.dice(AVISO_OCULTA));
         let a = m.motor.estado().ajustes.clone();
         assert_eq!(a.ocultar_ip, sigue_oculta);
         // Otro día: lo que se contestó quedó guardado, no solo en esta ventana.
         m.i.contestadas.clear();
         m.pasar(1.);
-        assert!(!m.dice(MAS_LENTA), "{boton}");
+        assert!(!m.dice(AVISO_OCULTA), "{boton}");
     }
     // Quien la eligió leyendo el costo, y quien está en una burbuja, no lo ven.
     for (escena, conoce) in [("casa", true), ("sala", false)] {
         let mut m = Mesa::nueva(escena);
         poner_oculta(&m, conoce);
         m.pasar(1.);
-        assert!(!m.dice(MAS_LENTA), "{escena}");
+        assert!(!m.dice(AVISO_OCULTA), "{escena}");
     }
 }
 
@@ -427,11 +472,13 @@ fn la_hoja_de_una_persona_dice_por_que_va_por_un_faro() {
     let por_su = "Porque su conexión está en Oculta.";
     let por_los_dos = "Porque tu conexión y la suya están en Oculta.";
     let por_modem = "No se pudo ir directo: suele ser por un módem.";
-    for (yo, suya, dice) in [
-        (true, false, por_mi),
-        (false, true, por_su),
-        (true, true, por_los_dos),
-        (false, false, por_modem),
+    let por_rapido = "Por el faro llegan más rápido.";
+    for (yo, suya, rapido, dice) in [
+        (true, false, false, por_mi),
+        (false, true, false, por_su),
+        (true, true, false, por_los_dos),
+        (false, false, false, por_modem),
+        (false, false, true, por_rapido),
     ] {
         let mut m = Mesa::nueva("sala");
         m.medida = vec2(900., 600.);
@@ -439,6 +486,7 @@ fn la_hoja_de_una_persona_dice_por_que_va_por_un_faro() {
         let s = e.sala.as_mut().unwrap();
         s.ocultando_ip = yo;
         (s.gente[0].camino, s.gente[0].oculta) = (comun::api::Camino::Puente, suya);
+        s.gente[0].puente_mas_rapido = rapido;
         (s.gente[1].camino, s.gente[1].oculta) = (comun::api::Camino::Directo, false);
         let (por_faro, directo) = (s.gente[0].id, s.gente[1].id);
         m.con_estado(e);

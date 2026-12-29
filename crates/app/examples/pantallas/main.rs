@@ -11,6 +11,8 @@
 //! portadas oficiales no van en el repositorio: salen de la carpeta que diga `BURBUJA_PORTADAS`. Sin ella, las que hicimos. Con una
 //! densidad, todas salen en ella: a 2 se comparan con las de un diseño.
 mod capsulas;
+mod emulador;
+mod juegos;
 mod partida;
 mod retoques;
 mod situaciones;
@@ -481,17 +483,18 @@ fn fotos(carpeta: &Path, filtro: &str, en_todas: Option<f32>) -> anyhow::Result<
     for (marca, medida, densidad, idioma, siempre) in formatos {
         let densidad = en_todas.unwrap_or(densidad);
         let todas = todas().into_iter().chain(situaciones::todas());
-        for f in todas.chain(partida::todas()).chain(capsulas::todas()) {
+        let todas = todas.chain(partida::todas()).chain(juegos::todas());
+        for f in todas.chain(capsulas::todas()).chain(emulador::todas()) {
             let principal = [
                 "02", "04", "06", "07", "08", "13", "14", "15b", "16", "17", "23", "25", "26",
                 "27", "30", "33", "34", "35", "36", "40", "45b", "46", "50", "54", "55", "56",
                 "57", "60", "61", "70", "72", "74", "75", "9", "a",
             ];
-            // Las de las cápsulas son muchas: van todas en las dos medidas de siempre y, en las más bajas, las de instalar.
+            // Las de los juegos, las cápsulas y el emulador son muchas: van todas en las dos medidas de siempre y, en las más bajas, las de instalar.
             let de_siempre = ["1180", "900"].iter().any(|m| marca.starts_with(m));
-            let de_capsulas = f.nombre.starts_with('c')
+            let de_la_repisa = f.nombre.starts_with(['c', 'd', 'j'])
                 && (de_siempre || medida.y < 600. && f.nombre.contains("-instalar-"));
-            if !siempre && !de_capsulas && !principal.iter().any(|p| f.nombre.starts_with(p)) {
+            if !siempre && !de_la_repisa && !principal.iter().any(|p| f.nombre.starts_with(p)) {
                 continue;
             }
             for (noche, luz) in [(0., "dia"), (1., "noche")] {

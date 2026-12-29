@@ -49,7 +49,7 @@ const JUEGOS: [(&str, &str); 8] = [
         "God of War: Ascension (Ascension-R)",
         "god-of-war-ascension",
     ),
-    ("GameCube y Wii con Dolphin", "dolphin"),
+    ("GameCube / Wii (Dolphin)", "dolphin"),
     ("N64 con gopher64", "gopher64"),
     ("Blur", "blur"),
     ("Call of Duty 4: Modern Warfare", "call-of-duty-4"),

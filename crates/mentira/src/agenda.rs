@@ -7,7 +7,7 @@ use comun::{
     Id,
     api::{
         Camino, Codigo, EstadoServidor, Fase, Orden, Origen, PasoEnviada, Presencia, Problema,
-        Respuesta, Resultado, Suceso,
+        Respuesta, Resultado, Ronda, Suceso,
     },
 };
 use std::{sync::mpsc, time::Duration};
@@ -53,6 +53,11 @@ pub(crate) enum Accion {
     EmpiezaAnfitrion,
     /// Se puede entrar a la partida de quien aloja.
     Contesta,
+    /// Aparece en la sala del emulador.
+    EntraAlEmulador(Id),
+    /// Su emulador terminó de comparar su juego.
+    Compara(Id),
+    Ronda(Ronda),
 }
 
 impl Accion {
@@ -78,6 +83,9 @@ impl Accion {
                 | Accion::AbrirJuego
                 | Accion::EmpiezaAnfitrion
                 | Accion::Contesta
+                | Accion::EntraAlEmulador(_)
+                | Accion::Compara(_)
+                | Accion::Ronda(_)
         )
     }
 
@@ -214,6 +222,9 @@ impl Mundo {
                 }
             }
             Accion::Contesta => self.contesta(),
+            Accion::EntraAlEmulador(id) => self.entra_al_emulador(id),
+            Accion::Compara(id) => self.compara(id),
+            Accion::Ronda(ronda) => self.ronda(ronda),
         }
     }
 

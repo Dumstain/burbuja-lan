@@ -126,8 +126,8 @@ frases! {
         sala_lista: "Tu burbuja está lista. Invita a alguien.", "Your bubble is ready. Invite someone.";
         misma_red: "Están en la misma red.", "You’re all on the same network.";
         misma_red_oculta:
-            "Están en la misma red. Tu conexión está oculta y va más lenta.",
-            "You share a network. Your connection is hidden, so it’s slower.";
+            "Están en la misma red. Tu conexión está oculta y a veces va más lenta.",
+            "You share a network. Your connection is hidden, so it’s sometimes slower.";
         // Solo cuando nadie se ve con nadie: si alguien sí, se dice quién falta
         no_se_ven: "Los juegos todavía no se ven entre sí.", "Games can’t see each other yet.";
         reconectando: "Se cortó la conexión. Volviendo…", "Connection lost. Getting back…";
@@ -155,6 +155,47 @@ frases! {
         entrar_a_la_partida: "Entrar a la partida", "Join the match";
         // La marca de quien aloja, para lectores de pantalla y en su hoja
         aloja_la_partida: "Aloja la partida", "Hosting the match";
+        // Con el emulador que maneja Burbuja: el botón grande y su botón chico
+        empezar_otra_vez: "Empezar otra vez", "Start again";
+        empezando: "Empezando…", "Starting…";
+        entrando_corto: "Entrando a la partida…", "Joining the match…";
+        esperando_corto: "Ya estás dentro", "You’re in";
+        elegir_mi_juego: "Elegir mi juego", "Choose my game";
+        volver_a_intentar: "Volver a intentar", "Try again";
+        detener: "Detener", "Stop";
+        elegir_otro: "Elegir otro", "Choose another";
+        pasos_a_mano: "Pasos a mano", "Steps by hand";
+        // El título de la ventana para elegir el archivo
+        cual_es_tu_juego: "¿Cuál es tu juego?", "Which one is your game?";
+        primero_tu_juego:
+            "Primero te va a preguntar cuál es tu juego.",
+            "First it will ask which one is your game.";
+        // Van bajo el botón grande
+        falta_alguien: "Falta que entre alguien más.", "Someone else needs to join.";
+        si_es_de_administrador:
+            "Si lo abres como administrador, quítale esa opción.",
+            "If you run it as administrator, turn that off.";
+        ya_empezaron: "Ya empezaron. Puedes entrar cuando terminen.", "They’ve already started. You can join when they finish.";
+        misma_version: "Para jugar tienen que traer la misma.", "You both need the same one to play.";
+        comparando_el_tuyo: "Comparando tu juego…", "Comparing your game…";
+        te_falta_el_juego: "Te falta el juego de esta partida.", "You don’t have the game for this match.";
+        tu_otra_region: "Tu juego es de otra región.", "Your game is from another region.";
+        tu_otra_edicion: "Tu juego es de otra edición.", "Your game is a different edition.";
+        tu_otro_disco: "Tu juego es otro disco.", "Your game is a different disc.";
+        tu_otro_archivo: "Tu archivo no es igual al de los demás.", "Your file doesn’t match everyone else’s.";
+        // Lo mismo, bajo el nombre de cada quien
+        falta_que_entre: "Falta que entre", "Not in yet";
+        ya_entro: "Ya entró", "Already in";
+        comparando: "Comparando…", "Comparing…";
+        su_juego_no_se_sabe: "Juego: no se sabe", "Game: can’t tell";
+        sin_el_juego: "Le falta el juego", "Missing the game";
+        otra_region: "Juego de otra región", "Game from another region";
+        otra_edicion: "Juego de otra edición", "Different edition";
+        otro_disco: "Trae otro disco", "Different disc";
+        archivo_distinto: "Su archivo es distinto", "Their file is different";
+        // La hoja de la partida
+        tu_juego: "Tu juego", "Your game";
+        sin_elegir: "Todavía no lo eliges", "Not chosen yet";
         // Invitar
         invitar: "Invitar", "Invite";
         copiar_invitacion: "Copiar invitación", "Copy invite";
@@ -170,6 +211,7 @@ frases! {
         faro_por_su: "Porque su conexión está en Oculta.", "Because their connection is on Hidden.";
         faro_por_los_dos: "Porque tu conexión y la suya están en Oculta.", "Because your connection and theirs are on Hidden.";
         faro_por_modem: "No se pudo ir directo: suele ser por un módem.", "No direct path: it’s usually a router.";
+        faro_por_rapido: "Por el faro llegan más rápido.", "The lighthouse is quicker for you two.";
         pidele_red: "Pídele que toque Activar la red.", "Ask them to choose Turn on the network.";
         su_direccion: "Su dirección aquí", "Their address here";
         su_numero: "Su número", "Their number";
@@ -193,6 +235,15 @@ frases! {
         sin_juegos:
             "No encontré juegos instalados. Agrega uno y elige su programa.",
             "No installed games found. Add one by choosing its program.";
+        no_lo_encuentro: "No lo encuentro", "Can’t find it";
+        no_esta_donde_estaba:
+            "No está donde estaba. Si lo moviste, dime dónde quedó.",
+            "It’s not where it was. If you moved it, show me where it is.";
+        buscarlo: "Buscarlo", "Find it";
+        cambiar_de_lugar: "Cambiar de lugar", "Change location";
+        es_este: "Es este", "It’s this one";
+        quitar_de_la_lista: "Quitar de la lista", "Remove from the list";
+        no_se_borra_nada: "No se borra nada de tu PC.", "Nothing gets deleted.";
         atajo_titulo: "Este acceso directo trae instrucciones", "This shortcut brings its own options";
         atajo_texto:
             "Abre el juego con esto de más. Agrégalo solo si sabes quién lo hizo.",
@@ -219,7 +270,7 @@ frases! {
             "Adentro van los pasos, o cómo abrirlo para que tus amigos entren contigo sin escribir nada. Las hace la comunidad. Casi ningún juego con LAN la necesita.",
             "Inside go the steps, or how to open it so your friends join you without typing anything. The community makes them. Most LAN games don’t need one.";
         o_suelta_aqui: "o suelta aquí un archivo .burbuja", "or drop a .burbuja file here";
-        // Una de cerca
+        // Una de cerca, y un juego también
         volver: "Volver", "Back";
         entran_sin_escribir: "Tus amigos entran sin escribir nada", "Friends join without typing";
         entras_sin_escribir: "Entras sin escribir nada", "You join without typing";
@@ -231,7 +282,7 @@ frases! {
         usarla_igual: "Usarla de todos modos", "Use it anyway";
         abrir_con_ella: "Abrir mi burbuja con ella", "Open my bubble with it";
         ver_los_pasos: "Ver los pasos", "See the steps";
-        quitar_de_esta_pc: "Quitar de esta PC", "Remove from this PC";
+        quitar_de_esta_pc: "Quitar de esta PC", "Remove from PC";
         // Mientras alguien trae un archivo arrastrando
         sueltala: "Suéltala y la miramos por dentro", "Drop it and we’ll look inside";
         sueltalas: "Suéltalas y las miramos una por una", "Drop them and we’ll look at them one by one";
@@ -323,13 +374,13 @@ frases! {
         conexion: "Conexión", "Connection";
         rapida: "Rápida", "Fast";
         // El costo va en el nombre: se lee antes de elegirla
-        oculta: "Oculta, más lenta", "Hidden, slower";
+        oculta: "Oculta, a veces más lenta", "Hidden, sometimes slower";
         rapida_explicada:
-            "Directa entre ustedes siempre que se puede. Tu dirección de internet (IP) no es pública: solo quienes estén en tu burbuja podrían averiguarla.",
-            "Direct between you whenever possible. Your internet address (IP) isn’t public: only the people in your bubble could find it out.";
+            "Burbuja busca sola el camino que menos tarda: directo entre ustedes o por un faro. Tu dirección de internet (IP) no es pública: solo quienes estén en tu burbuja podrían averiguarla.",
+            "Burbuja finds the quickest path on its own: direct between you or through a lighthouse. Your internet address (IP) isn’t public: only the people in your bubble could find it out.";
         oculta_explicada:
-            "Todo da la vuelta por un faro, una computadora de internet: en la burbuja nadie ve tu dirección (IP), pero los juegos rápidos se sienten mal.",
-            "Everything takes a detour through a lighthouse, a computer on the internet: nobody in the bubble sees your address (IP), but fast games won’t play well.";
+            "En tu burbuja nadie puede averiguar tu dirección (IP). Todo pasa por un faro, una computadora de internet, y Burbuja usa el que les quede mejor: a veces tarda casi lo mismo que Rápida y a veces más.",
+            "Nobody in your bubble can find out your address (IP). Everything goes through a lighthouse, a computer on the internet, and Burbuja uses the one that suits you both best: sometimes it’s almost as quick as Fast, and sometimes slower.";
         ocultar_ip_despues:
             "Vale desde tu próxima burbuja: quienes están aquí ya pueden ver tu conexión.",
             "It applies from your next bubble: the people here can already see your connection.";
@@ -395,8 +446,10 @@ frases! {
         // Lo que dejó un corte
         restos: "Burbuja se cerró de golpe y dejó su regla en el firewall.", "Burbuja closed unexpectedly and left its firewall rule behind.";
         quitar_restos: "Quitarla", "Remove it";
-        // La 0.1.0 dejaba ir oculto sin decir que es más lento
-        vas_oculta: "Tu conexión está oculta, y por eso va más lenta.", "Your connection is hidden, and that makes it slower.";
+        // La 0.1.0 dejaba ir oculto sin decir que puede ser más lento
+        vas_oculta:
+            "Tu conexión está oculta. Si el juego se siente lento, prueba con Rápida.",
+            "Your connection is hidden. If the game feels slow, try Fast.";
         pasar_a_rapida: "Pasar a rápida", "Switch to fast";
         // Decir y fin
         di_algo: "Di algo…", "Say something…";
@@ -435,6 +488,55 @@ frases! {
         entrar_con(nombre: &str): "Entrar a la partida de {nombre}", "Join {nombre}’s match";
         la_partida_es_de(nombre: &str): "La partida es de {nombre}.", "It’s {nombre}’s match.";
         cuando_la_cree(anfitrion: &str): "Cuando {anfitrion} ya la haya creado", "Once {anfitrion} has created it";
+        // Con el emulador que maneja Burbuja
+        abriendo_la_sala(programa: &str): "Abriendo la sala en {programa}…", "Opening the room in {programa}…";
+        entrando_con(nombre: &str): "Entrando a la partida de {nombre}…", "Joining {nombre}’s match…";
+        esperando_que_empiece(nombre: &str): "Esperando a que {nombre} empiece…", "Waiting for {nombre} to start…";
+        tu_juego_es(archivo: &str): "Tu juego: {archivo}", "Your game: {archivo}";
+        van_a_jugar(juego: &str): "Van a jugar {juego}.", "You’ll play {juego}.";
+        estan_listos(a: u32, b: u32): "{a} de {b} listos.", "{a} of {b} ready.";
+        tus_botones(n: u32):
+            "Tus botones van a tardar unas {n} centésimas de segundo.",
+            "Your buttons will lag about {n} hundredths of a second.";
+        esta_mas_lejos(nombre: &str, programa: &str):
+            "{nombre} está más lejos: cierra {programa} y vuelve a alojar.",
+            "{nombre} is farther away: close {programa} and host again.";
+        le_falta_el_juego(nombre: &str): "A {nombre} le falta el juego.", "{nombre} doesn’t have the game.";
+        trae_otra_version(nombre: &str, programa: &str, suya: &str, tuya: &str):
+            "{nombre} trae {programa} {suya} y tú {tuya}.",
+            "{nombre} has {programa} {suya} and you have {tuya}.";
+        traes_otra_version(programa: &str, tuya: &str, nombre: &str, suya: &str):
+            "Traes {programa} {tuya} y {nombre} trae {suya}.",
+            "You have {programa} {tuya} and {nombre} has {suya}.";
+        su_otra_region(nombre: &str): "El juego de {nombre} es de otra región.", "{nombre}’s game is from another region.";
+        su_otra_edicion(nombre: &str): "El juego de {nombre} es de otra edición.", "{nombre}’s game is a different edition.";
+        su_otro_disco(nombre: &str): "El juego de {nombre} es otro disco.", "{nombre}’s game is a different disc.";
+        su_otro_archivo(nombre: &str): "El archivo de {nombre} no es igual al tuyo.", "{nombre}’s file doesn’t match yours.";
+        no_se_sabe_su_juego(nombre: &str): "No se sabe si {nombre} trae el mismo juego.", "Can’t tell if {nombre} has the same game.";
+        comparando_el_de(nombre: &str): "Comparando el juego de {nombre}…", "Comparing {nombre}’s game…";
+        tiene_la(programa: &str, v: &str): "Trae {programa} {v}", "Has {programa} {v}";
+        // Lo que se le atravesó
+        se_cerro_a_medias(programa: &str): "{programa} se cerró antes de terminar.", "{programa} closed before it was done.";
+        te_pregunta_algo(programa: &str): "{programa} te pregunta algo. Contéstale en su ventana.", "{programa} is asking you something. Answer in its window.";
+        no_reconoce_tu_juego(programa: &str): "{programa} no reconoce ese archivo.", "{programa} doesn’t recognize that file.";
+        quedo_la_de_antes(programa: &str): "Cierra el {programa} que tienes abierto y Burbuja sigue sola.", "Close the {programa} you have open and Burbuja will take it from there.";
+        no_se_dejo(programa: &str): "Burbuja no pudo manejar {programa}. Ciérralo y vuelve a intentar.", "Burbuja couldn’t control {programa}. Close it and try again.";
+        no_pude_seguir(programa: &str): "Burbuja no pudo seguir en {programa}.", "Burbuja couldn’t continue in {programa}.";
+        // El aviso con lo que pregunta el emulador
+        pregunta_esto(programa: &str, pregunta: &str):
+            "{programa} pregunta: “{pregunta}”",
+            "{programa} asks: “{pregunta}”";
+        // Una sola vez
+        solo_ese_juego(programa: &str):
+            "En este {programa} solo se ve el juego de la partida. No agregues ni quites carpetas ahí: tu lista de siempre vuelve al abrirlo por tu cuenta.",
+            "This {programa} only shows the match’s game. Don’t add or remove folders in it: your usual list is back when you open it yourself.";
+        lo_encontro(programa: &str):
+            "{programa} encontró tu juego en tu lista.",
+            "{programa} found your game in your list.";
+        la_partida_en(programa: &str): "La partida en {programa}", "Your match in {programa}";
+        para_cambiarlo(programa: &str):
+            "Para jugar otro, cierra {programa} y vuelve a alojar.",
+            "To play another one, close {programa} and host again.";
         // La cápsula que me haría entrar directo no está en esta PC
         te_falta_capsula(nombre: &str):
             "Te falta la cápsula {nombre}: el juego se abre sin conectarte.",
@@ -502,12 +604,18 @@ frases! {
         abrira(programa: &str):
             "Va a abrir {programa}, que tú eliges, con los mismos permisos que tú.",
             "It will open {programa}, which you choose, with the same permissions as you.";
+        maneja(programa: &str):
+            "Abre {programa} y toca sus botones por ti",
+            "Opens {programa} and presses its buttons for you";
         // Sigue a `puede`
         puertos_a_la_vista(puertos: &str):
             "recibir a los de tu burbuja en estos puertos de tu PC: {puertos}.",
             "let your bubble in, on these ports of your PC: {puertos}.";
         quitar_amigo_titulo(nombre: &str): "¿Quitar a {nombre} de tus amigos?", "Remove {nombre} from your friends?";
         quitar_capsula_titulo(nombre: &str): "¿Quitar {nombre} de esta PC?", "Remove {nombre} from this PC?";
+        // Los botones chicos de la repisa, para quien no ve de cuál son
+        mas_de(juego: &str): "Más de {juego}", "More about {juego}";
+        quitar_esa_capsula(nombre: &str): "Quitar {nombre} de esta PC", "Remove {nombre} from this PC";
         encender_titulo(programa: &str): "¿Encender {programa}?", "Start {programa}?";
         como_jugar(juego: &str): "Cómo jugar {juego}", "How to play {juego}";
         si_aloja(nombre: &str):
@@ -524,6 +632,13 @@ frases! {
         firewall_bloquea(programa: &str):
             "El Firewall de Windows bloquea {programa}: los demás no van a ver tu partida.",
             "Windows Firewall is blocking {programa}: the others won’t see your match.";
+        firewall_se_arregla(programa: &str):
+            "En Windows busca “Permitir una aplicación a través del Firewall” y marca {programa}.",
+            "In Windows, search for “Allow an app through Windows Firewall” and check {programa}.";
+        // Lo que leen los demás
+        windows_no_deja_entrar(nombre: &str):
+            "El Firewall de Windows no deja entrar a la partida de {nombre}.",
+            "Windows Firewall isn’t letting anyone into {nombre}’s match.";
         // El rótulo de «+» cuando hay más gente que sitios
         y_mas(n: u32): "y {n} más", "and {n} more";
     }

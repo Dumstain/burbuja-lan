@@ -32,9 +32,29 @@ impl fmt::Display for ErrorAbrir {
 }
 impl std::error::Error for ErrorAbrir {}
 
+/// Lo que se le agrega solo por esa vez.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Ademas<'a> {
+    /// Después de los suyos. Los enlaces de Epic no admiten ninguno.
+    pub argumentos: &'a [String],
+    /// Para su ambiente, solo en Linux.
+    pub ambiente: &'a [(&'a str, &'a str)],
+    /// Carpetas que tiene que poder leer: un Flatpak no ve las de la persona si no se le dan.
+    pub carpetas: &'a [&'a Path],
+}
+
 /// Abre el juego. Devuelve el número del proceso si lo arrancó aquí; los de tienda y los que piden permisos, no.
 /// `extra` se añade a los argumentos propios (los enlaces de Epic no admiten ninguno).
 pub fn abrir(juego: &Juego, extra: &[String]) -> Result<Option<u32>, ErrorAbrir> {
+    let ademas = Ademas {
+        argumentos: extra,
+        ..Ademas::default()
+    };
+    abrir_con(juego, &ademas)
+}
+
+pub fn abrir_con(juego: &Juego, ademas: &Ademas) -> Result<Option<u32>, ErrorAbrir> {
+    let extra = ademas.argumentos;
     if extra.len() > 64 || extra.iter().any(|a| a.len() > 2048 || a.contains('\0')) {
         return Err(ErrorAbrir::SinArgumentos);
     }
@@ -67,7 +87,7 @@ pub fn abrir(juego: &Juego, extra: &[String]) -> Result<Option<u32>, ErrorAbrir>
             ejecutar(
                 programa,
                 argumentos,
-                extra,
+                ademas,
                 carpeta.as_deref().ok_or(ErrorAbrir::NoEsta)?,
             )
         }
@@ -254,12 +274,13 @@ fn arrancar(mut orden: Command) -> io::Result<u32> {
 fn ejecutar(
     programa: &Path,
     argumentos: &str,
-    extra: &[String],
+    ademas: &Ademas,
     carpeta: &Path,
 ) -> Result<Option<u32>, ErrorAbrir> {
     use std::os::windows::process::CommandExt;
     /// «La operación solicitada requiere elevación».
     const PIDE_PERMISOS: i32 = 740;
+    let extra = ademas.argumentos;
     let mut orden = Command::new(programa);
     orden.current_dir(carpeta);
     if !argumentos.is_empty() {
@@ -287,14 +308,19 @@ fn ejecutar(
 fn ejecutar(
     programa: &Path,
     argumentos: &str,
-    extra: &[String],
+    ademas: &Ademas,
     carpeta: &Path,
 ) -> Result<Option<u32>, ErrorAbrir> {
+    let mut suyos = crate::acceso::partir(argumentos);
+    if programa.file_name() == Some("flatpak".as_ref()) {
+        crate::envueltos::que_vea(&mut suyos, ademas.carpetas);
+    }
     let mut orden = Command::new(programa);
     orden
         .current_dir(carpeta)
-        .args(crate::acceso::partir(argumentos))
-        .args(extra);
+        .args(suyos)
+        .args(ademas.argumentos)
+        .envs(ademas.ambiente.iter().copied());
     arrancar(orden).map(Some).map_err(ErrorAbrir::Fallo)
 }
 

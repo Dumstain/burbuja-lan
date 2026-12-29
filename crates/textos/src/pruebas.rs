@@ -220,7 +220,7 @@ fn los_huecos_reciben_el_valor_en_su_sitio() {
     assert_eq!(es.abrir_juego("{juego} {0}"), "Abrir {juego} {0}");
 }
 
-const CODIGOS: [Codigo; 30] = [
+const CODIGOS: [Codigo; 35] = [
     Codigo::SinInternet,
     Codigo::NumeroMalEscrito,
     Codigo::EnlaceNoSirve,
@@ -245,6 +245,11 @@ const CODIGOS: [Codigo; 30] = [
     Codigo::JuegoSinPermiso,
     Codigo::YaAlojan,
     Codigo::JuegoTarda,
+    Codigo::ArchivoNoSirve,
+    Codigo::NoEmpezo,
+    Codigo::CerroLaPartida,
+    Codigo::SeCortoLaPartida,
+    Codigo::OtroJuego,
     Codigo::CapsulaNoSirve,
     Codigo::CapsulaPesada,
     Codigo::CapsulaFallo,

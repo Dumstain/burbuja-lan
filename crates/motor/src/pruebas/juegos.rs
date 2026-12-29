@@ -326,7 +326,7 @@ fn mi_lista_de_juegos() {
 }
 
 /// Una cápsula que dice así cuál es su juego.
-fn capsula_de(id: &str, juego: &str) -> Carpeta {
+pub(super) fn capsula_de(id: &str, juego: &str) -> Carpeta {
     let carpeta = Carpeta::nueva(id);
     let ficha = format!(
         "format = 1\nid = \"{id}\"\nname = \"{id}\"\nauthor = \"yo\"\nversion = \"1\"\nlicense = \"MIT\"\n\
@@ -388,7 +388,7 @@ fn a_que_capsula_le_falta_su_juego() {
     assert_eq!(les_falta(), [&sin_emulador[..], &incluidas].concat());
 }
 
-fn usar(n: &Nodo, id: &str) {
+pub(super) fn usar(n: &Nodo, id: &str) {
     n.bien(Orden::UsarCapsula {
         id: id.into(),
         programa: None,

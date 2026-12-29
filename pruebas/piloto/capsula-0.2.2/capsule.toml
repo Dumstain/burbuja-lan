@@ -1,0 +1,62 @@
+format = 1
+id = "gamecube-dolphin"
+name = "GameCube y Wii con Dolphin"
+author = "Dumstain"
+version = "0.2.2"
+license = "MIT"
+kind = "recipe"
+
+[summary]
+en = "A test. Every PC runs the same console and only the controller inputs travel. It includes no emulator and no games: everyone brings their own."
+es = "De prueba. Cada PC corre la misma consola y solo viajan los controles. No trae el emulador ni juegos: cada quien pone los suyos."
+
+[game]
+executables = ["Dolphin.exe", "dolphin-emu"]
+
+[network]
+ports = ["udp/2626"]
+
+# Dolphin takes these settings when it opens, only for that time: the ones the person had stay as they were.
+# UseIndex, UseUPNP, UseDiscordPresence: the room is for the bubble, so Dolphin must not list it on the internet, open a port in the router,
+# or put the host's public IP address in a Discord invitation.
+# UpdateTrack is empty so that Dolphin does not offer to update right before a game: everyone needs the same version.
+# ShaderCompilationMode=2 avoids the stutter when a new effect shows up, without keeping everyone waiting at the start.
+[launch]
+host = ["-C", "Dolphin.NetPlay.TraversalChoice=direct", "-C", "Dolphin.NetPlay.HostPort=2626", "-C", "Dolphin.NetPlay.Nickname={my_name}", "-C", "Dolphin.NetPlay.UseIndex=False", "-C", "Dolphin.NetPlay.UseUPNP=False", "-C", "Dolphin.General.UseDiscordPresence=False", "-C", "Dolphin.AutoUpdate.UpdateTrack=", "-C", "Graphics.Settings.ShaderCompilationMode=2"]
+guest = ["-C", "Dolphin.NetPlay.TraversalChoice=direct", "-C", "Dolphin.NetPlay.Address={host_ip}", "-C", "Dolphin.NetPlay.ConnectPort=2626", "-C", "Dolphin.NetPlay.Nickname={my_name}", "-C", "Dolphin.General.UseDiscordPresence=False", "-C", "Dolphin.AutoUpdate.UpdateTrack=", "-C", "Graphics.Settings.ShaderCompilationMode=2"]
+
+[[steps]]
+who = "everyone"
+en = "Before you get together: download Dolphin from its official page, dolphin-emu.org, and play alone for a bit to check that your controller responds. Everyone needs the same version and exactly the same game, each with their own copy."
+es = "Antes de juntarse: baja Dolphin de su página oficial, dolphin-emu.org, y juega un rato a solas para ver que tu control responde. Todos necesitan la misma versión y exactamente el mismo juego, cada quien el suyo."
+
+[[steps]]
+who = "everyone"
+en = "If Dolphin was open, close it. Open it from Burbuja: that way the address and your name are already filled in."
+es = "Si tenías Dolphin abierto, ciérralo. Ábrelo desde Burbuja: así ya trae puesta la dirección y tu nombre."
+
+[[steps]]
+who = "host"
+en = "In Dolphin's game list, right-click the game and pick Host with NetPlay. The room opens by itself."
+es = "En la lista de juegos de Dolphin, toca el juego con el botón derecho y elige Alojar partida de juego en red. La sala se abre sola."
+
+[[steps]]
+who = "guest"
+en = "In Dolphin go to Tools, Start NetPlay, and press Connect. {host}'s address is already filled in. If it isn't, paste this one and use port 2626."
+es = "En Dolphin entra a Herramientas, Comenzar juego en red, y toca Conectar. La dirección de {host} ya está puesta. Si no sale, pega esta y usa el puerto 2626."
+copy = "{host_ip}"
+
+[[steps]]
+who = "host"
+en = "The first time, set Buffer to 1 for every 15 ms that Burbuja shows: with 100 ms, that's 7. With three or more people, add up the ms of the two farthest ones. Dolphin remembers it. If the game stutters, raise it; if your buttons lag, lower it."
+es = "La primera vez, en Búfer pon 1 por cada 15 ms que marque Burbuja: con 100 ms, un 7. Si son tres o más, suma los ms de los dos que estén más lejos. Dolphin lo recuerda. Si el juego va a tirones, súbelo; si tus botones tardan, bájalo."
+
+[[steps]]
+who = "host"
+en = "Once everyone is in and Game Status says OK for all of you, press Start. If it says something else, that person has a different game or a different edition of it."
+es = "Cuando estén todos y en Estado del juego diga Aceptar para cada uno, toca Comenzar. Si dice otra cosa, esa persona trae otro juego u otra edición."
+
+[[steps]]
+who = "everyone"
+en = "Start with GameCube games. Wii games over the network still fail more often."
+es = "Empiecen con juegos de GameCube. Los de Wii en red todavía fallan más."

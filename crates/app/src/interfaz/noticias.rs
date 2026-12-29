@@ -6,6 +6,7 @@ use super::{
     identidad::{en_medio, llamar, nombre, numero, se_conoce},
     mandados::Asunto,
     palabras::aloja,
+    partida::{self, Llama},
     servicios::Copia,
 };
 use crate::{
@@ -75,6 +76,10 @@ fn de_quien(s: &Suceso) -> Option<Persona> {
 pub enum Pregunta {
     /// El Escudo calló a un programa que ya corría al entrar: si es el juego, hay que dejarlo pasar.
     Programa(String),
+    /// Lo que el emulador que maneja Burbuja le está preguntando a la persona.
+    DiceElEmulador(String),
+    /// En ese emulador solo se ve el juego de la partida. Se dice una vez en la vida.
+    SoloEseJuego,
     /// Esa persona me pide esta cápsula, que es la mía.
     LaPiden(Persona, String),
     /// Con esta cápsula entraría directo, y aquí no está.
@@ -83,7 +88,7 @@ pub enum Pregunta {
     Restos,
     /// Se publicó una Burbuja más nueva: qué dice depende de cómo va.
     Version,
-    /// Va oculto desde la 0.1.0, que no decía que es más lento.
+    /// Va oculto desde la 0.1.0, que no decía que puede ser más lento.
     Oculta,
     /// La copia del menú Inicio es más vieja que esta.
     Copia,
@@ -92,7 +97,10 @@ impl Pregunta {
     fn de_sala(&self) -> bool {
         matches!(
             self,
-            Pregunta::Programa(_) | Pregunta::LaPiden(..) | Pregunta::Capsula(_)
+            Pregunta::Programa(_)
+                | Pregunta::DiceElEmulador(_)
+                | Pregunta::LaPiden(..)
+                | Pregunta::Capsula(_)
         )
     }
 }
@@ -225,11 +233,29 @@ impl Interfaz {
             for p in &b.escudo.bloqueados_por_windows {
                 if !a.escudo.bloqueados_por_windows.contains(p) {
                     let programa = p.file_name().unwrap_or(p.as_os_str()).to_string_lossy();
-                    let dice = t.firewall_bloquea(&programa);
+                    let (dice, arregla) = (
+                        t.firewall_bloquea(&programa),
+                        t.firewall_se_arregla(&programa),
+                    );
+                    let dice = format!("{dice} {arregla}");
                     self.avisos.decir(ctx, dice, Clase::Mal);
                 }
             }
         }
+        // Está viendo la ventana del emulador, y aquí hay algo que hacer.
+        if let Some(l) = partida::llama(e).filter(|l| partida::llama(&antes) != Some(*l)) {
+            self.atencion = true;
+            let suena = match l {
+                Llama::PuedoEmpezar => Sonido::Listo,
+                Llama::MeFalta | Llama::Tropezo => Sonido::Error,
+            };
+            self.sonidos.push((suena, 0.));
+        }
+        let pregunta = partida::lo_que_pregunta(e);
+        self.contestadas.retain(|p| match p {
+            Pregunta::DiceElEmulador(q) => Some(q.as_str()) == pregunta,
+            _ => true,
+        });
         let donde = |e: &Estado| e.sala.as_ref().map(|s| s.anfitrion);
         if donde(e) != donde(&antes) {
             self.contestadas.retain(|p| !p.de_sala());
@@ -242,7 +268,10 @@ impl Interfaz {
             self.olvidar_problema = None;
             if let Some(p) = &e.problema {
                 // Puede estar viendo cómo se actualiza su juego, y no esta ventana.
-                self.atencion |= p.codigo == Codigo::JuegoTarda;
+                self.atencion |= matches!(
+                    p.codigo,
+                    Codigo::JuegoTarda | Codigo::CerroLaPartida | Codigo::SeCortoLaPartida
+                );
                 self.quejarse(ctx, &t.problema(p));
                 self.olvidar_problema = Some(ahora + OLVIDA);
             }
@@ -282,6 +311,8 @@ impl Interfaz {
         let e = &self.visto;
         let mut esperan = vec![];
         if let Some(s) = e.sala.as_ref().filter(|s| adentro(s)) {
+            let pregunta = partida::lo_que_pregunta(e);
+            esperan.extend(pregunta.map(|p| Pregunta::DiceElEmulador(p.into())));
             if !s.juego.as_ref().is_some_and(|j| j.abierto) {
                 let calladas = s.escudo.puertas.iter().filter(|p| {
                     p.motivo == Motivo::Antes
@@ -293,6 +324,8 @@ impl Interfaz {
                 // El que se está leyendo no se cambia porque otro programa también haya hablado.
                 esperan.sort_by_key(|p| Some(p) != self.pregunta.as_ref());
             }
+            let nuevo = partida::abrio_la_sala(e) && !e.ajustes.leyo_piloto;
+            esperan.extend(nuevo.then_some(Pregunta::SoloEseJuego));
             let capsula = s.capsula.as_ref();
             let espera = |p: &&Pregunta| match p {
                 Pregunta::LaPiden(de, id) => {
@@ -322,11 +355,20 @@ impl Interfaz {
         let sala = e.sala.as_ref();
         let capsula = sala.and_then(|s| s.capsula.as_ref());
         let capsula = capsula.map_or("", |c| c.nombre.as_str());
+        let piloto = sala.and_then(|s| s.piloto.as_ref());
+        let emulador = piloto.map_or("", |p| p.emulador.nombre());
         let (texto, boton) = match p {
             Pregunta::Version => return self.novedad.oferta(t),
             Pregunta::Programa(programa) => {
                 (t.la_sala_no_ve(programa), t.dejar_pasar_programa.into())
             }
+            Pregunta::DiceElEmulador(pregunta) => {
+                // Puede traer renglones y sangrías.
+                let pregunta: Vec<&str> = pregunta.split_whitespace().collect();
+                let dice = t.pregunta_esto(emulador, &pregunta.join(" "));
+                (dice, t.entendido.into())
+            }
+            Pregunta::SoloEseJuego => (t.solo_ese_juego(emulador), t.entendido.into()),
             Pregunta::LaPiden(de, _) => (
                 t.te_la_piden(&llamar(e, *de, t), capsula),
                 t.compartir_con_todos.into(),
@@ -370,11 +412,18 @@ impl Interfaz {
             };
             return self.mandar(Orden::Ajustar(ajustes), Asunto::Nada);
         }
+        if p == Pregunta::SoloEseJuego {
+            let ajustes = Ajustes {
+                leyo_piloto: true,
+                ..self.visto.ajustes.clone()
+            };
+            return self.mandar(Orden::Ajustar(ajustes), Asunto::Nada);
+        }
         if !si {
             return;
         }
         match p {
-            Pregunta::Version => {}
+            Pregunta::Version | Pregunta::SoloEseJuego | Pregunta::DiceElEmulador(_) => {}
             Pregunta::Programa(programa) => {
                 self.mandar(Orden::PasarPrograma { programa }, Asunto::Nada)
             }

@@ -28,6 +28,7 @@ use crate::{
 };
 use eframe::egui::{Color32, Painter, Pos2, Rect, Vec2, pos2, vec2};
 use imagenes::Vidrios;
+use std::f32::consts::FRAC_1_SQRT_2;
 
 /// Lo que una cápsula lleva adentro.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -149,6 +150,11 @@ pub fn caja(centro: Pos2, d: f32, pose: &Pose) -> Rect {
     let abajo = centro + vec2(0., BAJA_POMPA * unidad(d));
     let pompa = Rect::from_center_size(abajo, Vec2::splat(ancho_burbuja(d)));
     vidrio.lerp_towards(&pompa, pose.burbuja)
+}
+/// La esquina de arriba a la izquierda, en la orilla redonda de su vidrio o de su burbuja: donde va su botón.
+pub fn esquina(centro: Pos2, d: f32, pose: &Pose) -> Pos2 {
+    let caja = caja(centro, d, pose);
+    caja.left_top() + Vec2::splat(caja.width() * (1. - FRAC_1_SQRT_2) / 2.)
 }
 
 /// Del centro a la base.
@@ -305,11 +311,7 @@ fn carta(t: &Pincel, caja: Rect, radio: f32, que: &Adentro, pose: &Pose, luz: Lu
             t.lisa(caja, radio, con(hex(0x0b3a58), pose.alfa.powi(3)));
             let color = (tono.color(0.), luz.0);
             portada::en_vidrio(t, caja, radio, nombre, *imagen, color);
-            if pose.vaho > 0. {
-                let velo = 0.30 * pose.vaho;
-                let velo = luz.color((0xd6e8f0, velo), (0x1c4258, velo));
-                t.lisa(caja, radio, velo);
-            }
+            velar(t, caja, radio, pose.vaho, luz);
             t.canto(caja, radio, luz.color((0x04223e, 1.), (0x000818, 1.)));
             con(Color32::WHITE, 0.55)
         }
@@ -319,6 +321,32 @@ fn carta(t: &Pincel, caja: Rect, radio: f32, que: &Adentro, pose: &Pose, luz: Lu
         }
     };
     t.linea(caja.shrink(0.5), radio, 1., linea);
+}
+
+/// Lo que el vaho le quita de color a la portada.
+fn velar(t: &Pincel, caja: Rect, radio: f32, vaho: f32, luz: Luz) {
+    if vaho > 0. {
+        let velo = 0.30 * vaho;
+        t.lisa(caja, radio, luz.color((0xd6e8f0, velo), (0x1c4258, velo)));
+    }
+}
+
+/// Lo mismo para una portada sin vidrio: el vaho de la cápsula a la que le falta su juego.
+pub fn empanar(p: &Painter, caja: Rect, radio: f32, vaho: f32) {
+    // El pedazo de la lámina que cae dentro del vidrio y arriba del agua, de 3 × 4.
+    const DENTRO: Rect = Rect::from_min_max(pos2(0.19, 0.215), pos2(0.81, 0.748));
+    if vaho <= 0. {
+        return;
+    }
+    let t = Pincel::nuevo(p);
+    velar(&t, caja, radio, vaho, Luz(Estilo::de(p.ctx()).c.noche));
+    if let Some(v) = Vidrios::de(p.ctx()) {
+        let (textura, parte) = v.imagen(Lamina::Vaho);
+        t.recortada(textura, caja, radio, vaho * v.alfa, |q| {
+            let q = (q - caja.min) / caja.size();
+            parte.lerp_inside(DENTRO.lerp_inside(q).to_vec2())
+        });
+    }
 }
 
 /// Los pasos, como los enseña «Cómo jugar»: tres gotas con sus renglones.

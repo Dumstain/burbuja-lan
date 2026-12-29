@@ -13,8 +13,8 @@ use std::{
     path::{Path, PathBuf},
     ptr::{null, null_mut},
     slice,
-    thread::sleep,
-    time::Duration,
+    thread::{Builder, sleep},
+    time::{Duration, Instant},
 };
 use windows_sys::Win32::{
     Foundation::{
@@ -44,8 +44,13 @@ use windows_sys::Win32::{
         },
     },
     UI::{
+        Input::KeyboardAndMouse::{INPUT, INPUT_MOUSE, SendInput},
         Shell::{SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW},
-        WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId, SW_HIDE},
+        WindowsAndMessaging::{
+            GetForegroundWindow, GetWindowPlacement, GetWindowThreadProcessId, IsIconic, SW_HIDE,
+            SW_RESTORE, SW_SHOWMAXIMIZED, SetForegroundWindow, ShowWindowAsync, WINDOWPLACEMENT,
+            WPF_RESTORETOMAXIMIZED,
+        },
     },
 };
 
@@ -283,10 +288,11 @@ pub fn lanzar(verbo: &str, programa: &Path, argumentos: &[&str]) -> Result<Owned
     let carpeta = carpeta_del_sistema().map_err(|e| sistema("encontrar System32", e))?;
     let (verbo, programa, carpeta) = (ancho(verbo), ancho(programa), ancho(carpeta));
     let args = ancho(argumentos.join(" "));
+    let ventana = mi_ventana();
     let mut s = SHELLEXECUTEINFOW {
         cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
         fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
-        hwnd: mi_ventana(),
+        hwnd: ventana,
         lpVerb: verbo.as_ptr(),
         lpFile: programa.as_ptr(),
         lpParameters: args.as_ptr(),
@@ -307,6 +313,9 @@ pub fn lanzar(verbo: &str, programa: &Path, argumentos: &[&str]) -> Result<Owned
         }
         r
     };
+    if !ventana.is_null() {
+        regresar_al_frente(ventana);
+    }
     if !bien {
         return Err(match e.raw_os_error().map(|n| n as u32) {
             Some(ERROR_CANCELLED | ERROR_ELEVATION_REQUIRED) => Fallo::PermisoNegado,
@@ -334,5 +343,72 @@ fn mi_ventana() -> HANDLE {
         } else {
             null_mut()
         }
+    }
+}
+
+/// Windows pregunta en una pantalla aparte y, al quitarla, a veces no deja al frente a quien preguntó: su ventana queda guardada o detrás
+/// de otra. Si pasa en estos segundos se trae de regreso, y una vez que regresó ya no se le quita el frente a nadie.
+fn regresar_al_frente(ventana: HANDLE) {
+    const ACOMODO: Duration = Duration::from_secs(2);
+    let ventana = ventana as usize;
+    let hilo = Builder::new().name("al frente".into());
+    // Sin hilo se queda como la dejó Windows.
+    let _ = hilo.spawn(move || {
+        let (ventana, desde) = (ventana as HANDLE, Instant::now());
+        let mut quedo = None;
+        while desde.elapsed() < ACOMODO {
+            // SAFETY: a Windows se le puede preguntar por una ventana que ya se cerró.
+            let guardada = unsafe { IsIconic(ventana) } != 0;
+            let al_frente = !guardada && !mi_ventana().is_null();
+            match quedo {
+                Some(como) if al_frente => {
+                    let ms = desde.elapsed().as_millis();
+                    return tracing::info!(
+                        "el permiso dejó a Burbuja {como}; regresó a los {ms} ms"
+                    );
+                }
+                _ if al_frente => {}
+                _ => {
+                    quedo.get_or_insert(if guardada {
+                        "guardada"
+                    } else {
+                        "detrás de otra"
+                    });
+                    traer(ventana, guardada);
+                }
+            }
+            sleep(Duration::from_millis(50));
+        }
+        if let Some(como) = quedo {
+            tracing::warn!("el permiso dejó a Burbuja {como}, y no se pudo traer de regreso");
+        }
+    });
+}
+
+fn traer(ventana: HANDLE, guardada: bool) {
+    // Windows solo deja ponerse al frente a quien tuvo la última entrada, y esa se la llevó la pregunta: un ratón que no se mueve cuenta.
+    let nada = INPUT {
+        r#type: INPUT_MOUSE,
+        ..Default::default()
+    };
+    let mut estaba = WINDOWPLACEMENT {
+        length: size_of::<WINDOWPLACEMENT>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: `nada` y `estaba` están completas, y la ventana es nuestra o ya no existe.
+    unsafe {
+        if guardada {
+            GetWindowPlacement(ventana, &mut estaba);
+            // Se puede pedir más de una vez antes de que se abra, y a la segunda SW_RESTORE le quitaría lo agrandado.
+            let agrandada = estaba.flags & WPF_RESTORETOMAXIMIZED != 0;
+            let abrir = if agrandada {
+                SW_SHOWMAXIMIZED
+            } else {
+                SW_RESTORE
+            };
+            ShowWindowAsync(ventana, abrir);
+        }
+        SendInput(1, &nada, size_of::<INPUT>() as i32);
+        SetForegroundWindow(ventana);
     }
 }

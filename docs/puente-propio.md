@@ -1,131 +1,134 @@
 # Poner un faro propio (un puente)
 
-En la aplicación, la página y el README un puente se llama **faro**: es lo mismo. Aquí se dice puente, como en el código y en `iroh-relay`.
+En la aplicación, la página y el README un puente se llama **faro**: es lo mismo. Aquí se dice puente, como en el código y en
+`iroh-relay`.
 
-**Esta guía no la hemos probado en Oracle ni en ninguna máquina.** Sale de la documentación y del código de `iroh-relay`
-1.7.0 (consultados en diciembre de 2026). Si algo no cuadra, avísanos.
+Todo lo pone un solo archivo, [arranque.sh](../herramientas/faro/arranque.sh), al crear la máquina: nadie tiene que entrar a
+escribir órdenes. Cada vez que cambia, [GitHub lo instala de verdad](../.github/workflows/faro.yml) en máquinas nuevas de 1
+procesador y 1 GB (Ubuntu 24.04 y Debian 13), hace que dos extremos se encuentren por él, le mata los procesos, lo reinicia, le
+corta la luz, le agota los datos del mes y le renueva el certificado. El nuestro funciona así desde el 28 de diciembre de 2026.
 
 ## Para qué sirve
 
 Casi siempre las computadoras se conectan directo y el puente solo las presenta. Cuando no se puede (algunos routers o
-proveedores), o cuando alguien tiene su conexión en Oculta, todo el juego pasa por el puente. Por omisión Burbuja usa los puentes
-públicos de n0: son gratis, pero sin garantía, con un límite de velocidad que no publican, y pensados para desarrollo y
-uso personal. Uno propio y cercano puede dar menos retraso. No hace falta para jugar.
+proveedores), o cuando alguien tiene su conexión en Oculta, todo el juego pasa por el puente. Burbuja usa los puentes públicos de
+n0, que son gratis pero sin garantía, y además el suyo, `mx1.faros.burbujalan.com`, en la Ciudad de México: si uno de los dos
+falta, sigue con el otro. No hace falta poner nada para jugar. Uno tuyo y cercano puede dar menos retraso.
 
-## Antes de empezar: lo que arriesgas
+## Cuánto cuesta y qué arriesgas
 
-- **Oracle pide tarjeta y teléfono** (no acepta tarjetas virtuales, prepago ni de un solo uso).
-- **Puede quitarte la máquina.** Oracle reclama las gratuitas que pasan 7 días casi sin usarse, y un puente para amigos casi
-  seguro lo parece. También puede suspender cuentas sin actividad. Las condiciones de la capa gratuita
-  cambian: [revísalas antes](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm).
-- **Puede no haber sitio** en la región («out of host capacity»): solo queda esperar.
-- **Sus condiciones** prohíben ofrecer el servicio a terceros. Un puente cerrado, solo para tus amigos, parece defendible; uno
-  abierto al público, no. No es consejo legal.
+- **5 USD al mes** en Vultr (diciembre de 2026): 1 procesador, 1 GB de memoria y 25 GB de disco. Se cobra por hora y nunca más de
+  eso al mes. Pide tarjeta. **Apagada también cobra**: solo deja de cobrar si la destruyes.
+- **Los datos no pueden costar de más**: la máquina lleva la cuenta y se frena sola ([abajo](#el-gasto-de-datos)).
 - **El nombre del puente queda a la vista.** Va en el directorio público y en lo que se le manda a la sala, así que lo puede
   leer quien tenga el número, la llave o el enlace de cualquiera del grupo, sin ser su amigo. Ese nombre lleva a la IP de la
   máquina: **no pongas el puente en tu casa si quieres que no se sepa tu IP**. La conexión en Oculta no lo tapa. La ficha no se
   publica.
-- **El dueño del puente ve** las IP de quienes lo usan, las horas y cuánto mandan. No ve lo que mandan: va cifrado de una punta
-  a la otra.
+- **Sin ficha lo puede usar cualquiera** que sepa el nombre, no solo Burbuja, y ante el proveedor respondes tú. Para tu grupo, con ficha.
+- **El dueño del puente puede ver** las IP de quienes lo usan, las horas y cuánto mandan. No ve lo que mandan: va cifrado de una
+  punta a la otra. Tal como se instala aquí, no apunta nada de eso.
 - Por un puente los datos viajan sobre TCP: si la conexión pierde paquetes, el juego da tirones.
+- El certificado lo da Let's Encrypt; al instalarlo aceptas [sus condiciones](https://letsencrypt.org/repository/).
 
-Con dudas, quédate con los puentes públicos.
+## Ponerlo
 
-## 1. La máquina
+Hace falta un nombre que puedas apuntar a la máquina: un subdominio tuyo o uno gratuito (por ejemplo de
+[DuckDNS](https://www.duckdns.org)).
 
-En [Oracle Cloud Always Free](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm):
+1. En [Vultr](https://console.vultr.com), **Compute → Create Instance**. Trae elegido lo caro: cambia **Plan** a **Shared CPU**, en
+   **Plan Selection** elige **vc2-1c-1gb** y en **Location** la ciudad más cercana a tu grupo. Luego, **Configure**.
+2. En **Operating System**, **Ubuntu 24.04 LTS x64**. Quita **Automatic Backups**: cuestan más y aquí no hay nada que guardar.
+3. Enciende **Cloud-Init User Data** y pega ahí lo que diga
+   `bash herramientas/faro/para-pegar.sh <commit> NOMBRE=faro.tu-dominio.org FICHA=si DIRECTORIO=no`: cuatro renglones que bajan
+   arranque.sh de ese commit, comprueban que sea el mismo y lo corren. También sirve pegarlo entero, con esos valores ya cambiados
+   arriba. Luego, **Deploy**.
+4. Apunta tu nombre a la IP que le tocó, con un registro **A**. En Cloudflare, con la nube en gris: por su nube no pasa. Puede ser
+   una hora después: la máquina espera.
 
-- Al crear la cuenta elige como región de origen la más cercana a tu grupo: los recursos gratuitos solo existen en la región de
-  origen y no se puede cambiar después.
-- Crea una instancia **Ampere A1 (Arm)** con Ubuntu, 1 OCPU y 6 GB (el tope gratuito es 2 OCPU y 12 GB en total). La AMD
-  gratuita, de 1 GB, seguramente se quede sin memoria al compilar.
-- Incluye 10 TB de salida al mes, de sobra para un grupo.
-
-## 2. Un nombre y los puertos
-
-El puente necesita un nombre que apunte a la IP de la máquina, para su certificado. Sirve un dominio tuyo o uno gratuito (por
-ejemplo de [DuckDNS](https://www.duckdns.org)).
-
-Abre **TCP 80, TCP 443 y UDP 7842** en los dos sitios:
-
-1. En la consola de Oracle, en la lista de seguridad de la red (reglas de entrada).
-2. Dentro de la máquina, porque las imágenes de Oracle traen su propio cortafuegos:
+A los dos o tres minutos de que el nombre apunte bien, se enciende. Para comprobarlo desde tu computadora:
 
 ```sh
-sudo iptables -I INPUT -p tcp -m multiport --dports 80,443 -j ACCEPT
-sudo iptables -I INPUT -p udp --dport 7842 -j ACCEPT
-sudo netfilter-persistent save
+bash herramientas/faro/revisar.sh faro.tu-dominio.org
 ```
 
-## 3. Instalar
+En cualquier otro Ubuntu o Debian que no uses para nada más es lo mismo, como root:
 
 ```sh
-sudo apt update && sudo apt install -y build-essential pkg-config
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh   # Rust, desde su página oficial
-. "$HOME/.cargo/env"
-cargo install iroh-relay --version 1.7.0 --features server --locked
-sudo install -m755 "$HOME/.cargo/bin/iroh-relay" /usr/local/bin/
-openssl rand -hex 24   # tu ficha: guárdala
+bash arranque.sh NOMBRE=faro.tu-dominio.org FICHA=si DIRECTORIO=no
 ```
 
-## 4. Configurar
+Cierra todos los demás puertos, **también el de SSH**: se entra por la consola que da el proveedor. Si la tuya no tiene, añade
+`SSH=si`. Todo lo que se puede cambiar está al principio de arranque.sh.
 
-`sudo nano /etc/iroh-relay.toml`, con tu ficha, tu nombre y tu correo (el correo es para Let's Encrypt):
+## Lo que deja puesto
 
-```toml
-enable_relay = true
-enable_quic_addr_discovery = true
-enable_metrics = false
-# Solo entra quien presente la ficha.
-access.shared_token = ["PON-AQUI-TU-FICHA"]
+| Puerto | Qué hay |
+|---|---|
+| 443/tcp | el puente (`iroh-relay`) |
+| 7842/udp | el puente le dice a cada quien cómo se ve desde fuera |
+| 8443/tcp | el directorio (`iroh-dns-server`), solo por HTTPS: `https://nombre:8443/pkarr` |
+| 80/tcp | nadie, salvo unos segundos cada dos meses, cuando se renueva el certificado |
 
-[tls]
-hostname = "tu-nombre.duckdns.org"
-cert_mode = "LetsEncrypt"
-contact = "tu-correo@ejemplo.org"
-cert_dir = "/var/lib/iroh-relay"
+- Los dos programas son los que publica n0; si su suma no coincide, no instala nada. Corren sin privilegios, encerrados por systemd,
+  y se levantan solos. **No apuntan la IP, la llave ni el nombre de nadie.** El directorio guarda lo que cada quien anunció (su llave
+  y su puente) hasta 7 días.
+- Cada minuto, `faro.timer` cuenta los datos, pide el certificado si falta y comprueba que los dos contesten; al que se trabe, lo
+  reinicia.
+- Cada persona puede mandar 1 MB/s. En el puente caben 3,000 a la vez y entran 200 por segundo; desde una misma IP, 300 y 10. Al
+  directorio, cada IP puede escribirle una vez cada 4 segundos.
+- El certificado y las actualizaciones de seguridad se ponen solos. Si hay que reiniciar, es a las 4:30, hora de México.
 
-# Tope por persona: 1 MB/s, de sobra para jugar, y nadie acapara la máquina.
-[limits.client.rx]
-bytes_per_second = 1000000
-max_burst_bytes = 2000000
-```
+## El gasto de datos
 
-```sh
-sudo chmod 600 /etc/iroh-relay.toml
-```
+Vultr solo cobra **lo que sale de la máquina a internet**; [lo que entra es
+gratis](https://docs.vultr.com/support/platform/billing/how-is-bandwidth-usage-calculated). Un puente manda lo mismo que recibe, así que
+cada byte que pasa por él cuenta una vez.
 
-**Cuidado:** si `iroh-relay` no encuentra el archivo de configuración, arranca **abierto para cualquiera y sin avisar**.
+- **Quien juega directo** no gasta: solo la presentación, unos KB.
+- **Quien juega por el puente** gasta lo que manda. Un juego de 30 KB/s sale en unos 50 con lo que envuelve a cada paquete: casi 0.2 GB
+  por persona y hora. El mes alcanza para unas 10,000 horas.
+- **Quien solo tiene Burbuja abierta** gasta unos 200 MB al mes si no la cierra nunca, por el directorio; quien además está en una
+  sala, o se queda en este puente porque falla el público, 500 más.
 
-`sudo nano /etc/systemd/system/iroh-relay.service`:
+Cada cuenta de Vultr recibe **2 TB gratis cada mes**, y aparte el TB de la máquina, [que se va ganando hora por
+hora](https://docs.vultr.com/support/platform/billing/how-are-bandwidth-caps-calculated). La máquina lleva la cuenta, aunque se
+reinicie, y se queda dentro de lo gratis:
 
-```ini
-[Unit]
-Description=Puente de Burbuja (iroh-relay)
-After=network-online.target
-Wants=network-online.target
+1. Al llegar a **1,900 GB** baja el tope de cada persona a 40 KB/s: alcanza para presentarse y para un juego ligero.
+2. Si aun así llega a **2,000 GB**, se apaga. Burbuja sigue con los públicos.
+3. **El día 1** vuelve a lo normal.
 
-[Service]
-# El archivo con la ficha lo lee solo root; al servicio se le pasa una copia.
-LoadCredential=config.toml:/etc/iroh-relay.toml
-ExecStart=/usr/local/bin/iroh-relay --config-path ${CREDENTIALS_DIRECTORY}/config.toml
-DynamicUser=yes
-StateDirectory=iroh-relay
-AmbientCapabilities=CAP_NET_BIND_SERVICE
-Restart=on-failure
+Si Vultr quitara lo gratis, lo peor serían unos 20 USD en un mes: [lo que se pase cuesta 0.01 USD por
+GB](https://docs.vultr.com/support/platform/billing/what-is-the-bandwidth-overage-rate). Con otro proveedor, o si tienes más máquinas en
+la misma cuenta, baja esos dos números (`TOPE_GB` y `CORTE_GB`, arriba en arranque.sh).
 
-[Install]
-WantedBy=multi-user.target
-```
+## Cuánta gente aguanta
 
-```sh
-sudo systemctl daemon-reload && sudo systemctl enable --now iroh-relay
-journalctl -u iroh-relay -f
-```
+Medido con extremos de iroh de verdad, a 50 ms de distancia y con el procesador igualado al de Vultr, que es compartido y no siempre
+va igual: por eso hay intervalos. Los tres casos están en las corridas 52443535911, 52446863884 y 52449069722 de GitHub, que lo
+repite cada vez que algo cambia.
 
-## 5. Usarlo en Burbuja
+| Al mismo tiempo | Procesador | Qué se nota |
+|---|---|---|
+| 500 conectados sin jugar | 4 % | nada |
+| 2,000 conectados sin jugar | 17 % | nada |
+| y además **50 jugando por el puente** | 65 a 95 % | 5 a 55 ms más de retraso |
+| y además 100 | lleno | de 160 ms a 3 segundos más: ya se siente |
+| y además 200 | lleno | tirones, y hay quien se desconecta; al aflojar, vuelven solos |
+| 8,000 que quieren entrar | 30 % | entran 3,000 y se quedan; a los demás se les dice que no |
 
-En **Tú → Más ajustes → Faro propio** escriban todos la misma dirección, con la ficha delante de la arroba:
+- **Quien juega directo** cuenta solo como conectado. Quien no está en una sala, ni eso: su puerta vive en los puentes de n0. Los
+  conectados de la prueba son puertas, que cada poco abren otra conexión para medirse: es el peor caso, con n0 caído y todos en este.
+- Lo que se acaba es el procesador. La memoria no: en el peor momento quedaron 298 MB libres. Los archivos abiertos tampoco: cada
+  persona es uno, y caben 65,536.
+- Si se muere el puente con todos adentro, a los 37 segundos ya volvieron.
+
+## Usarlo en Burbuja
+
+La ficha la inventa la máquina: entra por la consola de tu proveedor (en Vultr, **View Console**, usuario `root` y la contraseña que
+sale en la página de la máquina) y escribe `faro`. Te da la dirección completa.
+
+En **Tú → Más ajustes → Faro propio** escriban todos la misma, con la ficha delante de la arroba:
 
 ```
 https://TU-FICHA@tu-nombre.duckdns.org
@@ -133,13 +136,23 @@ https://TU-FICHA@tu-nombre.duckdns.org
 
 - **Todo el grupo** tiene que ponerlo: Burbuja no se conecta a un puente ajeno que no hayas escrito tú, para que nadie pueda
   usar uno para averiguar tu IP.
-- La ficha es la llave del puente. Mándala por privado y no la subas a ningún sitio. Si se filtra, cambia la del archivo y
-  reinicia el servicio.
+- La ficha es la llave del puente. Mándala por privado y no la subas a ningún sitio. Si se filtra, haz otra máquina.
 - Comprueba que está cerrado: con una ficha mal escrita, Burbuja debe decir que el faro no contesta.
 - Para volver a los públicos, deja la casilla vacía.
 
-El directorio que convierte un número en una persona sigue siendo el público de n0.
+El directorio que convierte un número en una persona sigue siendo el público de n0. El nuestro no se usa con un puente propio.
 
-## Actualizar
+## Apagarlo, cambiarlo y saber cómo está
 
-Cuando Burbuja suba de versión de iroh, vuelve a instalar `iroh-relay` con esa misma versión y reinicia el servicio.
+- **Apagar el nuestro** es quitar su nombre en Cloudflare, y encenderlo, ponerlo: Burbuja no necesita otra versión. Quien ya estaba
+  conectado sigue hasta que cierre. Para dejar de pagar hay que destruir la máquina.
+- **Actualizarlo**, o cambiar algo: en Vultr, dentro de la página de la máquina, pon el texto nuevo en **User-Data** y toca
+  **Update**; luego, el icono **Server Reinstall**, arriba a la derecha. Borra todo y [conserva la
+  IP](https://docs.vultr.com/reference/vultr-cli/instance/reinstall); mientras vuelve, Burbuja usa los públicos. La cuenta del mes
+  empieza de cero. No más de 5 veces en una semana: Let's Encrypt no da más certificados para el mismo nombre. Así cambiamos el nuestro el
+  29 de diciembre de 2026, en unos minutos. **El commit que diga el texto tiene que seguir en GitHub**: al reinstalar se baja otra vez de
+  ahí. El del nuestro cuelga de la rama `prueba/maquina-lista`; no la borres mientras la máquina tenga ese texto.
+- **Desde fuera**, `revisar.sh`. GitHub lo corre una vez al día con el nuestro, y si algo está mal le avisa por correo a quien mantiene
+  el repositorio. Para ver además que dos extremos se encuentren por él:
+  `gh workflow run faro.yml -f nombre=mx1.faros.burbujalan.com`.
+- **Desde la consola**, `faro` dice cómo está todo y cuánto va del mes.

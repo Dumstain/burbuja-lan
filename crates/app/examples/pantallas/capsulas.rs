@@ -1,5 +1,6 @@
 //! La pantalla de cápsulas: la pestaña según cuántas tengo y cuál está puesta, una de cerca en cada estado, y las hojas de instalar,
 //! quitar, encender y jugar.
+use super::juegos::encima;
 use super::*;
 use app::piezas::{Fingir, fingir};
 use eframe::egui::HoveredFile;
@@ -301,6 +302,28 @@ pub fn todas() -> Vec<Pantalla> {
             "capsulas-tramposas",
             encender,
         ),
+        // El basurero de las que instaló la persona, con el ratón, con el teclado y en la que está puesta.
+        foto("c34-capsulas-basurero", "ocho-en-casa", |t| {
+            pestana(t)?;
+            encima(t, Id::unique(("capsula", "gamecube-dolphin")))
+        }),
+        foto(
+            "c34b-capsulas-basurero-con-el-teclado",
+            "ocho-en-casa",
+            |t| {
+                pestana(t)?;
+                let suya = Id::unique(("capsula", "n64-gopher64"));
+                t.estudio.ctx().memory_mut(|m| m.request_focus(suya));
+                t.correr(0.1);
+                t.estudio.tecla(Key::Tab);
+                t.correr(0.5);
+                Ok(())
+            },
+        ),
+        foto("c34c-capsulas-basurero-en-uso", "por-compartir", |t| {
+            pestana(t)?;
+            encima(t, la_puesta(t)?)
+        }),
         // Usarla, cuadro por cuadro.
         foto("c50a-capsulas-usar-000", USAR, |t| usar(t, 0.)),
         foto("c50b-capsulas-usar-008", USAR, |t| usar(t, 0.08)),

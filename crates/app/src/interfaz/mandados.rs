@@ -1,4 +1,5 @@
 //! Las órdenes que van en camino y para qué se pidieron.
+use super::partida::Sigue;
 use comun::api::{Motor, Orden, Resultado};
 use std::{
     path::PathBuf,
@@ -27,12 +28,47 @@ pub enum Asunto {
     BuscarJuegos,
     /// Un juego nuevo, y de qué archivo sale.
     AgregarJuego(PathBuf),
+    /// Ese juego de mi lista ahora está en ese archivo.
+    MoverJuego {
+        id: String,
+        ruta: PathBuf,
+    },
     /// Lo que se dijo a la sala: si no se pudo, vuelve al campo.
     Decir(String),
     Alojar,
+    /// El archivo de mi juego para el emulador, y lo que se hace al tenerlo.
+    ElegirArchivo(Sigue),
     /// La cápsula que me comparten: puede tardar en llegar.
     MirarOferta,
     InstalarOferta,
+}
+
+/// Lo que se manda con el archivo de un juego: es uno nuevo o, si `mueve`, donde está ahora ese de mi lista. `linea` son las
+/// instrucciones de un acceso directo que la persona ya leyó.
+pub fn traer_juego(
+    programa: PathBuf,
+    linea: Option<String>,
+    mueve: Option<String>,
+) -> (Orden, Asunto) {
+    let ruta = programa.clone();
+    match mueve {
+        Some(id) => (
+            Orden::MoverJuego {
+                id: id.clone(),
+                programa,
+                linea,
+            },
+            Asunto::MoverJuego { id, ruta },
+        ),
+        None => (
+            Orden::AgregarJuego {
+                programa,
+                nombre: None,
+                linea,
+            },
+            Asunto::AgregarJuego(ruta),
+        ),
+    }
 }
 
 #[derive(Default)]

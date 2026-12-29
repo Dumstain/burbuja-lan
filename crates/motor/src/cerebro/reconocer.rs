@@ -9,6 +9,7 @@ use ::capsulas::Manifiesto;
 use ::juegos::Juego;
 use std::{
     cmp::Reverse,
+    collections::HashSet,
     path::{Path, PathBuf},
 };
 
@@ -27,7 +28,7 @@ pub(super) const PARA_TODO: [&str; 9] = [
 
 pub(super) fn ficha_de(j: &Juego) -> FichaJuego {
     let archivo = j
-        .programa
+        .ejecutable()
         .as_deref()
         .and_then(Path::file_name)
         .map(|n| n.to_string_lossy().into_owned());
@@ -39,20 +40,30 @@ pub(super) fn ficha_de(j: &Juego) -> FichaJuego {
     }
 }
 
-/// Cuál de mis juegos es ese: por su número de Steam, luego por el nombre del programa y al final por parecido.
-pub(super) fn reconocer<'a>(mios: &'a [JuegoGuardado], f: &FichaJuego) -> Option<&'a Juego> {
+/// Cuál de mis juegos es ese: por su número de Steam, luego por el nombre del programa y al final por parecido. Uno que falta, solo si
+/// no hay otro.
+pub(super) fn reconocer<'a>(
+    mios: &'a [JuegoGuardado],
+    faltan: &HashSet<String>,
+    f: &FichaJuego,
+) -> Option<&'a Juego> {
     let archivo = |j: &Juego| {
-        j.programa
-            .as_deref()?
+        j.ejecutable()?
             .file_name()
             .map(|n| n.to_string_lossy().to_lowercase())
     };
     let suyo = f.ejecutable.as_ref().map(|e| e.to_lowercase());
-    let buscar = |es: &dyn Fn(&Juego) -> bool| mios.iter().map(|g| &g.juego).find(|j| es(j));
-    buscar(&|j| f.steam.is_some() && j.steam == f.steam)
-        // Muchos juegos se llaman «game.exe»: el programa solo decide si los nombres no se contradicen.
-        .or_else(|| buscar(&|j| suyo.is_some() && archivo(j) == suyo && !generico(&f.ejecutable)))
-        .or_else(|| buscar(&|j| se_parecen(&j.nombre, &f.nombre)))
+    let todos = mios.iter().map(|g| &g.juego);
+    let (faltan, estan): (Vec<_>, Vec<_>) = todos.partition(|j| faltan.contains(&j.id));
+    [estan, faltan].into_iter().find_map(|mios| {
+        let buscar = |es: &dyn Fn(&Juego) -> bool| mios.iter().copied().find(|j| es(j));
+        buscar(&|j| f.steam.is_some() && j.steam == f.steam)
+            // Muchos juegos se llaman «game.exe»: el programa solo decide si los nombres no se contradicen.
+            .or_else(|| {
+                buscar(&|j| suyo.is_some() && archivo(j) == suyo && !generico(&f.ejecutable))
+            })
+            .or_else(|| buscar(&|j| se_parecen(&j.nombre, &f.nombre)))
+    })
 }
 
 /// Por qué uno de los míos sería el juego de una cápsula, de lo más seguro a lo menos.
@@ -73,22 +84,26 @@ impl Indicio {
 pub(super) fn indicio(j: &Juego, m: &Manifiesto, dicho: Option<&String>) -> Option<Indicio> {
     let hay = [
         (Indicio::Numero, m.es_su_numero(j.steam)),
-        (Indicio::Programa, m.es_su_programa(j.programa.as_deref())),
+        (
+            Indicio::Programa,
+            m.es_su_programa(j.ejecutable().as_deref()),
+        ),
         (Indicio::Dicho, dicho == Some(&j.id)),
         (Indicio::Nombre, se_parecen(&j.nombre, &m.nombre)),
     ];
     hay.into_iter().find_map(|(i, si)| si.then_some(i))
 }
-/// Cuál de los míos es el juego de esa cápsula. De varios igual de seguros, el último que jugué.
+/// Cuál de los míos es el juego de esa cápsula. De varios igual de seguros, el último que jugué. Uno que falta, solo si no hay otro.
 pub(super) fn el_de_la_capsula<'a>(
     mios: &'a [JuegoGuardado],
+    faltan: &HashSet<String>,
     m: &Manifiesto,
     dicho: Option<&String>,
 ) -> Option<(Indicio, &'a Juego)> {
     let suyos = mios
         .iter()
         .filter_map(|g| Some((indicio(&g.juego, m, dicho)?, g)));
-    let (i, g) = suyos.min_by_key(|(i, g)| (*i, Reverse(g.usado)))?;
+    let (i, g) = suyos.min_by_key(|(i, g)| (faltan.contains(&g.juego.id), *i, Reverse(g.usado)))?;
     Some((i, &g.juego))
 }
 /// Las señas que da la cápsula de su juego: con ellas los demás encuentran el suyo.
@@ -164,7 +179,11 @@ mod pruebas {
             ejecutable: ejecutable.map(Into::into),
             en_marcha: false,
         };
-        let id = |f: FichaJuego| reconocer(&mios, &f).map(|j| j.id.clone());
+        let sin = |faltan: &[&str], f: FichaJuego| {
+            let faltan = faltan.iter().map(|id| id.to_string()).collect();
+            reconocer(&mios, &faltan, &f).map(|j| j.id.clone())
+        };
+        let id = |f| sin(&[], f);
         assert_eq!(
             id(f("Blur", Some("BLUR.EXE"), Some(42640))).as_deref(),
             Some("c")
@@ -180,6 +199,11 @@ mod pruebas {
             "«game.exe» no dice nada"
         );
         assert_eq!(id(f("Portal", None, None)), None);
+        // El que falta deja su lugar a uno que sí esté, aunque sea menos seguro.
+        let blur = || f("Blur", Some("BLUR.EXE"), None);
+        assert_eq!(id(blur()).as_deref(), Some("b"));
+        assert_eq!(sin(&["b"], blur()).as_deref(), Some("a"));
+        assert_eq!(sin(&["a", "b"], blur()).as_deref(), Some("b"));
     }
 
     #[test]
@@ -195,9 +219,11 @@ mod pruebas {
             mio("numero", "Ocho", None, Some(8)),
         ];
         let dicho = "dicho".to_string();
-        let cual = |mios: &[JuegoGuardado]| {
-            el_de_la_capsula(mios, &m, Some(&dicho)).map(|(i, j)| (i, j.id.clone()))
+        let sin = |faltan: &[&str], mios: &[JuegoGuardado]| {
+            let faltan = faltan.iter().map(|id| id.to_string()).collect();
+            el_de_la_capsula(mios, &faltan, &m, Some(&dicho)).map(|(i, j)| (i, j.id.clone()))
         };
+        let cual = |mios: &[JuegoGuardado]| sin(&[], mios);
         // Cada vez, sin el más seguro.
         for (n, i, id) in [
             (5, Indicio::Numero, "numero"),
@@ -208,6 +234,11 @@ mod pruebas {
             assert_eq!(cual(&mios[..n]), Some((i, id.into())));
         }
         assert_eq!(cual(&mios[..1]), None);
+        // El que falta deja su lugar a uno que sí esté, aunque sea menos seguro.
+        let de_dos = sin(&["programa"], &mios[..4]);
+        assert_eq!(de_dos, Some((Indicio::Dicho, "dicho".into())));
+        let ninguno = sin(&["nombre", "dicho", "programa"], &mios[..4]);
+        assert_eq!(ninguno, Some((Indicio::Programa, "programa".into())));
 
         let jugado = |id: &str, usado| JuegoGuardado {
             usado,

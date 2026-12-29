@@ -1,0 +1,110 @@
+# Instala un faro de verdad (herramientas/faro) en máquinas recién creadas dentro de la de GitHub y lo maltrata: pruebas/faro.py dice
+# cómo. A mano y cuando cambia. Con «nombre» mira desde fuera un faro que ya existe y hace que dos extremos se encuentren por él:
+#   gh workflow run faro.yml -f nombre=mx1.faros.burbujalan.com
+# Una vez al día revisa el nuestro; si está mal, la corrida falla y GitHub le manda un correo a quien puso este archivo.
+name: Faro
+run-name: "${{ inputs.nombre && format('Faro, desde fuera: {0}', inputs.nombre) || '' }}"
+on:
+  push:
+    branches: ["**"]
+    paths: ["herramientas/faro/**", "pruebas/faro.py", "crates/red/examples/faro.rs", ".github/workflows/faro.yml"]
+  schedule:
+    - cron: "17 15 * * *"
+  workflow_dispatch:
+    inputs:
+      nombre:
+        description: Un faro que ya existe, para mirarlo desde fuera en vez de probar la instalación
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: faro-${{ github.ref }}-${{ github.event_name }}-${{ inputs.nombre }}
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: always
+jobs:
+  revisar:
+    name: Revisar desde fuera
+    if: github.event_name == 'schedule' || inputs.nombre
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: bash herramientas/faro/revisar.sh "${NOMBRE:-mx1.faros.burbujalan.com}"
+        env:
+          NOMBRE: ${{ inputs.nombre }}
+
+  jugadores:
+    name: Compilar a los jugadores
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: guardado
+        with:
+          path: target/release/examples/faro
+          key: jugadores-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'crates/red/examples/faro.rs') }}
+      - if: steps.guardado.outputs.cache-hit != 'true'
+        run: cargo build --release --locked -p red --example faro
+      - name: Que se encuentren por el que ya existe
+        if: inputs.nombre
+        run: target/release/examples/faro habla "$NOMBRE" | tee dicho.json && jq -e '.conecta and .encuentra and .lo_ve_por_udp and .vueltas > 40' dicho.json
+        env:
+          NOMBRE: ${{ inputs.nombre }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !inputs.nombre }}
+        with:
+          name: jugadores
+          path: target/release/examples/faro
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  maquina:
+    name: ${{ matrix.que == 'maquina' && 'Instalarlo y maltratarlo' || 'Cuánta gente aguanta' }}
+    needs: jugadores
+    if: ${{ !inputs.nombre }}
+    strategy:
+      fail-fast: false
+      matrix:
+        que: [maquina, carga]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: jugadores, path: jugadores }
+      - name: Revisar los textos
+        run: |
+          sed -n '/^cat > \/usr\/local\/sbin\/faro/,/^FIN$/p' herramientas/faro/arranque.sh | sed '1d;$d' > cuidador.sh
+          shellcheck -S warning herramientas/faro/*.sh cuidador.sh
+      - name: Lo que hace falta
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils dnsmasq-base nmap
+          # Para simular la distancia. No todos los Linux de GitHub lo traen aparte.
+          sudo modprobe sch_netem || sudo apt-get install -qy "linux-modules-extra-$(uname -r)"
+          baja() {
+            curl -fsSL --retry 5 -o "$1.tgz" "https://github.com/letsencrypt/pebble/releases/download/v2.10.3/$1-linux-amd64.tar.gz"
+            echo "$2  $1.tgz" | sha256sum --check
+            sudo tar -xzf "$1.tgz" -C /usr/local/bin --strip-components 3 "$1-linux-amd64/linux/amd64/$1"
+            sudo chmod 755 "/usr/local/bin/$1"
+          }
+          baja pebble 7e33cf3e426b67e9e647c44e8cc91683caa8ab331f7a99e5e27fcee291c4c7e2
+          baja pebble-challtestsrv 00b2c5ef525cd8ad56cda898a7cac6169a10b0fd3f2a7456fe0cec92e7b36cb6
+      - name: ${{ matrix.que }}
+        run: |
+          chmod +x jugadores/faro
+          sudo python3 -u pruebas/faro.py ${{ matrix.que }} --commit "$GITHUB_SHA" --extremos jugadores/faro --informe informe.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: informe-${{ matrix.que }}
+          path: informe.json
+          if-no-files-found: ignore
+          overwrite: true

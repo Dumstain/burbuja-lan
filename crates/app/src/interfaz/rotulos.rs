@@ -123,7 +123,6 @@ pub fn nombres(
     ui: &mut Ui,
     fondo: &Fondo,
     mundo: &Mundo,
-    t: &Frases,
     ocupado: &[Rect],
     (velo, escribo): (f32, bool),
 ) {
@@ -170,7 +169,7 @@ pub fn nombres(
                 let junto = Junto {
                     radio: d.meta_r + baja,
                     libre: &libre,
-                    importa: detalle == Some(t.le_falta_red),
+                    importa: p.importa,
                 };
                 // La «+» se entiende sin su palabra: si la tapa una tarjeta, no se le busca otro lugar.
                 if p.quien != Quien::Mas || !tapa(punto + vec2(0., 16.)) {

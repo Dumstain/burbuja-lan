@@ -11,12 +11,12 @@ cuando está encendido, un faro con su directorio.
 cualquier página, y no la guarda. Mientras se usa, el faro de Cloudflare ve la IP de quienes están en la burbuja con la conexión en Rápida. Cloudflare guarda
 además cuánto se usó desde cada casa, para que ninguna se acabe lo de todos: lo apunta con una huella que cambia cada día y no lleva la IP.
 
-**El faro y el directorio.** Un faro es una computadora de internet que presenta a las de ustedes y, si no logran ir directo, lleva lo que se mandan. Para que te
-encuentren por tu número, un directorio público guarda tu llave y el faro que usas; nunca tu nombre ni tu IP. Con los faros públicos eso da una idea de tu
-región. Los faros públicos y el directorio son de n0, quienes hacen la biblioteca de red de Burbuja. Cuando el nuestro está encendido se usa a la vez que ellos,
-para que siga habiendo por dónde encontrarse si uno falla. Como cualquier servicio de internet, un faro y un directorio ven la IP desde la que te conectas,
-también con la conexión en Oculta. Un faro ve además con quién te conectas, a qué horas y cuánto mandas; nunca lo que mandas, que va cifrado. El nuestro no
-guarda nada de eso: solo la llave y el faro que cada quien anuncia, mientras siga usando Burbuja y una semana más.
+**El faro y el directorio.** Un faro es una computadora de internet que presenta a las de ustedes y, si no logran ir directo o por ahí llegan antes, lleva lo
+que se mandan. Para que te encuentren por tu número, un directorio público guarda tu llave y el faro que usas; nunca tu nombre ni tu IP. Con los faros públicos
+eso da una idea de tu región. Los faros públicos y el directorio son de n0, quienes hacen la biblioteca de red de Burbuja. Cuando el nuestro está encendido se
+usa a la vez que ellos, para que siga habiendo por dónde encontrarse si uno falla. Como cualquier servicio de internet, un faro y un directorio ven la IP desde
+la que te conectas, también con la conexión en Oculta. Un faro ve además con quién te conectas, a qué horas y cuánto mandas; nunca lo que mandas, que va
+cifrado. El nuestro no guarda nada de eso: solo la llave y el faro que cada quien anuncia, mientras siga usando Burbuja y una semana más.
 
 Con un [faro propio](puente-propio.md), su nombre queda a la vista de quien tenga tu número, y si está en tu casa, ese nombre lleva a tu IP. El nuestro
 entonces no se usa.
@@ -29,6 +29,9 @@ en una burbuja.
 A quienes están contigo en una burbuja les llega también la dirección que tu PC usa dentro de tu casa (192.168…) y en otras redes privadas, como
 Radmin VPN: hay juegos que la mandan ellos solos en lugar de la de la burbuja, y así te encuentran igual. Con la de tu casa nadie llega a ti desde fuera.
 Nunca se cuenta la pública, y por eso pasa también con la conexión en Oculta.
+
+A quien dejas entrar en tu burbuja se le cuenta a cuántas centésimas de segundo te queda cada faro público, también con la conexión en Oculta: si toca ir por
+uno, así se escoge el que les queda mejor a los dos. Da una idea de tu región, no tu dirección.
 
 Si quien abrió la burbuja está usando una cápsula que no venía con Burbuja, se entera de si tú ya la tienes: así sabe a quién le falta.
 
@@ -49,12 +52,13 @@ Cloudflare's lighthouse and, when it's switched on, a lighthouse with its direct
 page, and doesn't keep it. While it's in use, Cloudflare's lighthouse sees the IP of whoever is in the bubble on Fast. Cloudflare also keeps how much each home
 used, so that no single one uses up everyone's share: it's filed under a fingerprint that changes every day and doesn't contain the IP.
 
-**The lighthouse and the directory.** A lighthouse is a computer on the internet that introduces yours and, if they can't connect directly, carries what they
-send. So that friends can find you by your number, a public directory keeps your key and the lighthouse you use; never your name or your IP. With the public
-lighthouses that hints at your region. The public lighthouses and the directory belong to n0, the makers of Burbuja's networking library. When ours is switched
-on it's used alongside theirs, so there's still a way to find each other if one fails. Like any internet service, a lighthouse and a directory see the IP you
-connect from, even with your connection on Hidden. A lighthouse also sees who you connect with, when, and how much you send; never what you send, which is
-encrypted. Ours keeps none of that: only the key and the lighthouse each person announces, for as long as they keep using Burbuja and one more week.
+**The lighthouse and the directory.** A lighthouse is a computer on the internet that introduces yours and, if they can't connect directly or it's quicker that
+way, carries what they send. So that friends can find you by your number, a public directory keeps your key and the lighthouse you use; never your name or your
+IP. With the public lighthouses that hints at your region. The public lighthouses and the directory belong to n0, the makers of Burbuja's networking library.
+When ours is switched on it's used alongside theirs, so there's still a way to find each other if one fails. Like any internet service, a lighthouse and a
+directory see the IP you connect from, even with your connection on Hidden. A lighthouse also sees who you connect with, when, and how much you send; never what
+you send, which is encrypted. Ours keeps none of that: only the key and the lighthouse each person announces, for as long as they keep using Burbuja and one
+more week.
 
 With [your own lighthouse](puente-propio.md) (in Spanish), its name is visible to anyone who has your number, and if it runs at your home, that name leads to
 your IP. Ours isn't used then.
@@ -66,6 +70,9 @@ can say hello: the browser doesn't send them to the site, though the service you
 People in a bubble with you also get the address your PC uses inside your home (192.168…) and on other private networks, such as Radmin VPN: some games send that
 one by themselves instead of the bubble's, and this way your friends still reach you. Nobody can reach you from outside with your home one. Your public address is never shared this way,
 so it happens with your connection on Hidden too.
+
+Whoever you let into your bubble is told how many hundredths of a second away from you each public lighthouse is, with your connection on Hidden too: if you have
+to go through one, that's how the best one for both of you is picked. It hints at your region, not at your address.
 
 If whoever opened the bubble is using a capsule that didn't come with Burbuja, they get to know whether you already have it: that's how they can tell who is missing it.
 

@@ -3,11 +3,11 @@ use super::{Blanco, Gel, Lado, Lateral, poner, renglon_de, respiro::sin_respiro}
 use crate::{
     letra::Peso,
     resorte::{Resorte, resorte},
-    tema::{Estilo, con, letra, medida},
+    tema::{Colores, Estilo, con, letra, medida, mezclar},
 };
 use eframe::egui::{
     Align2, Color32, Context, Id, Mesh, Painter, Pos2, Rect, Response, Role, Sense, Shape, Stroke,
-    Ui, WidgetInfo, pos2, vec2,
+    Ui, WidgetInfo, accesskit, pos2, vec2,
 };
 
 /// Alto de la loma, en puntos desde el borde de arriba de la orilla, según el lugar de 0 a 1 a lo ancho. Es la curva del
@@ -42,6 +42,16 @@ pub fn ola(ventana: Rect) -> f32 {
     ventana.bottom() - medida::ORILLA + cumbre(0.5)
 }
 
+/// El cuerpo de la loma se aclara apenas hacia abajo, para que no sea una mancha plana. Al caer la noche cambia poco a poco, como lo demás.
+fn abajo(c: &Colores) -> Color32 {
+    let (dia, noche) = (
+        Color32::from_rgb(0xea, 0xf6, 0xfb),
+        Color32::from_rgb(0x04, 0x12, 0x1f),
+    );
+    let fondo = mezclar(con(dia, 0.97), con(noche, 0.97), c.noche);
+    mezclar(c.orilla, fondo, 0.8)
+}
+
 /// Dibuja la loma en la parte de abajo de `ventana`.
 pub fn loma(p: &Painter, ventana: Rect) {
     let c = Estilo::de(p.ctx()).c;
@@ -73,16 +83,7 @@ pub fn loma(p: &Painter, ventana: Rect) {
     }
     p.add(Shape::mesh(luz));
 
-    // El cuerpo se aclara apenas hacia abajo, para que no sea una mancha plana.
-    let abajo = crate::tema::mezclar(
-        c.orilla,
-        if c.noche > 0.5 {
-            con(Color32::from_rgb(0x04, 0x12, 0x1f), 0.97)
-        } else {
-            con(Color32::from_rgb(0xea, 0xf6, 0xfb), 0.97)
-        },
-        0.8,
-    );
+    let abajo = abajo(&c);
     let mut cuerpo = Mesh::default();
     for (i, q) in linea.iter().enumerate() {
         cuerpo.colored_vertex(*q, c.orilla);
@@ -162,13 +163,36 @@ impl Orilla {
         }
     }
 
+    /// Las que quepan seguidas en el renglón de la nota, junto a ese botón. La primera va siempre.
+    pub fn las_que_caben(&self, ui: &Ui, notas: &[String], chico: Option<&Blanco>) -> String {
+        let (peso, talla) = (Peso::Normal, letra::DETALLE);
+        let tope = self.tope_nota(chico.map_or(0., |b| b.ancho(ui) + AIRE));
+        let cabe = |que: &str| {
+            let g = renglon_de(ui.painter(), que, peso, talla, Color32::PLACEHOLDER, tope);
+            !g.elided
+        };
+        let mut dice = String::new();
+        for n in notas {
+            let mas = format!("{dice} {n}");
+            if dice.is_empty() || cabe(mas.trim_start()) {
+                dice = mas.trim_start().to_owned();
+            }
+        }
+        dice
+    }
+    fn tope_nota(&self, junto: f32) -> f32 {
+        self.ventana.width() - 2. * GEMA - junto
+    }
+
     /// La acción principal. Debajo, en un solo renglón, su nota y un botón chico, si hacen falta: el gel sube un poco para
     /// dejarle lugar al botón, o se achica si la ventana es muy baja. Mientras se lee que ya hace otra cosa, el gel no contesta.
+    /// `avisa`: un lector de pantalla dice la nota cada vez que cambia.
     pub fn centro(
         &self,
         ui: &mut Ui,
         gel: Gel,
         nota: Option<&str>,
+        avisa: bool,
         chico: Option<Blanco>,
     ) -> (Response, Option<Response>) {
         let ctx = ui.ctx().clone();
@@ -185,13 +209,12 @@ impl Orilla {
         let gel = gel.alto(alto).ancho(312f32.min(ancho), ancho);
         let r = ui.place(caja, gel.cambiante(id_gel()));
 
-        const AIRE: f32 = 12.;
         let mide = chico.as_ref().map_or(0., |b| b.ancho(ui));
         let junto = if chico.is_some() { mide + AIRE } else { 0. };
-        let tope = self.ventana.width() - 2. * GEMA;
         let c = Estilo::de(&ctx).c;
         let (peso, talla) = (Peso::Normal, letra::DETALLE);
-        let g = nota.map(|n| renglon_de(ui.painter(), n, peso, talla, c.suave, tope - junto));
+        let g =
+            nota.map(|n| renglon_de(ui.painter(), n, peso, talla, c.suave, self.tope_nota(junto)));
         let largo = g.as_ref().map_or(0., |g| g.size().x) + junto;
         // El botón necesita más aire abajo que la pura nota, para que quepa su anillo.
         let y = self.ventana.bottom() - if chico.is_some() { 21. } else { 12. };
@@ -205,9 +228,13 @@ impl Orilla {
                 talla,
                 c.suave,
             );
-            let id = ui.scope_id().with("nota");
+            // Si avisa, al cambiar estrena nodo, para que un lector de pantalla la diga.
+            let id = ui.scope_id().with(("nota", avisa.then_some(n)));
             let lee = ui.interact(caja, id, Sense::hover());
             lee.widget_info(|| WidgetInfo::labeled(Role::Label, true, n));
+            if avisa {
+                ctx.accesskit_node_builder(id, |n| n.set_live(accesskit::Live::Polite));
+            }
         }
         let chico = chico.map(|b| {
             let centro = pos2(izquierda + largo - mide / 2., y);
@@ -216,6 +243,9 @@ impl Orilla {
         (r, chico)
     }
 }
+
+/// Entre la nota y su botón.
+const AIRE: f32 = 12.;
 
 fn id_gel() -> Id {
     Id::unique("orilla-gel")
@@ -238,6 +268,17 @@ mod pruebas {
                 (cumbre(t) - cumbre((t + 0.002).min(1.))).abs() < 0.6,
                 "salto en {t}"
             );
+        }
+    }
+
+    #[test]
+    fn la_loma_anochece_sin_brincar() {
+        let mut antes = abajo(&Colores::entre(0.));
+        for i in 1..=60 {
+            let ahora = abajo(&Colores::entre(i as f32 / 60.));
+            let mas = (0..4).map(|k| antes[k].abs_diff(ahora[k])).max();
+            assert!(mas < Some(9), "{i}: {antes:?} {ahora:?}");
+            antes = ahora;
         }
     }
 }

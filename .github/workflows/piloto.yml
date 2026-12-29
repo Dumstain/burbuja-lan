@@ -1,0 +1,433 @@
+# El piloto, que toca por la persona los botones de Dolphin (pruebas/piloto). La pieza sola corre en cada subida a su rama. Con Dolphin de verdad, solo
+# si se pide, a mano o en el mensaje del commit: «[corta]» son unas rondas y los tropiezos en cada sistema; «[larga]», 20 rondas, y también los
+# Dolphin de antes; «[dos]», parejas de máquinas por internet con la Burbuja publicada; y, con la de esta rama ya empaquetada, «[motor]», parejas en las
+# que ella sola maneja al piloto; «[ventana]», lo mismo tocando sus botones; y «[cruces]», cuando no todos traen lo mismo.
+# Se corre antes de publicar, y cuando sale un Dolphin nuevo: se agrega a pruebas/piloto/dolphin.sha256. Con el que vaya saliendo, sin agregarlo,
+# lo corre piloto-semanal.yml.
+# Solo un programa casero propio (pruebas/piloto/casero): ningún juego comercial.
+# En un repositorio público cualquiera con cuenta puede bajar los artefactos mientras corre, incluido el enlace de la sala: por eso Ana lo
+# renueva en cuanto entra Beto, y la sala no vive más que esta prueba.
+name: Piloto
+on:
+  push:
+    branches: [prueba/piloto, "prueba/dolphin-*"]
+  workflow_dispatch:
+    inputs:
+      que:
+        description: Qué correr con Dolphin de verdad
+        default: "[corta] [dos]"
+      dolphin:
+        description: Vacío, el último de la lista. Con «nuevo», el último que haya salido
+        default: ""
+  workflow_call:
+    inputs:
+      que: { type: string, required: true }
+      dolphin: { type: string, required: true }
+permissions:
+  contents: read
+concurrency:
+  # Una subida corta no detiene una prueba larga.
+  group: piloto-${{ contains(inputs.que || github.event.head_commit.message, '[') && github.run_id || github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: always
+  CUAL: ${{ inputs.dolphin }}
+jobs:
+  pieza:
+    name: La pieza en ${{ matrix.nombre }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nombre: Windows, sistema: windows-2025, piloto: piloto.exe }
+          - { nombre: Linux, sistema: ubuntu-22.04, piloto: piloto }
+    runs-on: ${{ matrix.sistema }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: cargo test -p piloto --all-features --locked --no-fail-fast
+      - if: ${{ !cancelled() }}
+        run: cargo clippy -p piloto --all-targets --all-features --locked -- -D warnings
+      - if: ${{ !cancelled() }}
+        run: cargo fmt -p piloto --check
+      - name: La versión y los idiomas de cada Dolphin, sin abrirlo
+        if: ${{ runner.os == 'Linux' && (inputs.dolphin || contains(inputs.que || github.event.head_commit.message, '[larga]')) }}
+        run: |
+          todos=$(grep -o 'dolphin-.*-x64.7z' pruebas/piloto/dolphin.sha256)
+          [ -z "$CUAL" ] || todos=dolphin-$(bash pruebas/piloto/cual.sh)-x64.7z
+          for este in $todos; do
+            bash pruebas/piloto/bajar.sh $este
+            rm -rf d; 7z x $este -od -y > /dev/null
+            version=${este#dolphin-}
+            echo "== $este, con $(find d/Dolphin-x64/Languages -name '*.mo' | wc -l) idiomas"
+            DOLPHIN=$PWD/d/Dolphin-x64 VERSION=${version%-x64.7z} cargo test -p piloto --all-features --locked --lib -- --ignored || mal=1
+          done
+          exit ${mal:-0}
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "piloto-${{ matrix.nombre }}", path: "target/debug/examples/${{ matrix.piloto }}", retention-days: 2 }
+
+  casero:
+    name: Programa casero
+    if: contains(inputs.que || github.event.head_commit.message, '[')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: guardado
+        with:
+          path: |
+            pruebas/piloto/casero/prueba.iso
+            pruebas/piloto/casero/prueba.dol
+          key: piloto-casero-${{ hashFiles('pruebas/piloto/casero/*') }}
+      - name: Compilar con devkitPPC
+        if: steps.guardado.outputs.cache-hit != 'true'
+        working-directory: pruebas/piloto/casero
+        run: |
+          docker run --rm -v "$PWD:/c" -w /c devkitpro/devkitppc:latest make
+          python3 disco.py prueba.dol cargador.bin prueba.iso
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: casero
+          path: |
+            pruebas/piloto/casero/prueba.iso
+            pruebas/piloto/casero/prueba.dol
+          retention-days: 2
+
+  linux:
+    name: Dolphin de ${{ matrix.que }}, ${{ matrix.pantalla }}
+    needs: [pieza, casero]
+    if: contains(inputs.que || github.event.head_commit.message, '[corta]') || contains(inputs.que || github.event.head_commit.message, '[larga]')
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.contenedor }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        que: [paquete, flatpak, appimage]
+        pantalla: [x11, wayland]
+        include:
+          # El paquete de una distribución al día. En un contenedor porque Ubuntu trae un Dolphin de hace años.
+          - { que: paquete, contenedor: { image: "archlinux:latest", options: --shm-size=2g } }
+    defaults:
+      run:
+        shell: bash
+    env:
+      EN: bash pruebas/piloto/escritorio.sh ${{ matrix.pantalla }} python3 -u pruebas/piloto/en_linux.py
+      DONDE: ${{ matrix.que }}, ${{ matrix.pantalla }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { path: baja, merge-multiple: true }
+      - run: bash pruebas/piloto/poner.sh ${{ matrix.que }}
+      - name: Rondas
+        run: $EN rondas --donde "$DONDE" --rondas ${{ contains(inputs.que || github.event.head_commit.message, '[larga]') && 20 || 2 }}
+      - name: Tropiezos
+        if: ${{ !cancelled() }}
+        run: $EN tropiezos --donde "$DONDE"
+
+  windows:
+    name: Dolphin en Windows
+    needs: [pieza, casero]
+    if: contains(inputs.que || github.event.head_commit.message, '[corta]') || contains(inputs.que || github.event.head_commit.message, '[larga]')
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      PYTHONUTF8: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { path: baja, merge-multiple: true }
+      - run: bash pruebas/piloto/poner.sh windows
+        shell: bash
+      - name: Rondas, con los permisos de cualquiera
+        run: |
+          icacls $env:GITHUB_STEP_SUMMARY /grant 'Users:M' | Out-Null
+          python -u pruebas/piloto/como_persona.py python -u pruebas/piloto/en_windows.py rondas --donde Windows `
+            --rondas ${{ contains(inputs.que || github.event.head_commit.message, '[larga]') && 20 || 5 }}
+      - name: Tropiezos, como administrador
+        if: ${{ !cancelled() }}
+        run: python -u pruebas/piloto/en_windows.py tropiezos --donde Windows
+      - name: Con los Dolphin de antes
+        if: ${{ !cancelled() && contains(inputs.que || github.event.head_commit.message, '[larga]') }}
+        shell: bash
+        run: |
+          for este in $(grep -o 'dolphin-.*-x64.7z' pruebas/piloto/dolphin.sha256); do
+            bash pruebas/piloto/bajar.sh $este
+            7z x $este -oC:/${este%.7z} -y > /dev/null
+            DOLPHIN="C:\\${este%.7z}\\Dolphin-x64\\Dolphin.exe" python -u pruebas/piloto/en_windows.py rondas --donde ${este%-x64.7z} || mal=1
+          done
+          exit ${mal:-0}
+
+  dos:
+    name: Por internet, ${{ matrix.pareja }}, ${{ matrix.quien }}
+    needs: [pieza, casero]
+    if: contains(inputs.que || github.event.head_commit.message, '[dos]')
+    runs-on: ${{ matrix.sistema || 'ubuntu-24.04' }}
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { pareja: Linux y Linux, quien: ana, que: flatpak }
+          - { pareja: Linux y Linux, quien: beto, que: appimage }
+          - { pareja: Linux y Windows, quien: ana, que: flatpak }
+          - { pareja: Linux y Windows, quien: beto, que: windows, sistema: windows-2025 }
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUTF8: 1
+      ENLACE: enlace-${{ matrix.pareja }}-${{ github.run_attempt }}
+      ABRE: https://github.com/${{ github.repository }}/releases/latest/download
+      CON: ${{ matrix.que == 'windows' && 'python -u' || 'bash pruebas/piloto/escritorio.sh x11 python3 -u' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { path: baja, merge-multiple: true }
+      - run: bash pruebas/piloto/poner.sh ${{ matrix.que }}
+      - name: Poner la Burbuja que se baja cualquiera
+        if: runner.os == 'Linux'
+        run: |
+          curl -fsSL --retry 3 --remote-name-all $ABRE/burbuja-lan.deb $ABRE/SHA256SUMS
+          sha256sum --check --ignore-missing SHA256SUMS
+          sudo apt-get install -y -qq ./burbuja-lan.deb > /dev/null
+          # La contraseña que pide para poner la tarjeta de red: en esta máquina no hay quien la escriba.
+          echo "polkit.addRule(function(a) { if (a.lookup('program') == '/usr/bin/burbuja') return polkit.Result.YES; });" \
+            | sudo tee /etc/polkit-1/rules.d/49-prueba.rules
+          echo BURBUJA=/usr/bin/burbuja >> "$GITHUB_ENV"
+      - name: Poner la Burbuja que se baja cualquiera, y el Firewall como en una casa
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          curl.exe -fsSL --retry 3 --remote-name-all "$env:ABRE/Burbuja-LAN.exe" "$env:ABRE/SHA256SUMS"
+          if (-not (Select-String "$((Get-FileHash Burbuja-LAN.exe).Hash) .*Burbuja-LAN.exe" SHA256SUMS)) { throw 'no es la publicada' }
+          Set-NetFirewallProfile -All -Enabled True -DefaultInboundAction Block
+          "BURBUJA=$PWD\Burbuja-LAN.exe" >> $env:GITHUB_ENV
+      - name: Ana abre la burbuja, y sigue corriendo
+        if: matrix.quien == 'ana'
+        run: |
+          (set +e; $CON pruebas/piloto/dos.py ana --enlace enlace.txt; echo $? > ana.fin) > ana.log 2>&1 &
+          timeout 480 bash -c 'until [ -s enlace.txt ] || [ -s ana.fin ]; do sleep 1; done' || true
+          [ -s enlace.txt ] || { cat ana.log; exit 1; }
+      - if: matrix.quien == 'ana'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "${{ env.ENLACE }}", path: enlace.txt, retention-days: 1 }
+      - name: Ana juega
+        if: matrix.quien == 'ana'
+        run: |
+          until [ -s ana.fin ]; do sleep 2; done
+          cat ana.log
+          exit "$(cat ana.fin)"
+      - name: Beto entra con el enlace y juega
+        if: matrix.quien == 'beto'
+        run: |
+          for _ in $(seq 120); do gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$ENLACE" 2> /dev/null && break; sleep 5; done
+          $CON pruebas/piloto/dos.py beto --enlace enlace.txt
+
+  burbuja:
+    name: La Burbuja de esta rama en ${{ matrix.sistema }}
+    if: >-
+      contains(inputs.que || github.event.head_commit.message, '[motor]') || contains(inputs.que || github.event.head_commit.message, '[ventana]')
+      || contains(inputs.que || github.event.head_commit.message, '[cruces]')
+    runs-on: ${{ matrix.sistema }}
+    timeout-minutes: 45
+    strategy:
+      matrix:
+        sistema: [windows-2025, ubuntu-22.04]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      # Si el programa no cambió, sirve el de la corrida anterior.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: hecho
+        with:
+          path: salida
+          key: piloto-paquete-${{ matrix.sistema }}-${{ hashFiles('.cargo/**', 'Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', 'crates/**', 'paquete/**', 'herramientas/**') }}
+      - name: Bibliotecas del sistema
+        if: runner.os == 'Linux' && steps.hecho.outputs.cache-hit != 'true'
+        run: sudo bash herramientas/linux-dependencias.sh
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.hecho.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            target
+          key: piloto-motor-${{ matrix.sistema }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+      - name: Empaquetar (Windows)
+        if: runner.os == 'Windows' && steps.hecho.outputs.cache-hit != 'true'
+        shell: powershell
+        run: ./herramientas/empaquetar.ps1
+      - name: Empaquetar (Linux)
+        if: runner.os == 'Linux' && steps.hecho.outputs.cache-hit != 'true'
+        run: bash herramientas/empaquetar.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: burbuja-${{ runner.os }}
+          path: |
+            salida/Burbuja-LAN.exe
+            salida/burbuja-lan.deb
+          if-no-files-found: error
+          retention-days: 1
+
+  motor:
+    name: Por el motor, ${{ matrix.pareja }}, ${{ matrix.quien }}
+    needs: [pieza, casero, burbuja]
+    if: contains(inputs.que || github.event.head_commit.message, '[motor]')
+    runs-on: ${{ matrix.sistema || 'ubuntu-24.04' }}
+    timeout-minutes: 40
+    permissions: &permisos
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { pareja: Windows y Flatpak, quien: ana, que: windows, sistema: windows-2025 }
+          - { pareja: Windows y Flatpak, quien: beto, que: flatpak }
+          - { pareja: AppImage y Windows, quien: ana, que: appimage }
+          - { pareja: AppImage y Windows, quien: beto, que: windows, sistema: windows-2025 }
+    defaults: &en_bash
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUTF8: 1
+      GUION: motor.py
+      ENLACE: enlace-motor-${{ matrix.pareja }}-${{ github.run_attempt }}
+      CON: ${{ matrix.que == 'windows' && 'python -u' || 'bash pruebas/piloto/escritorio.sh x11 python3 -u' }}
+    steps: &por_internet
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { path: baja, merge-multiple: true }
+      - run: bash pruebas/piloto/poner.sh ${{ matrix.que }}
+      - name: Poner la Burbuja de esta rama
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y -qq ./baja/burbuja-lan.deb polkitd pkexec > /dev/null
+          # La contraseña que pide para poner la tarjeta de red: en esta máquina no hay quien la escriba.
+          echo "polkit.addRule(function(a) { if (a.lookup('program') == '/usr/bin/burbuja') return polkit.Result.YES; });" \
+            | sudo tee /etc/polkit-1/rules.d/49-prueba.rules
+          echo BURBUJA=/usr/bin/burbuja >> "$GITHUB_ENV"
+      - name: Poner la Burbuja de esta rama, y el Firewall como en una casa
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Set-NetFirewallProfile -All -Enabled True -DefaultInboundAction Block -NotifyOnListen ($env:GUION -eq 'ventana.py' ? 'True' : 'False')
+          # Sin ventana no hay quien le conteste a Windows: ya le dijeron que sí otro día.
+          if ($env:GUION -ne 'ventana.py') { New-NetFirewallRule -DisplayName Dolphin -Direction Inbound -Program $env:DOLPHIN -Action Allow | Out-Null }
+          "BURBUJA=$PWD\baja\Burbuja-LAN.exe" >> $env:GITHUB_ENV
+      - name: Con qué leer y tocar su ventana
+        if: env.GUION == 'ventana.py' && runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y -qq --no-install-recommends xdotool xclip imagemagick python3-pyatspi libglib2.0-bin \
+            xdg-desktop-portal xdg-desktop-portal-gtk > /dev/null
+      - name: Con qué leer y tocar su ventana, y un controlador de gráficos
+        if: env.GUION == 'ventana.py' && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          python -m pip install --quiet --disable-pip-version-check --no-deps --only-binary :all: --require-hashes -r pruebas/windows/requisitos.txt
+          ./pruebas/windows/poner_mesa.ps1
+      - name: Los Dolphin de antes
+        if: startsWith(env.GUION, 'cruces.py versiones')
+        run: |
+          for v in 2603a 2609b; do
+            bash pruebas/piloto/bajar.sh dolphin-$v-x64.7z
+            7z x dolphin-$v-x64.7z -oC:/dolphin-$v -y > /dev/null
+          done
+      - name: La Burbuja de antes
+        if: startsWith(env.GUION, 'cruces.py antes') && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          gh release download v0.1.3 --repo $env:GITHUB_REPOSITORY --pattern Burbuja-LAN.exe --pattern SHA256SUMS --dir antes
+          if (-not (Select-String "$((Get-FileHash antes/Burbuja-LAN.exe).Hash) .*Burbuja-LAN.exe" antes/SHA256SUMS)) { throw 'no es la publicada' }
+          "BURBUJA_DE_ANTES=$PWD\antes\Burbuja-LAN.exe" >> $env:GITHUB_ENV
+      - name: Ana abre la burbuja, y sigue corriendo
+        if: matrix.quien == 'ana'
+        run: |
+          (set +e; $CON pruebas/piloto/$GUION ana --enlace enlace.txt; echo $? > ana.fin) > ana.log 2>&1 &
+          timeout 480 bash -c 'until [ -s enlace.txt ] || [ -s ana.fin ]; do sleep 1; done' || true
+          [ -s enlace.txt ] || { cat ana.log; exit 1; }
+      - if: matrix.quien == 'ana'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "${{ env.ENLACE }}", path: enlace.txt, retention-days: 1 }
+      - name: Ana juega
+        if: matrix.quien == 'ana'
+        run: |
+          until [ -s ana.fin ]; do sleep 2; done
+          cat ana.log
+          exit "$(cat ana.fin)"
+      - name: Beto entra con el enlace y juega
+        if: matrix.quien == 'beto'
+        run: |
+          for _ in $(seq 120); do gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$ENLACE" 2> /dev/null && break; sleep 5; done
+          $CON pruebas/piloto/$GUION beto --enlace enlace.txt
+      - if: ${{ !cancelled() && env.GUION == 'ventana.py' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "ventana-${{ matrix.pareja }}-${{ matrix.quien }}", path: ventana, if-no-files-found: warn, retention-days: 3 }
+
+  ventana:
+    name: Con la ventana, ${{ matrix.pareja }}, ${{ matrix.quien }}
+    needs: [pieza, casero, burbuja]
+    if: contains(inputs.que || github.event.head_commit.message, '[ventana]')
+    runs-on: ${{ matrix.sistema || 'ubuntu-24.04' }}
+    timeout-minutes: 40
+    permissions: *permisos
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { pareja: Windows y Windows, quien: ana, que: windows, sistema: windows-2025 }
+          - { pareja: Windows y Windows, quien: beto, que: windows, sistema: windows-2025 }
+          - { pareja: Flatpak y AppImage, quien: ana, que: flatpak }
+          - { pareja: Flatpak y AppImage, quien: beto, que: appimage }
+    defaults: *en_bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUTF8: 1
+      GUION: ventana.py
+      ENLACE: enlace-ventana-${{ matrix.pareja }}-${{ github.run_attempt }}
+      CON: ${{ matrix.que == 'windows' && 'python -u' || 'bash pruebas/piloto/escritorio.sh x11 python3 -u' }}
+    steps: *por_internet
+
+  cruces:
+    name: Cruces, ${{ matrix.pareja }}, ${{ matrix.quien }}
+    needs: [pieza, casero, burbuja]
+    if: contains(inputs.que || github.event.head_commit.message, '[cruces]')
+    runs-on: ${{ matrix.sistema || 'ubuntu-24.04' }}
+    timeout-minutes: 40
+    permissions: *permisos
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { pareja: versiones, quien: ana, que: windows, sistema: windows-2025 }
+          - { pareja: versiones, quien: beto, que: windows, sistema: windows-2025 }
+          # La Burbuja de antes va en Windows: la cápsula de entonces no reconoce el AppImage ni el Flatpak.
+          - { pareja: antes, quien: ana, que: appimage }
+          - { pareja: antes, quien: beto, que: windows, sistema: windows-2025 }
+          - { pareja: antes al revés, quien: ana, que: windows, sistema: windows-2025 }
+          - { pareja: antes al revés, quien: beto, que: appimage }
+    defaults: *en_bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUTF8: 1
+      GUION: cruces.py ${{ startsWith(matrix.pareja, 'antes') && 'antes' || 'versiones' }}
+      ENLACE: enlace-cruces-${{ matrix.pareja }}-${{ github.run_attempt }}
+      CON: ${{ matrix.que == 'windows' && 'python -u' || 'bash pruebas/piloto/escritorio.sh x11 python3 -u' }}
+    steps: *por_internet

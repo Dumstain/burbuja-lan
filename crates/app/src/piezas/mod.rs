@@ -10,6 +10,7 @@ pub mod capsula;
 mod cara;
 mod columna;
 mod eleccion;
+mod esquina;
 mod estampa;
 mod gema;
 mod hoja;
@@ -24,11 +25,12 @@ mod visita;
 
 pub use aviso::{Avisos, Clase, Oferta};
 pub(crate) use boton::bruma;
-pub use boton::{Blanco, Gel, Suelto};
+pub use boton::{Blanco, Gel};
 pub use campo::Campo;
 pub use cara::{Cara, cara};
 pub use columna::{Columna, Pieza, leido, letras};
 pub use eleccion::{Interruptor, Opciones, ajuste, con_flechas};
+pub use esquina::{Esquina, marca};
 pub use estampa::{Imagen, estampa};
 pub use gema::{Adorno, Gema, Lado, Lateral, Redondo};
 pub use hoja::{
@@ -123,8 +125,7 @@ impl Toque {
         });
         let ctx = ui.ctx();
         if r.clicked() {
-            let pasada = ctx.cumulative_pass_nr();
-            ctx.data_mut(|d| d.insert_temp(id_tocado(), pasada));
+            tocar(ctx);
         }
         let fingido = fingido(ctx, id);
         let si = |real: bool, f: Fingir| activo && fingido.map_or(real, |x| x == f);
@@ -168,8 +169,10 @@ impl Toque {
 
 /// Pasa el foco a la pieza de ese `id`, que ya se registró en este cuadro o en el anterior.
 pub fn enfocar(ui: &Ui, id: Id) {
+    // Se lee antes: egui, al leer una pieza, le quita el foco si el toque de este cuadro cayó en otra.
+    let suya = ui.ctx().read_response(id);
     ui.memory_mut(|m| m.request_focus(id));
-    if let Some(r) = ui.ctx().read_response(id) {
+    if let Some(r) = suya {
         a_la_vista(ui, r.rect);
     }
 }
@@ -210,6 +213,12 @@ fn con_teclado(ctx: &Context) -> bool {
 
 fn id_tocado() -> Id {
     Id::unique("burbuja-tocado")
+}
+
+/// En este cuadro se tocó una pieza.
+fn tocar(ctx: &Context) {
+    let pasada = ctx.cumulative_pass_nr();
+    ctx.data_mut(|d| d.insert_temp(id_tocado(), pasada));
 }
 
 /// Si en este cuadro se tocó alguna pieza. Para el sonido.

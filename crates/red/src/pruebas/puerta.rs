@@ -548,3 +548,23 @@ async fn colgar_a_media_busqueda_no_deja_a_todos_sin_directorio() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     hilo_entre(&a, &b).await;
 }
+
+/// Ni cerrar Burbuja a media búsqueda: con ella se va también quien esperaba la respuesta.
+#[test]
+fn apagarse_a_media_busqueda_tampoco() {
+    let corre = || tokio::runtime::Runtime::new().unwrap();
+    let mundo = corre();
+    let e = mundo.block_on(Escenario::nuevo());
+    for i in 0..60 {
+        let (suyo, dns) = (corre(), e.local.dns.clone());
+        suyo.spawn(async move { dns.lookup_txt("nadie.test", PLAZO).await.map(drop) });
+        std::thread::sleep(Duration::from_micros(50 * i));
+        suyo.shutdown_background();
+    }
+    mundo.block_on(async {
+        let (la, lb) = (Llave::nueva(), Llave::nueva());
+        let a = abrir_puerta(opciones(&la, &e, &[lb.id()])).await;
+        let b = abrir_puerta(opciones(&lb, &e, &[la.id()])).await;
+        hilo_entre(&a, &b).await;
+    });
+}

@@ -28,8 +28,14 @@ impl Cerebro {
                 nombre,
                 linea,
             } => return self.agregar_juego(programa, nombre, linea, responde),
+            Orden::MoverJuego {
+                id,
+                programa,
+                linea,
+            } => return self.mover_juego(&id, programa, linea, responde),
             Orden::Jugar => return self.jugar(responde),
             Orden::Alojar => return self.alojar(responde),
+            Orden::ElegirArchivo(ruta) => return self.elegir_archivo(ruta, responde),
             Orden::ProbarRed => return self.probar_red(responde),
             Orden::LimpiarRestos => return self.quitar_restos(responde),
             Orden::MirarCapsula(ruta) => return self.mirar_capsula(ruta, responde),
@@ -70,6 +76,10 @@ impl Cerebro {
             Orden::ReintentarTarjeta => self.reintentar_tarjeta(),
             Orden::Listo(l) => self.listo(l),
             Orden::Decir(texto) => self.decir_a_la_sala(&texto),
+            Orden::RevisarJuegos => {
+                self.revisar_juegos();
+                HECHO
+            }
             Orden::OlvidarJuego(id) => self.olvidar_juego(&id),
             Orden::ElegirJuego(id) => self.elegir_juego(&id),
             Orden::QuitarJuego => self.quitar_juego(),
@@ -86,6 +96,8 @@ impl Cerebro {
                 }
                 HECHO
             }
+            Orden::Empezar { vistos } => self.empezar(vistos),
+            Orden::Detener => self.detener(),
             Orden::RechazarOferta => self.rechazar_oferta(),
         };
         self.contestar(responde, r);

@@ -143,7 +143,7 @@ fn de_lnk(archivo: &Path) -> Result<Juego, ErrorAgregar> {
 }
 
 /// En otra PC de la red. Windows se presentaría ante ella, con las credenciales de la persona, solo por mirar si existe.
-fn en_la_red(ruta: &Path) -> bool {
+pub(crate) fn en_la_red(ruta: &Path) -> bool {
     cfg!(windows) && ruta.to_string_lossy().replace('/', r"\").starts_with(r"\\")
 }
 
@@ -241,6 +241,23 @@ fn identidad(que: &str, argumentos: &str) -> String {
             (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
         });
     format!("mano:{huella:016x}")
+}
+
+impl Juego {
+    /// Los argumentos que ya tenía `viejo`, que la persona vio y aceptó, si el archivo nuevo no trae los suyos.
+    pub fn con_argumentos_de(mut self, viejo: &Juego) -> Juego {
+        if let (Some(suyos), None, true) = (
+            viejo.argumentos_ajenos(),
+            self.argumentos_ajenos(),
+            self.admite_argumentos(),
+        ) && let (Some(programa), Abrir::Programa { argumentos, .. }) =
+            (&self.programa, &mut self.abrir)
+        {
+            *argumentos = suyos.to_string();
+            self.id = identidad(&programa.to_string_lossy(), argumentos);
+        }
+        self
+    }
 }
 
 #[cfg(test)]
@@ -373,6 +390,25 @@ mod pruebas {
         assert_eq!(acceso("-red").argumentos_ajenos(), Some("-red"));
         assert_eq!(acceso(" ").argumentos_ajenos(), None);
         assert_eq!(agregar(&destino, None).unwrap().argumentos_ajenos(), None);
+    }
+
+    #[test]
+    fn al_cambiar_de_lugar_sigue_con_sus_argumentos() {
+        let c = Carpeta::nueva("mano-mover");
+        let destino = programa(&c, "bin.exe", b"x");
+        let lnk = apoyo::lnk(&destino.display().to_string(), "-red", "");
+        let viejo = agregar(&c.escribir("a.lnk", &lnk), None).unwrap();
+        let nuevo = agregar(&programa(&c, "otra/otro.exe", b"x"), None).unwrap();
+        let movido = nuevo.clone().con_argumentos_de(&viejo);
+        assert_eq!(movido.argumentos_ajenos(), Some("-red"));
+        assert_ne!(movido.id, nuevo.id);
+        assert_eq!(movido.programa, nuevo.programa);
+        // Los que trae el archivo nuevo mandan, y a un intérprete no se le dan.
+        assert_eq!(viejo.clone().con_argumentos_de(&movido), viejo);
+        assert_eq!(nuevo.clone().con_argumentos_de(&nuevo), nuevo);
+        let interprete = if cfg!(windows) { "cmd.exe" } else { "sh" };
+        let interprete = agregar(&programa(&c, interprete, b"x"), None).unwrap();
+        assert_eq!(interprete.clone().con_argumentos_de(&viejo), interprete);
     }
 
     /// Con solo mirar una ruta de red, Windows se presenta ante esa computadora. `\\?\` es la forma local que empieza

@@ -17,6 +17,7 @@ mod noticias;
 mod novedad;
 pub(crate) mod palabras;
 mod pantalla;
+mod partida;
 pub(crate) mod portada;
 mod quitar;
 mod rotulos;
@@ -43,12 +44,13 @@ use comun::{
 use eframe::egui::{Context, Rect, Vec2, ViewportCommand};
 use escenario::adentro;
 use hojas::{Memoria, Origen, PorAgregar, PorEncender, PorInstalar, PorPreguntar};
-use mandados::{Asunto, Mandados};
+use mandados::{Asunto, Mandados, traer_juego};
 use momento::Vuelo;
 use mundo::Mundo;
 use nacer::Nacer;
 use noticias::{Pregunta, Recientes};
 use novedad::Novedad;
+use partida::Sigue;
 use quitar::Quitando;
 use sala::Decir;
 use servicios::{AlCerrar, Copia, Servicios};
@@ -232,13 +234,12 @@ impl Interfaz {
                 },
                 Asunto::MirarPrograma { id, ruta },
             ),
-            ParaQue::Juego => {
-                let orden = Orden::AgregarJuego {
-                    programa: ruta.clone(),
-                    nombre: None,
-                    linea: None,
-                };
-                (orden, Asunto::AgregarJuego(ruta))
+            ParaQue::Juego => traer_juego(ruta, None, None),
+            ParaQue::Mover(id) => traer_juego(ruta, None, Some(id)),
+            // Mientras lo elegía pudo salir de la burbuja.
+            ParaQue::DelEmulador(..) if !partida::hay_piloto(&self.visto) => return,
+            ParaQue::DelEmulador(_, sigue) => {
+                (Orden::ElegirArchivo(ruta), Asunto::ElegirArchivo(sigue))
             }
         };
         self.mandados.mandar(&*self.motor, orden, asunto);
@@ -317,6 +318,7 @@ impl Interfaz {
 
     fn contesto(&mut self, ctx: &Context, asunto: Asunto, r: Resultado) {
         let t = self.frases();
+        let agrega = matches!(asunto, Asunto::AgregarJuego(_) | Asunto::MoverJuego { .. });
         let r = match r {
             Ok(r) => r,
             Err(p) if asunto == Asunto::Agregar => {
@@ -324,8 +326,10 @@ impl Interfaz {
                 self.sonidos.push((Sonido::Error, 0.));
                 return;
             }
-            // No falló nada: alguien llegó antes, y mi botón ya entra con esa persona.
-            Err(p) if p.codigo == Codigo::YaAlojan => {
+            // No falló nada: alguien llegó antes y mi botón ya entra con esa persona, o mi juego se movió y ya pregunta dónde está.
+            Err(p)
+                if p.codigo == Codigo::YaAlojan || p.codigo == Codigo::JuegoNoEsta && !agrega =>
+            {
                 return self.avisos.decir(ctx, t.problema(&p), Clase::Normal);
             }
             Err(p) => {
@@ -361,7 +365,10 @@ impl Interfaz {
                 let puesta = m.por_encender.as_ref().map(|p| &p.id);
                 cual == Some(&Hoja::ProgramaCapsula) && puesta == Some(id)
             }
-            (Asunto::AgregarJuego(ruta), Respuesta::Argumentos { .. }) => {
+            (
+                Asunto::AgregarJuego(ruta) | Asunto::MoverJuego { ruta, .. },
+                Respuesta::Argumentos { .. },
+            ) => {
                 let puesta = m.por_agregar.as_ref().map(|p| &p.ruta);
                 cual == Some(&Hoja::Atajo) && puesta == Some(ruta)
             }
@@ -422,16 +429,36 @@ impl Interfaz {
                 });
                 self.abrir(ctx, Hoja::ProgramaCapsula);
             }
+            (Asunto::ElegirArchivo(sigue), _) if sigue.en_pie(&self.visto) => {
+                let (orden, asunto) = match sigue {
+                    Sigue::Alojar => (Orden::Alojar, Asunto::Alojar),
+                    _ => (Orden::Jugar, Asunto::Nada),
+                };
+                self.mandar(orden, asunto);
+            }
             (Asunto::ProbarRed, Respuesta::Oyeron(quienes)) => {
                 self.memoria.escudo.oyeron = Some(quienes);
             }
             // Un acceso directo que trae más que el programa: no se guarda nada hasta que lo lea y diga que sí.
             (Asunto::AgregarJuego(ruta), Respuesta::Argumentos { linea }) => {
-                self.memoria.por_agregar = Some(PorAgregar { ruta, linea });
+                let mueve = None;
+                self.memoria.por_agregar = Some(PorAgregar { ruta, linea, mueve });
                 self.abrir(ctx, Hoja::Atajo);
             }
+            (Asunto::MoverJuego { id, ruta }, Respuesta::Argumentos { linea }) => {
+                let mueve = Some(id);
+                self.memoria.por_agregar = Some(PorAgregar { ruta, linea, mueve });
+                // Contestada, se regresa a la hoja de ese juego.
+                match self.hojas.cual() {
+                    Some(Hoja::UnJuego) => self.preguntar(ctx, Hoja::Atajo),
+                    _ => self.abrir(ctx, Hoja::Atajo),
+                }
+            }
             (Asunto::AgregarJuego(_), Respuesta::Agregado(id)) => self.usar_juego_nuevo(ctx, id),
-            (Asunto::AgregarJuego(_), otra) => {
+            (Asunto::MoverJuego { id, .. }, Respuesta::Agregado(nuevo)) => {
+                self.se_mudo(ctx, &id, nuevo);
+            }
+            (Asunto::AgregarJuego(_) | Asunto::MoverJuego { .. }, otra) => {
                 tracing::warn!("no se esperaba esa respuesta al agregar un juego: {otra:?}");
                 self.fallo_interno(ctx);
             }
@@ -465,11 +492,33 @@ impl Interfaz {
         programa.unwrap_or(&c.nombre).clone()
     }
 
+    /// Si ese de los míos ya es el de la sala.
+    fn es_el_de_la_sala(&self, id: &str) -> bool {
+        let puesto = self.visto.sala.as_ref().and_then(|s| s.juego.as_ref());
+        puesto.is_some_and(|j| j.mio.as_deref() == Some(id))
+    }
+
+    /// Su hoja sigue siendo la suya. Si es el de la sala, ya se contestó dónde estaba y no hay más que ver.
+    fn se_mudo(&mut self, ctx: &Context, id: &str, nuevo: String) {
+        let abierta = self.hojas.cual() == Some(&Hoja::UnJuego);
+        if abierta && self.es_el_de_la_sala(&nuevo) {
+            self.hojas.podar(|_| false);
+            self.hojas.cerrar(ctx);
+        }
+        let elegido = &mut self.memoria.juegos.elegido;
+        if elegido.as_deref() == Some(id) {
+            *elegido = Some(nuevo);
+        }
+    }
+
     /// Un juego recién agregado con una sala abierta es el de la sala, igual que si se tocara su portada.
     fn usar_juego_nuevo(&mut self, ctx: &Context, id: String) {
         let sala = self.visto.sala.as_ref();
         if sala.is_some_and(|s| s.soy_anfitrion || s.juego.is_some()) {
-            self.mandar(Orden::ElegirJuego(id), Asunto::Nada);
+            // Si tomó el lugar del que estaba, la partida sigue como iba.
+            if !self.es_el_de_la_sala(&id) {
+                self.mandar(Orden::ElegirJuego(id), Asunto::Nada);
+            }
             // Quien lo agregó desde una cápsula se queda viéndola: pasa sola a «En tu burbuja».
             let en_capsulas = self.memoria.juegos.viendo_capsulas();
             if self.hojas.cual() == Some(&Hoja::Juegos) && !en_capsulas {
@@ -659,6 +708,10 @@ impl Interfaz {
                 Pedido::ElegirJuego(desde) => {
                     self.memoria.juegos.en_capsulas(false);
                     self.desplegar(ctx, Hoja::Juegos, desde);
+                    if let Some(j) = palabras::perdido(&self.visto) {
+                        self.memoria.juegos.elegido = Some(j.id.clone());
+                        self.preguntar(ctx, Hoja::UnJuego);
+                    }
                     releva = true;
                 }
                 Pedido::Pasar(h) => self.pasar(ctx, h),
@@ -677,13 +730,18 @@ impl Interfaz {
                 Pedido::Elegir(que) => {
                     if self.eligiendo.is_none() {
                         let t = self.frases();
-                        let titulo = match que {
-                            ParaQue::MiFoto => t.nacer_foto,
-                            ParaQue::Juego => t.agregar_juego,
-                            ParaQue::Capsula => t.instalar_capsula,
-                            ParaQue::Programa(_) => t.encender,
+                        let titulo = match &que {
+                            ParaQue::MiFoto => t.nacer_foto.into(),
+                            ParaQue::Juego => t.agregar_juego.into(),
+                            ParaQue::Mover(id) => {
+                                let suyo = self.visto.juegos.iter().find(|j| j.id == *id);
+                                t.donde_esta(suyo.map_or("", |j| &j.nombre))
+                            }
+                            ParaQue::Capsula => t.instalar_capsula.into(),
+                            ParaQue::Programa(_) => String::from(t.encender),
+                            ParaQue::DelEmulador(..) => t.cual_es_tu_juego.into(),
                         };
-                        let canal = self.servicios.elegir(que.clase(&self.visto), titulo);
+                        let canal = self.servicios.elegir(que.clase(&self.visto), &titulo);
                         self.eligiendo = Some((que, canal));
                     }
                 }

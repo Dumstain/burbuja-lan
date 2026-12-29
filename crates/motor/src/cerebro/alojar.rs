@@ -23,6 +23,7 @@ use comun::{
     api::{Aloja, Codigo, EstadoServidor, Fase, Problema, Suceso},
 };
 use std::{
+    path::Path,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -91,6 +92,10 @@ impl SalaViva {
     pub fn alojo(&self) -> bool {
         self.partida.aloja.is_some_and(|a| a.lugar == self.lugar)
     }
+    /// Alguien la aloja, y ya se puede entrar.
+    pub fn partida_lista(&self) -> bool {
+        self.partida.aloja.is_some_and(|a| a.lista)
+    }
     /// Con quién se entra a la partida. Mientras nadie la aloje, con quien abrió la burbuja.
     pub fn lugar_que_aloja(&self) -> u8 {
         self.aloja().map_or(ANFITRION, |a| a.lugar)
@@ -147,7 +152,7 @@ impl Cerebro {
     }
 
     /// Si la puedo alojar, y si antes hay que cerrar mi juego: con algunas cápsulas se es anfitrión desde que se abre, y al que ya está
-    /// abierto no hay cómo decírselo.
+    /// abierto no hay cómo decírselo. Al emulador que maneja Burbuja no le estorba: abre otro.
     pub(super) fn puedo_alojar(&self, s: &SalaViva) -> (bool, bool) {
         let me_dejan = s.partida.cualquiera && !s.es_de_un_servidor() && s.fase() == Fase::Abierta;
         let mio = self.mio_en_sala();
@@ -155,7 +160,10 @@ impl Cerebro {
         let abierto = s.juego.as_ref().is_some_and(|j| j.abierto);
         let se_le_dice = abierto && mio.is_some_and(Juego::admite_argumentos);
         let al_abrir = |p: Arc<Paquete>| p.manifiesto.aloja_al_abrir();
-        let cierra = puedo && se_le_dice && self.capsula_que_vale().is_some_and(al_abrir);
+        let cierra = puedo
+            && se_le_dice
+            && !self.lleva_piloto()
+            && self.capsula_que_vale().is_some_and(al_abrir);
         (puedo && !cierra, cierra)
     }
 
@@ -197,6 +205,9 @@ impl Cerebro {
             return Err(llego_antes(s, a));
         }
         self.el_mio()?;
+        if let Some(p) = self.falta_para_alojar() {
+            return Err(p);
+        }
         if s.soy_anfitrion || s.alojo() {
             return Ok(());
         }
@@ -238,6 +249,9 @@ impl Cerebro {
 
     /// Mi juego se acaba de ver, lo haya abierto Burbuja, la tienda o la persona.
     pub(super) fn se_vio_abierto(&mut self) {
+        if self.lleva_piloto() {
+            return self.mirar_si_contesta();
+        }
         let Some(s) = &mut self.sala else { return };
         let sigue = s.juego.as_mut().is_some_and(JuegoPuesto::sigue);
         if s.soy_anfitrion && s.partida.aloja.is_none() {
@@ -251,17 +265,39 @@ impl Cerebro {
     /// La alojo mientras mi juego esté abierto o abriéndose. Si se cerró, no abrió o ya no lo tengo, que pueda otra persona.
     pub(super) fn revisar_si_alojo(&mut self) {
         let lo_tengo = self.mio_en_sala().is_some();
+        let Some(s) = self.sala.as_ref().filter(|s| s.alojo()) else {
+            return;
+        };
+        let en_curso = match self.lleva_piloto() {
+            true => self.sigo_alojando(),
+            false => s.juego.as_ref().is_some_and(JuegoPuesto::en_curso),
+        };
+        if !lo_tengo || !en_curso {
+            self.dejar_de_alojar();
+        }
+    }
+
+    pub(super) fn dejar_de_alojar(&mut self) {
         let Some(s) = self.sala.as_mut().filter(|s| s.alojo()) else {
             return;
         };
-        if lo_tengo && s.juego.as_ref().is_some_and(JuegoPuesto::en_curso) {
-            return;
-        }
         if s.soy_anfitrion {
             return self.queda_libre();
         }
         s.partida.aloja = None;
         self.decir_como_voy();
+    }
+
+    /// La persona puso la sala del emulador a mano: también es alojar.
+    pub(super) fn si_la_abri_a_mano(&mut self) {
+        if !self.la_abri_a_mano() {
+            return;
+        }
+        if self.sala.as_ref().is_some_and(|s| s.soy_anfitrion) {
+            self.le_toca(ANFITRION);
+        } else if self.se_puede_alojar().is_ok() {
+            self.pedir_turno(None);
+        }
     }
 
     /// Ya se puede entrar a la que alojo cuando su servidor está listo o, si la cápsula mete directo, cuando mi juego escucha en algún puerto
@@ -273,6 +309,8 @@ impl Cerebro {
         };
         let Some(a) = s.partida.aloja else { return };
         let abierto = s.juego.as_ref().is_some_and(|j| j.abierto);
+        // Lo que Windows bloquea no le contesta a nadie, aunque aquí se vea bien.
+        let bloqueado = self.lo_bloquea_windows(s);
         let puertas = &s.vista_escudo.puertas;
         let escucha = |p: &Puerto| {
             let suya = puertas
@@ -284,15 +322,18 @@ impl Cerebro {
         let capsula = self.capsula_que_vale();
         let contesta = match capsula.as_ref().map(|p| &p.manifiesto) {
             _ if con_servidor => puesta.and_then(|c| c.servidor) == Some(EstadoServidor::Listo),
+            Some(_) if self.lleva_piloto() => {
+                !bloqueado && (self.en_la_sala() || abierto && self.escucha_la_sala())
+            }
             Some(m) if m.entra_directo() && !m.puertos.is_empty() => {
-                abierto && m.puertos.iter().any(escucha)
+                abierto && m.puertos.iter().any(escucha) && !bloqueado
             }
             // Me falta la que lleva directo a los demás: cuándo creo la partida no se sabe.
             None if puesta.is_some_and(CapsulaPuesta::mete_directo) => false,
             _ => abierto,
         };
-        // Con la partida andando, solo un servidor deja de contestar.
-        if contesta == a.lista || (a.lista && !con_servidor) {
+        // Con la partida andando, solo un servidor deja de contestar, o Windows no deja pasar a nadie.
+        if contesta == a.lista || (a.lista && !con_servidor && !bloqueado) {
             return;
         }
         tracing::info!("la partida que alojo ya contesta: {contesta}");
@@ -308,6 +349,16 @@ impl Cerebro {
             s.partida.aloja = Some(a);
         }
         self.decir_como_voy();
+    }
+
+    pub(super) fn lo_bloquea_windows(&self, s: &SalaViva) -> bool {
+        let mio = self.mio_en_sala().and_then(|j| j.programa.as_deref());
+        let igual = |a: &Path, b: &Path| {
+            let [a, b] = [a, b].map(|r| r.to_string_lossy().to_lowercase());
+            a == b
+        };
+        let mut bloqueados = s.vista_escudo.bloqueados_por_windows.iter();
+        mio.is_some_and(|mio| bloqueados.any(|b| igual(b, mio)))
     }
 
     pub(super) fn pulso_de_partida(&mut self) {
@@ -364,6 +415,7 @@ impl Cerebro {
         if antes.lugar != ANFITRION {
             self.contar_capsula();
         }
+        self.cambio_quien_aloja();
     }
 
     /// Salió alguien de mi burbuja: si la alojaba, que pueda otra persona.
@@ -461,6 +513,7 @@ impl Cerebro {
         if digo {
             self.decir_como_voy();
         }
+        self.cambio_quien_aloja();
     }
 
     /// Ahora sí se abre mi juego.

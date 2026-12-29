@@ -9,7 +9,9 @@ use adaptador::{Config, Fallo, Tarjeta};
 use comun::api::{Codigo, Problema, Resultado};
 use escudo::Marca;
 use juegos::Juego;
-use red::{Cable, Error, OpcionesCable, Senas};
+use red::{Cable, Distancias, Error, OpcionesCable, Senas, mejor_para_los_dos};
+#[cfg(test)]
+use std::sync::atomic::Ordering::Relaxed;
 use std::{
     sync::Arc,
     time::{Duration, Instant},
@@ -293,9 +295,25 @@ impl Cerebro {
 
     // --- Cable ---
 
+    /// A cuánto le queda cada puente a esta PC.
+    pub(super) fn medir_puentes(&self) -> impl Future<Output = Distancias> + use<> {
+        let puentes = self.puentes();
+        #[cfg(test)]
+        let de_prueba = self.o.clone();
+        async move {
+            #[cfg(test)]
+            if let Some(v) = &de_prueba.distancias {
+                de_prueba.medidas.fetch_add(1, Relaxed);
+                return v.clone();
+            }
+            puentes.medir().await
+        }
+    }
+
     /// Uno por sala: otro dejaría a media gente con las señas del anterior. Quien lo abre es quien lo cierra, para que la
     /// tarjeta pueda esperar a que ya no exista.
     pub(super) fn abrir_cable(&mut self) {
+        let medir = self.medir_puentes();
         let Some(s) = &mut self.sala else { return };
         if s.fin_del_cable.is_some() {
             return;
@@ -303,11 +321,21 @@ impl Cerebro {
         let (fin, mut se_acaba) = oneshot::channel();
         s.fin_del_cable = Some(fin);
         s.ocultando_ip = Some(self.ajustes.ocultar_ip);
+        // Por el puente donde espera quien entra va todo si alguno de los dos va oculto, y si no, lo que no logre ir directo. Con el cable abierto ya no se
+        // cambia: se escoge antes. Si con el escogido no abre, la próxima vez ya no hay lista y es como siempre.
+        let suyas = std::mem::take(&mut s.distancias);
+        let quien_abrio = s.persona(s.anfitrion);
+        let por_puente = self.ajustes.ocultar_ip || quien_abrio.is_some_and(|p| p.senas.sin_ip());
+        // Con uno solo no se sabe si el módem cambia de puerto según a quién se llame, y entonces no se ofrece el que se abrió a mano.
+        let puerto_fijo = self.ajustes.puerto.is_some_and(|p| p != 0);
+        let escoge = !suyas.is_empty() && (por_puente || !puerto_fijo);
+        let (mia, medida) = (s.soy_anfitrion, s.medida.take().filter(|_| escoge));
         let (n, buzon, cables) = (s.n, self.buzon.clone(), self.cables.clone());
-        let o = OpcionesCable {
+        let mut o = OpcionesCable {
             puentes: self.puentes(),
             ocultar_ip: self.ajustes.ocultar_ip,
             puerto: self.ajustes.puerto,
+            solo_en: None,
         };
         let pases = self.o.pases.clone();
         #[cfg(test)]
@@ -320,6 +348,9 @@ impl Cerebro {
             if se_acaba.try_recv() == Err(TryRecvError::Closed) {
                 return;
             }
+            if let Some(m) = medida {
+                o.solo_en = mejor_para_los_dos(&m.await.unwrap_or_default(), &suyas);
+            }
             let mandar = |r| drop(buzon.send(Aviso::Sala(n, DeSala::Cable(r))));
             let cable = match Cable::abrir(o).await {
                 Ok(mut c) => {
@@ -331,12 +362,14 @@ impl Cerebro {
             #[cfg(test)]
             cable.atender_tarde(o_de_prueba.cable_atiende_tarde);
             let sirve = async {
-                match cable.senas().await {
-                    Ok(senas) => {
-                        mandar(Ok((cable.clone(), senas)));
+                // En cuanto haya cable pasan los que esperaban, y también tienen que saberlo.
+                let mide = async { if mia { medir.await } else { vec![] } };
+                match tokio::join!(cable.senas(), mide) {
+                    (Ok(senas), distancias) => {
+                        mandar(Ok((cable.clone(), senas, distancias)));
                         std::future::pending().await
                     }
-                    Err(e) => mandar(Err(e)),
+                    (Err(e), _) => mandar(Err(e)),
                 }
             };
             tokio::select! {
@@ -347,15 +380,13 @@ impl Cerebro {
             tokio::time::sleep(o_de_prueba.cable_se_atora).await;
             cable.cerrar().await;
             #[cfg(test)]
-            o_de_prueba
-                .cable_cerrado
-                .store(true, std::sync::atomic::Ordering::Relaxed);
+            o_de_prueba.cable_cerrado.store(true, Relaxed);
         });
     }
 
-    pub(super) fn cable_listo(&mut self, r: Result<(Arc<Cable>, Senas), Error>) {
+    pub(super) fn cable_listo(&mut self, r: Result<(Arc<Cable>, Senas, Distancias), Error>) {
         let Some(s) = &mut self.sala else { return };
-        let (cable, senas) = match r {
+        let (cable, senas, distancias) = match r {
             Ok(x) => x,
             Err(e) => {
                 s.fin_del_cable = None;
@@ -380,6 +411,7 @@ impl Cerebro {
         });
         s.cable = Some(cable);
         s.senas = Some(senas.clone());
+        s.distancias = distancias;
         self.resuelto(&[Codigo::SinInternet]);
         self.rehacer_rutas();
         self.empezar_enlaces();

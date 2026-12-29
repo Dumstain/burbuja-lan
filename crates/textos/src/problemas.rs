@@ -93,6 +93,26 @@ impl Frases {
                 "{} tarda en abrir. Mientras tanto, puede alojar otra persona.",
                 dato.unwrap_or("El juego")
             ),
+            Codigo::ArchivoNoSirve => t(
+                "Ese archivo no es de un juego que se pueda abrir, o ya no está.",
+                "That file isn’t from a game that can be opened, or it’s gone.",
+            ),
+            Codigo::NoEmpezo if en => {
+                format!("It didn’t start: {} is missing.", dato.unwrap_or("someone"))
+            }
+            Codigo::NoEmpezo => format!("No empezó: falta {}.", dato.unwrap_or("alguien")),
+            Codigo::CerroLaPartida if en => format!("{quien} closed the match."),
+            Codigo::CerroLaPartida => format!("{quien} cerró la partida."),
+            Codigo::SeCortoLaPartida if en => {
+                format!("You lost the connection to {quien}’s match.")
+            }
+            Codigo::SeCortoLaPartida => {
+                format!("Se cortó la conexión con la partida de {quien}.")
+            }
+            Codigo::OtroJuego => t(
+                "Ese no es el juego de esta partida, o es de otra región.",
+                "That isn’t this match’s game, or it’s from another region.",
+            ),
             Codigo::CapsulaNoSirve => match dato {
                 Some(d) if en => format!("That capsule has a problem: {d}."),
                 Some(d) => format!("Esa cápsula tiene un error: {d}."),

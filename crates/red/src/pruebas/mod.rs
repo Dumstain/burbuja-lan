@@ -13,12 +13,15 @@ use std::{
 };
 use tokio::net::UdpSocket;
 
+mod atajo;
 mod cable;
+mod distancias;
 mod medicion;
 mod nuestro;
 mod numeros;
 mod publicos;
 mod puerta;
+mod retraso;
 
 /// Que ninguna prueba se quede colgada. Amplio, porque solo cuenta cuando algo falla: con la PC llena se ha visto al puente de mentira tardar 28 s en
 /// contestar.
@@ -85,7 +88,8 @@ async fn hilo_entre(a: &Puerta, b: &Puerta) -> (Hilo, Hilo) {
 /// Un programa ajeno que habla QUIC pero hace lo que quiere.
 async fn intruso(e: &Escenario, protocolo: &[u8], con_ip: bool) -> Endpoint {
     let q = QuicTransportConfig::builder().build();
-    let b = e.puentes().constructor(&Llave::nueva(), protocolo, q, None);
+    let (p, llave) = (e.puentes(), Llave::nueva());
+    let b = p.constructor(&llave, protocolo, q, p.mapa(None));
     let b = if con_ip {
         b.clear_ip_transports().bind_addr("127.0.0.1:0").unwrap()
     } else {

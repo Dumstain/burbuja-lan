@@ -1,4 +1,4 @@
-//! Botones de texto: el gel (la acción principal), el blanco (las secundarias) y el suelto (lo que casi nunca hace falta).
+//! Botones de texto: el gel (la acción principal) y el blanco (las secundarias).
 use super::{
     Toque, poner, renglon_de,
     respiro::{recien_cambio, sin_contestar},
@@ -410,74 +410,6 @@ impl Widget for Blanco<'_> {
         let sitio = pos2(x, caja.center().y);
         poner(p, sitio, Align2::LEFT_CENTER, g, talla, color);
         t.anillo(ui.painter(), &e, caja, radio);
-        t.r
-    }
-}
-
-/// Un botón sin fondo, de 28 de alto: para lo que casi nunca hace falta y no tiene por qué llamar.
-pub struct Suelto<'a> {
-    texto: &'a str,
-    icono: Icono,
-    id: Option<Id>,
-    zona: Option<(f32, f32)>,
-}
-
-impl<'a> Suelto<'a> {
-    pub fn nuevo(texto: &'a str, icono: Icono) -> Self {
-        Suelto {
-            texto,
-            icono,
-            id: None,
-            zona: None,
-        }
-    }
-    pub fn id(self, id: Id) -> Self {
-        Suelto {
-            id: Some(id),
-            ..self
-        }
-    }
-    /// Como la de [`Blanco::zona`].
-    pub fn zona(self, arriba: f32, abajo: f32) -> Self {
-        Suelto {
-            zona: Some((arriba, abajo)),
-            ..self
-        }
-    }
-}
-
-impl Widget for Suelto<'_> {
-    fn ui(self, ui: &mut Ui) -> Response {
-        const ALTO: f32 = 28.;
-        const AIRE: f32 = 10.;
-        const LADO: f32 = 17.;
-        let antes = AIRE + LADO + 6.;
-        let g = renglon_de(
-            ui.painter(),
-            self.texto,
-            Peso::Normal,
-            letra::DETALLE,
-            Color32::PLACEHOLDER,
-            ui.available_width() - antes - AIRE,
-        );
-        let medida = vec2((antes + g.size().x + AIRE).round(), ALTO);
-        let (caja, base) = ui.allocate_exact_size(medida, Sense::hover());
-        let id = self.id.unwrap_or(base.id.with("suelto"));
-        let t = toque(ui, caja, self.zona, id, true, self.texto);
-        let e = Estilo::de(ui.ctx());
-        let p = ui.painter();
-        Vidrio::liso(ALTO / 2., e.c.bruma.gamma_multiply(t.encima)).pintar(
-            p,
-            &e.vidriera,
-            t.encogida(caja, 0.97),
-        );
-        let color = mezclar(e.c.suave, e.c.tinta, t.encima);
-        let y = caja.center().y;
-        let icono = pos2(caja.left() + AIRE + LADO / 2., y);
-        iconos::pintar(p, self.icono, icono, LADO, TRAZO, color);
-        let sitio = pos2(caja.left() + antes, y);
-        poner(p, sitio, Align2::LEFT_CENTER, g, letra::DETALLE, color);
-        t.anillo(p, &e, caja, ALTO / 2.);
         t.r
     }
 }

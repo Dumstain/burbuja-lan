@@ -97,7 +97,8 @@ fn lo_que_cuenta_otro_llega_limpio_y_acotado() {
         c.pasos(true)[0],
         Paso {
             texto: "uno  dos".into(),
-            copiar: None
+            copiar: None,
+            a_mano: false
         }
     );
     assert!(c.pasos.len() < 30 && c.grupos.len() == 8 && c.pasos[1].es.len() == TOPE_PASO);
@@ -258,8 +259,8 @@ fn de_la_012() -> [MsjSala; 18] {
 
 /// Va y vuelve por esos bytes exactos, y no por otros.
 #[track_caller]
-fn se_escribe(m: &MsjSala, hex: &str) {
-    let escribir = |m: &MsjSala| -> String {
+fn se_escribe<M: Serialize + for<'a> Deserialize<'a>>(m: &M, hex: &str) {
+    let escribir = |m: &M| -> String {
         let bytes = postcard::to_allocvec(m).unwrap();
         bytes.iter().map(|b| format!("{b:02x}")).collect()
     };
@@ -301,9 +302,19 @@ fn los_mensajes_nuevos_van_al_final() {
             format!("16{huella}030102ff"),
         ),
         (MsjSala::YaLaTengo([3; 32]), format!("17{huella}")),
+        (MsjSala::Traigo(Traigo::default()), "1800000000".into()),
+        (
+            MsjSala::Traen(vec![(5, traigo())]),
+            "190105010432363132010647414c4530310002044d656c650103416e6101010802010500".into(),
+        ),
+        (MsjSala::Atajo(Id([3; 32])), format!("1a{huella}")),
+        (MsjSala::PorElFaro(true), "1b01".into()),
     ] {
         se_escribe(&m, &hex);
     }
+    // El de la puerta, el 15.
+    let distancias = MsjPuerta::Distancias(vec![("https://a.org/".into(), 290)]);
+    se_escribe(&distancias, "0f010e68747470733a2f2f612e6f72672fa202");
 }
 
 fn oferta() -> OfertaContada {
@@ -370,4 +381,82 @@ fn caben_en_un_mensaje() {
     }
     let largo = postcard::to_allocvec(&MsjSala::Lista(l)).unwrap().len();
     assert!((4096..64 << 10).contains(&largo), "{largo}");
+}
+
+fn traigo() -> Traigo {
+    Traigo {
+        version: Some("2612".into()),
+        disco: Some(Disco {
+            id: "GALE01".into(),
+            numero: 0,
+            revision: 2,
+            titulo: "Mele".into(),
+        }),
+        apodo: Some("Ana".into()),
+        sala: Some(SalaDelEmulador {
+            ronda: Ronda::Jugando,
+            bufer: 8,
+            dentro: vec![1, 5],
+            bloqueada: false,
+        }),
+    }
+}
+
+#[test]
+fn lo_que_trae_otro_llega_limpio_o_como_que_no_se_sabe() {
+    assert_eq!(traigo().comprobar(), traigo());
+    for (version, vale) in [
+        ("2603a", true),
+        ("5.0-21449", true),
+        (&"9".repeat(20), true),
+        ("", false),
+        (&"9".repeat(21), false),
+        ("2612 beta", false),
+        ("C:\\Dolphin", false),
+        ("26\u{202e}12", false),
+    ] {
+        let t = Traigo {
+            version: Some(version.into()),
+            ..traigo()
+        };
+        let quedo = t.comprobar();
+        assert_eq!(quedo.version.is_some(), vale, "{version}");
+        assert_eq!(quedo.disco, traigo().disco);
+    }
+    let con = |cambia: fn(&mut Disco)| {
+        let mut t = traigo();
+        cambia(t.disco.as_mut().unwrap());
+        t.comprobar().disco
+    };
+    for malo in [
+        con(|d| d.id = "GALE0".into()),
+        con(|d| d.id = "GALE012".into()),
+        con(|d| d.id = "GAL/01".into()),
+        con(|d| d.id = "ñññ".into()),
+    ] {
+        assert_eq!(malo, None);
+    }
+    let largo = con(|d| d.titulo = format!("\u{202e}Mele\n{}", "y".repeat(5000)));
+    let titulo = largo.unwrap().titulo;
+    assert!(titulo.starts_with("Mele y") && titulo.len() == NOMBRE_JUEGO);
+    let mut lento = traigo();
+    lento.apodo = Some(format!("\u{202e}{}", "z".repeat(5000)));
+    lento.sala = lento.sala.map(|s| SalaDelEmulador {
+        bufer: 255,
+        dentro: vec![1; 5000],
+        ..s
+    });
+    let lento = lento.comprobar();
+    assert_eq!(lento.apodo, Some("z".repeat(TOPE_APODO)));
+    let sala = lento.sala.unwrap();
+    assert_eq!((sala.bufer, sala.dentro.len()), (99, TOPE_GENTE));
+
+    let todos = |lugares: Vec<u8>| {
+        let de_cada_quien = lugares.into_iter().map(|l| (l, traigo()));
+        traen_limpio(de_cada_quien.collect())
+    };
+    assert_eq!(todos(vec![1, 2, 9]).unwrap().len(), 3);
+    for malos in [vec![0], vec![255], vec![1, 2, 2], (1..=17).collect()] {
+        assert_eq!(todos(malos), None);
+    }
 }

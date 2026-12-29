@@ -2,11 +2,13 @@
 use super::{
     Cerebro,
     alojar::Trato,
+    atajo::Atajo,
     caminos::Rodeo,
     espera,
     presencia::Presencia,
     queda_la_nueva,
     sala::{Etapa, SalaViva},
+    traen::Trae,
 };
 use crate::{
     avisos::{Aviso, DeSala},
@@ -35,14 +37,17 @@ use tokio::{
 const COLA: usize = 256;
 const RITMO: (u32, u32) = (50, 200);
 /// Si el otro todavía no me permite, es cosa de un momento.
-const ENSEGUIDA: Duration = Duration::from_millis(300);
-const VECES_ENSEGUIDA: u32 = 10;
+pub(super) const ENSEGUIDA: Duration = Duration::from_millis(300);
+pub(super) const VECES_ENSEGUIDA: u32 = 10;
 /// Lo que tiene alguien para leer lo último que se le dijo. Con él se despide la sala y se apaga Burbuja: nadie los detiene
 /// dejando de leer.
 pub(super) const ULTIMAS_PALABRAS: Duration = Duration::from_millis(1500);
 /// Un enlace sano se oye cada segundo. Con este silencio se enseña perdido, pero no se corta: un Wi-Fi que parpadea vuelve solo,
 /// y la red lo da por muerto a los 20 s.
 const SILENCIO: Duration = Duration::from_millis(3500);
+/// Lo que sigue abierto un enlace después de que otro toma su lugar. La biblioteca de red busca el camino directo por una sola de las dos
+/// conexiones, a menudo la vieja, y luego se lo pasa a la nueva: cortada antes, la nueva se queda por el puente.
+const RELEVO: Duration = Duration::from_secs(3);
 
 /// Otra persona de la sala.
 pub(super) struct Persona {
@@ -55,6 +60,7 @@ pub(super) struct Persona {
     firma: Firma,
     pub como: Como,
     pub enlace: Option<EnlaceVivo>,
+    pub atajo: Atajo,
     llamada: Option<(u64, AbortHandle)>,
     fallos: u32,
     cita: u64,
@@ -75,6 +81,7 @@ pub(super) struct Persona {
     pub quiere: Option<Como>,
     pub cambios: Cubeta,
     pub trato: Trato,
+    pub trae: Trae,
     pub ms: Option<u32>,
     pub trafico: f32,
     /// Las direcciones que dice tener en otras tarjetas.
@@ -139,6 +146,7 @@ impl Persona {
             firma: f.firma,
             como: f.como,
             enlace: None,
+            atajo: Atajo::default(),
             llamada: None,
             fallos: 0,
             cita: 0,
@@ -154,6 +162,7 @@ impl Persona {
             quiere: None,
             cambios: Cubeta::nueva(2, 5),
             trato: Trato::default(),
+            trae: Trae::default(),
             ms: None,
             trafico: 0.0,
             otras: vec![],
@@ -177,6 +186,7 @@ impl Persona {
         match &self.enlace {
             _ if self.por_anfitrion => Camino::Anfitrion,
             Some(e) if e.callo() => Camino::Perdido,
+            Some(_) if self.atajo.si_va().is_some() => Camino::Puente,
             Some(e) => e.camino,
             None if !self.hubo && self.sin_enlace.elapsed() < limite => Camino::Buscando,
             None => Camino::Perdido,
@@ -250,6 +260,7 @@ impl Cerebro {
         if let Some(c) = &s.cable {
             c.permitir(&f.senas);
         }
+        (s.gente.iter_mut()).for_each(|p| p.no_es_suya(f.senas.id()));
         let id = f.id;
         // Quien abrió la burbuja vio llegar a cada uno por la puerta, y yo lo llamé a él: lo demás es palabra suya.
         let consta = s.soy_anfitrion || id == s.anfitrion;
@@ -259,16 +270,17 @@ impl Cerebro {
             return self.retar(id);
         };
         (p.nombre, p.foto, p.firma) = (f.nombre, f.foto, f.firma);
+        let viejas: Vec<Id> = p.llaves().collect();
         let vieja = std::mem::replace(&mut p.senas, f.senas).id();
         if vieja != p.senas.id() {
             p.cortar_llamada();
-            (p.enlace, p.asentado) = (None, false);
+            (p.enlace, p.atajo, p.asentado) = (None, Atajo::default(), false);
             (p.fallos, p.sin_enlace) = (0, Instant::now());
             // Pudo volver con otra versión de Burbuja.
             p.trato = Trato::default();
             p.presencia.cambio_de_cable(consta);
             if let Some(c) = &s.cable {
-                c.quitar(vieja);
+                viejas.into_iter().for_each(|l| c.quitar(l));
             }
             self.retar(id);
         }
@@ -278,13 +290,13 @@ impl Cerebro {
     pub(super) fn soltar_enlace(&mut self, mut p: Persona) {
         p.cortar_llamada();
         let cable = self.sala.as_ref().and_then(|s| s.cable.clone());
-        let llave = p.senas.id();
+        let llaves: Vec<Id> = p.llaves().collect();
         self.despedidas.spawn(async move {
             if let Some(e) = p.enlace {
                 e.despedir().await;
             }
             if let Some(c) = cable {
-                c.quitar(llave);
+                llaves.into_iter().for_each(|l| c.quitar(l));
             }
         });
     }
@@ -320,7 +332,7 @@ impl Cerebro {
         if let Some(s) = &mut self.sala {
             s.gente.sort_by_key(|p| p.turno);
             if let Some(c) = &s.cable {
-                c.dejar_solo(&s.gente.iter().map(|p| p.senas.id()).collect());
+                c.dejar_solo(&s.gente.iter().flat_map(Persona::llaves).collect());
             }
         }
         self.poner_conocidos();
@@ -480,8 +492,14 @@ impl Cerebro {
         let escribe = tokio::spawn(escribir(enlace.clone(), cola, sin_leer));
         tokio::spawn(leer(enlace.clone(), sala, n, buzon.clone()));
         tokio::spawn(vigilar(enlace.avisos(), sala, n, buzon));
-        tokio::spawn(reparto::recibir(enlace.clone(), reparto));
+        tokio::spawn(reparto::recibir(enlace.clone(), enlace.id(), reparto));
         let camino = enlace.vista().camino;
+        if let Some(viejo) = p.enlace.take() {
+            tokio::spawn(async move {
+                let _ = timeout(RELEVO, viejo.enlace.terminado()).await;
+                drop(viejo);
+            });
+        }
         p.enlace = Some(EnlaceVivo {
             n,
             enlace,

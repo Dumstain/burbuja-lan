@@ -41,7 +41,7 @@ jobs:
           PIDE: ${{ inputs.secciones }}
         run: |
           a=sin-grafica,abrir,hojas-casa,burbuja,hojas-sala,juego,enlace-en-sala,copia,menu,quitar,teclado,pantallas,escala
-          b=salir,fuerza,equis,vueltas,gasto,tamanos
+          b=salir,permiso,fuerza,equis,vueltas,gasto,tamanos
           jq -cn --arg pide "$PIDE" --arg a "$a" --arg b "$b" \
             '{include: (if $pide == "" then [{parte: "hojas", secciones: $a}, {parte: "sala", secciones: $b}] else [{parte: "a mano", secciones: $pide}] end)}' \
             | sed 's/^/partes=/' >> "$GITHUB_OUTPUT"
@@ -140,38 +140,14 @@ jobs:
           fail-on-cache-miss: true
       - name: Herramientas para leer la ventana
         run: |
-          @'
-          comtypes==1.5.0 --hash=sha256:c648ed3b243b1eb3b7cb893a873d1b35104ca1c8922061f4b1efafeb255bacb5
-          pillow==13.0.0 --hash=sha256:d7710eb676e9bb68965cb045be0d333b4c0d7f9dfbaa7fbf121385b1588683d3 --hash=sha256:ff3fe9eb621fbb9db4c4be33ab946f6bac5f98ab50ca8d3260503653656c961b --hash=sha256:9dda0788a9932776a75d8bcc020076edc308ce2508b51f6739a45e3158b3fc42 --hash=sha256:f7cbb7a64e7ec664775195e4f81923bc8a93d9451b963f844e59118f63147a7a
-          '@ | Set-Content requisitos.txt
-          python -m pip install --quiet --disable-pip-version-check --no-deps --only-binary :all: --require-hashes -r requisitos.txt
+          python -m pip install --quiet --disable-pip-version-check --no-deps --only-binary :all: --require-hashes -r pruebas/windows/requisitos.txt
       # Estas máquinas solo traen OpenGL 1.1, como una PC sin el controlador de su tarjeta gráfica.
       - name: Sin controlador de gráficos
         if: contains(matrix.secciones, 'sin-grafica')
         timeout-minutes: 5
         run: python -u pruebas/ventana_windows.py --programa salida/Burbuja-LAN.exe --salida ventana --solo sin-grafica
-      # Mesa dibuja por software. Entra como controlador del sistema, igual que con su systemwidedeploy.cmd, porque Burbuja
-      # solo carga bibliotecas de System32.
       - name: Poner un controlador de gráficos
-        env:
-          MESA: 26.2.8
-          HUELLA: e4d6da116961fc5ab94c0b94ec3717a2f1c6fb93571d39f7544a20bb56c13c53
-        run: |
-          $archivo = "$env:RUNNER_TEMP\mesa.7z"
-          curl.exe -fsSL --retry 3 -o $archivo "https://github.com/pal1000/mesa-dist-win/releases/download/$env:MESA/mesa3d-$env:MESA-release-msvc.7z"
-          if ((Get-FileHash $archivo -Algorithm SHA256).Hash -ne $env:HUELLA) { throw 'Mesa no es la que se esperaba' }
-          7z x $archivo "-o$env:RUNNER_TEMP\mesa" 'x64\*.dll' -y | Out-Null
-          $de, $sistema = "$env:RUNNER_TEMP\mesa\x64", "$env:SystemRoot\System32"
-          Copy-Item "$de\libgallium_wgl.dll" "$sistema\mesadrv.dll"
-          foreach ($x in 'libgallium_wgl.dll', 'libglapi.dll', 'dxil.dll') {
-            if (Test-Path "$de\$x") { Copy-Item "$de\$x" $sistema; "puesta $x" }
-          }
-          $clave = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\OpenGLDrivers\MSOGL'
-          New-Item $clave -Force | Out-Null
-          Set-ItemProperty $clave DLL mesadrv.dll
-          foreach ($x in @{ DriverVersion = 1; Flags = 1; Version = 2 }.GetEnumerator()) { Set-ItemProperty $clave $x.Key $x.Value -Type DWord }
-          [Environment]::SetEnvironmentVariable('GALLIUM_DRIVER', 'llvmpipe', 'Machine')
-          'GALLIUM_DRIVER=llvmpipe' >> $env:GITHUB_ENV
+        run: ./pruebas/windows/poner_mesa.ps1
       - name: Abrir, manejar y comprobar
         if: matrix.secciones != 'sin-grafica'
         timeout-minutes: 44

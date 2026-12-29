@@ -1,11 +1,11 @@
 """Puntos 2, 3, 5, 8 y 10: la sala con su tarjeta de verdad, un juego, y que al salir, al cerrar o al matarla no quede nada puesto."""
-import hashlib, re, time
+import hashlib, re, threading, time
 
 from ventana_comun import anotar, esperar, juzgar
 
-from windows.app import abrir, abrir_sala, casa, cerrar, no_se_cierra, otra_copia, sala
+from windows.app import abrir, abrir_sala, casa, cerrar, no_se_cierra, otra_copia, quitar_notas, sala, tapar_con_otra
 from windows.avisos import atender, contestar, pregunta_en
-from windows.manos import arrastrar, escribir, portapapeles, tecla, vaciar_portapapeles
+from windows.manos import arrastrar, escribir, portapapeles, tecla, traer_al_frente, vaciar_portapapeles
 from windows.maquina import DE_SALA, DEL_JUEGO, JUEGO, PUERTO, cerrar_juego, firewall_del_juego, juego_abierto
 from windows.ojos import foto, mundo
 from windows.puesto import (DESCARGADA, Cronista, carpetas, controlador, direccion, en_irse, hay_tarjeta, olvidar_reglas, puertos_udp, puesto,
@@ -229,6 +229,43 @@ def vueltas():
            f"{sorted(r['lista'] or 99 for r in cuenta)} s; la tarjeta murió al nacer en: {muertas or 'ninguna'}")
     juzgar("5", not any(r["se queda"] for r in cuenta), f"al salir todo se va en {[r['se va todo en'] for r in cuenta]} s; se queda: {[r['se queda'] for r in cuenta if r['se queda']] or 'nada'}")
     juzgar("5", not preguntas, f"al salir Windows pregunta por el firewall en {len(preguntas)} de {len(cuenta)} vueltas: {[(r['vuelta'], r['Windows pregunta'], r['orden']) for r in preguntas]}")
+
+
+def tras_el_permiso():
+    """Al terminar de pedirlo, Windows puede dejar a Burbuja guardada o detrás de otra ventana. Aquí lo da sin preguntar: en cuanto nace el ayudante se
+    le hace eso mismo a la ventana, y tiene que regresar sola."""
+    casa()
+    tapar_con_otra()
+    notas = next(v.hwnd for v in ventanas() if v.programa.lower() == "notepad.exe")
+    guardar, tapar = lambda a: u32.ShowWindow(a.hwnd, 6), lambda a: traer_al_frente(notas)
+    for vez, (como, esconder, agrandada) in enumerate((("guardada", guardar, False), ("guardada", guardar, True), ("detrás de otra", tapar, False))):
+        a, vio = casa(), []
+        if agrandada:
+            u32.ShowWindow(a.hwnd, 3)
+            esperar(a.agrandada, 5)
+
+        def al_nacer():
+            if esperar(lambda: burbujas("ayudante"), 30, 0.01):
+                threading.Thread(target=esconder, args=(a,)).start()
+                t0 = time.perf_counter()
+                while (t := time.perf_counter() - t0) < 4:
+                    esta = "guardada" if a.guardada() else "al frente" if a.es_la_del_frente() else "detrás de otra"
+                    if not vio or vio[-1][1] != esta:
+                        vio.append((round(t, 2), esta))
+                    time.sleep(0.005)
+
+        mirando = threading.Thread(target=al_nacer)
+        mirando.start()
+        a.toca("abrir_burbuja")
+        mirando.join()
+        nombre, _ = foto(f"tras-el-permiso-{vez + 1}", pantalla=True)
+        juzgar("2", como in [x for _, x in vio] and vio[-1][1] == "al frente", f"si al dar el permiso queda {como}, regresa sola: {vio} ({nombre})")
+        juzgar("2", a.agrandada() == agrandada, f"y regresa {'agrandada' if agrandada else 'del tamaño que tenía'}")
+        juzgar("2", a.sigue(lambda m: m.frase in T["sala_lista"], 60)[0], "y la burbuja queda lista")
+        if agrandada:
+            u32.ShowWindow(a.hwnd, 9)
+    casa()
+    quitar_notas()
 
 
 # --- A la fuerza ---

@@ -26,7 +26,7 @@ fn cuanto_cuesta() {
     let portadas = |ui: &mut Ui, cuantas: usize| {
         for i in 0..cuantas {
             let caja = Rect::from_center_size(sitio(i), vec2(126., 168.));
-            portada::pintar(ui, caja, "Blur", imagen(i), tono, 0.);
+            portada::pintar(ui, caja, "Blur", imagen(i), tono, (0., 0.));
         }
     };
     let capsulas = |ui: &mut Ui, cuantas: usize| {

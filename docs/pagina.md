@@ -140,7 +140,7 @@ si el navegador tiene `animation-timeline: view()`, sube y se endereza al asomar
 **Por dentro.** Amigos, Escudo y cápsulas llevan debajo de su texto una gota de vidrio y una sola línea (17 px) con lo que hace la tecnología: dónde vive tu lista de amigos, que el Escudo es como la membrana de
 una célula y que el servidor de una cápsula corre encerrado (`PorDentro.astro`). Solo ahí. Debajo del dibujo de la conexión, el enlace a `docs/arquitectura.md`.
 
-**El dibujo de la conexión.** Una maqueta de vidrio en el fondo del mar, hecha en Blender (`herramientas/arte/faro.py`): la burbuja, el plato de mar y el faro. Las caras, los hilos y sus pulsos van encima, con código, en un dibujo de 720 × 560. Un control de dos partes, como el de la aplicación y con sus palabras: **Rápida · Oculta, más lenta**. En
+**El dibujo de la conexión.** Una maqueta de vidrio en el fondo del mar, hecha en Blender (`herramientas/arte/faro.py`): la burbuja, el plato de mar y el faro. Las caras, los hilos y sus pulsos van encima, con código, en un dibujo de 720 × 560. Un control de dos partes, como el de la aplicación y con sus palabras: **Rápida · Oculta, a veces más lenta**. En
 *Rápida* las líneas van de burbuja a burbuja, azul agua. En *Oculta* pasan todas por el faro, ámbar, y el faro se enciende de verdad: la luz
 sale de la lámpara, entra en la burbuja y pinta el agua. Son dos fotos iguales salvo por la luz, que se suman (`plus-lighter`) con máscaras contrarias: `--luz` dice hasta dónde llegó. Una gota aguda
 lo acompaña al encenderse y una honda al apagarse. Cambian también las frases:
@@ -149,7 +149,7 @@ lo acompaña al encenderse y una honda al apagarse. Cambian también las frases:
   **El faro** es una computadora pública de internet que presenta a las de ustedes: ve sus direcciones, nunca lo que se mandan. **Tu dirección
   de internet (IP)** no es pública: Burbuja no la enseña ni la publica, y no va en tus enlaces. Solo quienes estén contigo en la burbuja podrían
   averiguarla: por eso es para gente de confianza.
-- *Oculta, más lenta.* **Es más lenta:** todo da la vuelta por el faro, y los juegos rápidos se sienten mal. **Nadie en la burbuja** ve tu dirección de internet (IP); se elige antes de entrar. **El faro** sí la ve, pero nunca lo que se mandan.
+- *Oculta, a veces más lenta.* **Nadie en la burbuja** puede averiguar tu dirección de internet (IP); se elige antes de entrar. **A veces tarda más:** todo pasa por un faro, una computadora pública de internet; Burbuja usa el que les quede mejor, pero en un juego rápido se puede notar. **El faro** sí la ve, pero nunca lo que se mandan.
 
 ### 4. Cierre (el agua se retira: el mismo mar, de noche)
 

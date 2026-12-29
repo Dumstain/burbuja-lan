@@ -19,8 +19,10 @@ mod datos;
 mod escenas;
 mod guiones;
 mod juegos;
+mod mano;
 mod mundo;
 mod ordenes;
+mod piloto;
 
 use comun::{
     Id,

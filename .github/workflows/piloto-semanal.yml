@@ -1,0 +1,15 @@
+# El piloto con el Dolphin más nuevo que haya salido: si le cambió algo a sus ventanas, que se sepa aquí y no en la PC de alguien. Qué hacer si falla:
+# docs/piloto.md. Corre los lunes, y también a mano. Si falla, GitHub le manda un correo a quien puso este archivo.
+name: Piloto, cada semana
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 9 * * 1"
+permissions:
+  contents: read
+  actions: read
+jobs:
+  semana:
+    name: Con el Dolphin más nuevo
+    uses: ./.github/workflows/piloto.yml
+    with: { que: "[corta]", dolphin: nuevo }

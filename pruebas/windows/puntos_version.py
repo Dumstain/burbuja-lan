@@ -128,7 +128,7 @@ def retrato(a):
     a.abre("casa_tu", "casa_tu")
     m = a.mirar()
     ve = {"su amigo a la vista": amigo, "nombre": [n.valor for n in m.dentro if n.papel == "textbox"],
-          "elegido": [n.nombre for n in m.dentro if n.papel == "radio" and n.elegido], "encendido": [n.nombre for n in m.dentro if n.papel == "switch" and n.encendido]}
+          "elegido": [i for i, n in enumerate(x for x in m.dentro if x.papel == "radio") if n.elegido], "encendido": [n.nombre for n in m.dentro if n.papel == "switch" and n.encendido]}
     a.escapa()
     a.abre("agregar", "agregar_titulo")
     ve["número"] = esperar(lambda: cifras(a.mirar()), 10)
@@ -277,7 +277,7 @@ def recien_actualizada():
 
 def clic():
     de_cero()
-    # Alguien que ya la usaba: con un amigo, y con la conexión oculta desde la 0.1.1, que no decía que es más lenta. Todavía no le contesta
+    # Alguien que ya la usaba: con un amigo, y con la conexión oculta desde la 0.1.1, que no decía que puede ser más lenta. Todavía no le contesta
     # a la nueva cuando se lo dice.
     cerrar(mundo.app)
     guardar("amigos", [{"id": LLAVE(1), "nombre": AMIGO}])

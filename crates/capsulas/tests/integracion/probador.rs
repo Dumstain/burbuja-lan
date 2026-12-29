@@ -27,3 +27,20 @@ fn cada_quien_ve_sus_propios_datos() {
         assert!(dijo.contains(bloque), "{dijo}");
     }
 }
+
+/// La que se reparte está bien escrita, y a quien la prueba se le dice qué hace Burbuja.
+#[test]
+fn la_de_dolphin_dice_lo_que_toca_burbuja() {
+    let suya = concat!(env!("CARGO_MANIFEST_DIR"), "/ejemplos/gamecube-dolphin");
+    let salida = Command::new(EJECUTABLE).arg(suya).output().unwrap();
+    let dijo = String::from_utf8(salida.stdout).unwrap();
+    assert!(salida.status.success(), "{dijo}");
+    for bloque in [
+        "It asks to open udp/2626\nIt asks to open Dolphin and press its netplay buttons\n",
+        "Host: Burbuja writes the arguments\n",
+        "Press Join Ana's match.",
+        "use port 2626. [192.168.213.1]\n",
+    ] {
+        assert!(dijo.contains(bloque), "{bloque}: {dijo}");
+    }
+}

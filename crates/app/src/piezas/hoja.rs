@@ -14,9 +14,9 @@ use crate::{
     vidrio::{Vidrio, sombras_de_hoja},
 };
 use eframe::egui::{
-    Align, Align2, Area, Color32, Context, Galley, Id, IdSalt, Key, LayerId, Layout, Mesh, Order,
-    Painter, Pos2, Rangef, Rect, Role, ScrollArea, Sense, Shape, Ui, UiBuilder, WidgetInfo,
-    accesskit,
+    Align, Align2, Area, Color32, Context, Galley, Id, IdSalt, Key, LayerId, Layout, Mesh,
+    Modifiers, Order, Painter, Pos2, Rangef, Rect, Role, ScrollArea, Sense, Shape, Ui, UiBuilder,
+    WidgetInfo, accesskit,
     emath::TSTransform,
     pos2,
     scroll_area::{ScrollBarVisibility, State},
@@ -646,6 +646,15 @@ fn dibujar<P>(
                         }
                         llena(ui, Parte::Pie { visto });
                     });
+                }
+                if pagina.hasta_el_final.is_some() {
+                    // Es para leer: sin botones adentro, el tabulador no la mueve.
+                    let una = (hueco.height() - sin_ver - RENGLON).max(10.);
+                    for (tecla, cuanto) in [(Key::PageUp, una), (Key::PageDown, -una)] {
+                        if ui.input_mut(|i| i.consume_key(Modifiers::NONE, tecla)) {
+                            ui.scroll_with_delta(vec2(0., cuanto));
+                        }
+                    }
                 }
                 if std::mem::take(&mut baja) {
                     let anima = if e.quieto {

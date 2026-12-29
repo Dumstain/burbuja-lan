@@ -384,6 +384,28 @@ fn su_boton_baja_de_pantalla_en_pantalla() {
     }
 }
 
+/// Con el teclado se baja hasta el final, y se puede volver a subir.
+#[test]
+fn con_el_teclado_se_sube_y_se_baja() {
+    let (mut m, mut s) = (Mesa::nueva(), Sala::nueva(30));
+    m.abrir(&mut s, LARGA);
+    let empieza = s.caja("Adentro").top();
+    for _ in 0..12 {
+        m.tecla(Key::PageDown, |ui| s.pinta(ui));
+        m.pasar(1., |ui| s.pinta(ui));
+    }
+    let abajo = s.caja("Adentro").top();
+    assert!(abajo < empieza - 300., "{abajo} {empieza}");
+    let acepta = |n: &(accesskit::Role, String, bool, Option<bool>)| n.1 == "Aceptar" && n.2;
+    let sale = m.cuadro(vec![], 1. / 60., |ui| s.pinta(ui));
+    assert!(leido(&sale).iter().any(acepta), "ya se vio entera");
+    for _ in 0..12 {
+        m.tecla(Key::PageUp, |ui| s.pinta(ui));
+        m.pasar(1., |ui| s.pinta(ui));
+    }
+    assert_eq!(s.caja("Adentro").top(), empieza);
+}
+
 /// Vista una, la que toma su lugar empieza arriba y sin ver; y si la misma crece, falta lo nuevo.
 #[test]
 fn lo_que_no_se_ha_visto_se_tiene_que_ver() {

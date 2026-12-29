@@ -200,8 +200,12 @@ impl Cerebro {
             lugar,
             lista: s.lista(yo),
         };
+        let distancias = s.distancias.clone();
         // Primero conocido: la lista no cabe en el mensaje de un extraño.
         self.poner_conocidos();
+        if !distancias.is_empty() {
+            self.decir(id, MsjPuerta::Distancias(distancias));
+        }
         self.decir(id, MsjPuerta::Pasa(Box::new(pasa)));
     }
 

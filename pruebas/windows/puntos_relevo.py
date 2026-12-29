@@ -85,26 +85,28 @@ def de_los_dos_lados():
 
 
 def sorda():
-    """Quien ya tiene abierta una 0.1.2 que no oye a las demás: la nueva dice qué hacer, y en cuanto la cierran sigue sola."""
+    """Una Burbuja abierta que no les contesta a las demás: la nueva dice qué hacer, y en cuanto la cierran sigue sola."""
     a = de_cero()
     nombre = tuberia()
     cerrar(a)
+    # La 0.1.2 se quedaba sorda para siempre. Desde la 0.1.3 se le quita en cuanto su tubería está libre: por eso aquí no lo está.
     with ocupada(nombre):
         a = otra_vez()
-    if not juzgar("11", not tuberia() and avisa(a), f"la {dos.vieja}, sin su tubería, también avisa de la nueva; lo que apuntó: {oido()}"):
-        return
-    a.toca("actualizar", "button")
-    suyo = esperar(cuadro, 60)
-    if not suyo:
-        raise NoEsta(f"la nueva no dijo nada; la vieja: {a.mirar().avisos}")
-    time.sleep(1)
-    retrato, _ = foto("la-vieja-no-contesta", pantalla=True)
-    dice, frente = ojos.letras(suyo.hwnd), u32.GetForegroundWindow() == suyo.hwnd
-    juzgar("11", all(x in " ".join(dice) for x in T["abierta_sin_contestar"]) and frente, f"la nueva dice qué hacer, en los dos idiomas y al frente ({frente}): {dice} ({retrato})")
-    time.sleep(8)
-    avisos = a.mirar().avisos
-    juzgar("11", not any(x in T["no_se_actualizo"] for x in avisos), f"mientras, la vieja no dice que falló: {avisos}")
-    cerrar(a)
+        apunto = oido()
+        if not juzgar("11", bool(apunto) and avisa(a), f"la {dos.vieja}, sin su tubería, también avisa de la nueva; lo que apuntó: {apunto}"):
+            return
+        a.toca("actualizar", "button")
+        suyo = esperar(cuadro, 60)
+        if not suyo:
+            raise NoEsta(f"la nueva no dijo nada; la vieja: {a.mirar().avisos}")
+        time.sleep(1)
+        retrato, _ = foto("la-vieja-no-contesta", pantalla=True)
+        dice, frente = ojos.letras(suyo.hwnd), u32.GetForegroundWindow() == suyo.hwnd
+        juzgar("11", all(x in " ".join(dice) for x in T["abierta_sin_contestar"]) and frente, f"la nueva dice qué hacer, en los dos idiomas y al frente ({frente}): {dice} ({retrato})")
+        time.sleep(8)
+        avisos = a.mirar().avisos
+        juzgar("11", not any(x in T["no_se_actualizo"] for x in avisos), f"mientras, la vieja no dice que falló: {avisos}")
+        cerrar(a)
     aceptar(suyo)
     v = esperar(lambda: principal(menos={a.p.pid}), 60)
     if not v:

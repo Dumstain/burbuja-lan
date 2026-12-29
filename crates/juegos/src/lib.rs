@@ -1,7 +1,7 @@
 //! Los juegos que la persona ya tiene en su PC: encontrarlos, su imagen, abrirlos y saber si siguen abiertos.
 //! Del disco y del registro solo se lee; lo único que se escribe es la imagen que pide [`icono`].
 //!
-//! [`buscar`], [`agregar`] y [`abrir`] pueden tardar (disco, aviso de permisos de Windows): el motor las llama desde un
+//! [`buscar`], [`agregar`], [`sitio()`] y [`abrir`] pueden tardar (disco, aviso de permisos de Windows): el motor las llama desde un
 //! hilo que pueda esperar.
 use serde::{Deserialize, Serialize};
 use std::{
@@ -12,11 +12,13 @@ use std::{
 
 mod abrir;
 mod acceso;
+mod envueltos;
 mod epic;
 mod icono;
 mod mano;
 mod nombre;
 mod recursos;
+mod sitio;
 mod steam;
 mod vdf;
 mod vigia;
@@ -26,10 +28,11 @@ mod windows;
 #[cfg(test)]
 mod apoyo;
 
-pub use abrir::{ErrorAbrir, abrir};
+pub use abrir::{Ademas, ErrorAbrir, abrir, abrir_con};
 pub use comun::api::Origen;
 pub use icono::icono;
 pub use mano::{ErrorAgregar, agregar};
+pub use sitio::{Sitio, sitio};
 pub use vigia::Vigia;
 
 /// Un juego de esta PC, tal como el motor lo guarda.
