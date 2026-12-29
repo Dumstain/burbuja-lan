@@ -605,13 +605,15 @@ class Persona:
             lineas = []
         caidas = [x for x in [*lineas, *(q for q in self.c.quejas if q)] if "panicked" in x or " ERROR " in x]
         nuevos = sum("un mensaje de la sala que no se entiende" in x or "dijo algo que no se entiende" in x for x in lineas)
+        # Una versión no conoce los mensajes que llegaron después. Los de la sala pasan todos por quien abrió.
+        mas_nueva = lambda q: numero(self.gente[q]) > numero(self.gente[self.soy])
         with self.paso("su registro no cuenta ninguna caída") as d:
             d["renglones"], d["mensajes que no entendió"] = len(lineas), nuevos
             exige(lineas, "no hay registro que mirar")
             exige(not caidas, f"cuenta {caidas[:3]}")
-            exige(not (self.sabe() and self.sabe(ABRE)) or nuevos == 0, "entre dos nuevas todo se tiene que entender")
-        if self.sabe(ABRE) and not self.sabe():
-            with self.paso("a una versión vieja le llegaron mensajes que no conoce, y siguió igual") as d:
+            exige(any(map(mas_nueva, self.demas)) or nuevos == 0, "nadie trae una versión más nueva que la suya: tiene que entender todo")
+        if any(map(mas_nueva, self.demas if self.abro else [ABRE])):
+            with self.paso("le llegaron mensajes que su versión no conoce, y siguió igual") as d:
                 d["cuántos"] = nuevos
                 exige(nuevos > 0, "no le llegó ninguno: así, que no le pasara nada no prueba nada")
 
