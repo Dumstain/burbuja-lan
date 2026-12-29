@@ -5,11 +5,15 @@ set -euo pipefail
 aqui=$(dirname "$0")
 [ "$1" = paquete ] || version=$(bash "$aqui/cual.sh")
 idiomas=es,
+# A veces una descarga se queda detenida: a los tres minutos se empieza otra vez, y lo que ya bajó no se repite.
+apt() { sudo timeout -k 9 180 apt-get -qq -o Acquire::Retries=3 "$@" > /dev/null; }
 escritorio() {
-  sudo apt-get update -qq
-  sudo apt-get install -y -qq --no-install-recommends xvfb icewm weston xwayland dbus dbus-tests at-spi2-core python3-xlib libgl1-mesa-dri \
+  apt update || apt update
+  local todo="xvfb icewm weston xwayland dbus dbus-tests at-spi2-core python3-xlib libgl1-mesa-dri \
     libglx-mesa0 libegl1 libopengl0 libxcb-cursor0 libsm6 libasound2t64 libpulse0 libbluetooth3 libevdev2 libxi6 libxrandr2 libxkbcommon-x11-0 \
-    fuse3 flatpak > /dev/null
+    fuse3 flatpak"
+  # shellcheck disable=SC2086
+  apt install -y --no-install-recommends $todo || { sudo dpkg --configure -a; apt install -y --no-install-recommends $todo; }
 }
 case $1 in
   paquete)

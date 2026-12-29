@@ -5,7 +5,8 @@
 set -euo pipefail
 suma=$(dirname "$0")/dolphin.sha256
 version=${1#dolphin-}
-curl -fsSL --retry 3 -O "https://dl.dolphin-emu.org/releases/${version%%-*}/$1"
+# Si se queda callado a media descarga, empieza otra vez.
+curl -fsSL --connect-timeout 20 --speed-limit 10000 --speed-time 30 --retry 5 --retry-all-errors -O "https://dl.dolphin-emu.org/releases/${version%%-*}/$1"
 if [ "${CUAL:-}" = nuevo ] && ! grep -q " $1\$" "$suma"; then
   sha256sum "$1" | tee -a "$GITHUB_STEP_SUMMARY"
 else

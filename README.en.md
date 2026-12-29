@@ -44,9 +44,9 @@ Computers connect directly to each other. That's why it's fast, and why you shou
 
 - **Your IP address isn't public.** Burbuja never shows or publishes it, and it isn't in your number or your links. Only the people in a bubble with you could
   find it out; your other friends can't.
-- **Your connection can be Fast or Hidden.** Out of the box it's Fast: direct whenever possible. On "Hidden,
-  sometimes slower" nobody in the bubble can find out your IP: everything goes through a lighthouse, a public computer on the internet. Burbuja uses the one that
-  suits you both best, so sometimes it's almost as quick as Fast, and sometimes slower. Choose it under **You**, before you enter.
+- **Your connection can be Fast or Hidden.** Out of the box it's Fast: direct whenever possible, or through Burbuja's lighthouse if that way is quicker. On
+  "Hidden, sometimes slower" nobody in the bubble can find out your IP: everything goes through a lighthouse, a public computer on the internet. Burbuja uses
+  the one that suits you both best, so sometimes it's almost as quick as Fast, and sometimes slower. Choose it under **You**, before you enter.
 - **The lighthouse also introduces the computers.** It sees their addresses, never what they send: every connection is encrypted and the lighthouse doesn't have the key. If
   two computers can't connect directly, what they send goes through it, with more lag, or through the computer of whoever opened the bubble, who could read it.
 - **The Shield decides what can be reached on your PC.** Your games get through, and so does what you open once you're inside. Everything else stays closed:
@@ -67,7 +67,8 @@ work with their company's servers. Burbuja isn't affiliated with the companies b
 
 Does the game need something else? That's what **capsules** are for. The community makes them: a file with the instructions, a small server that runs sealed off
 on the PC of whoever opened the bubble, or a way to start a server that person already has, if they approve it. Some take you straight into your friend's match
-with one tap. Whoever opened the bubble can share the one in use with everyone at once, and each person decides whether to install it.
+with one tap, and the one for [GameCube and Wii](https://github.com/Dumstain/burbuja-lan/releases/download/v0.1.4/gamecube-wii-dolphin.burbuja)
+opens everyone's Dolphin and sets up the room for you. Whoever opened the bubble can share the one in use with everyone at once, and each person decides whether to install it.
 [How to make one](docs/capsules.md).
 
 It's a young program. Blur, Digimon Rumble Arena 2 (in Dolphin) and God of War: Ascension (in Ascension-R) have already been played between two homes; many other

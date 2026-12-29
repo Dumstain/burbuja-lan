@@ -134,7 +134,7 @@ si el navegador tiene `animation-timeline: view()`, sube y se endereza al asomar
 - **Cápsulas para los juegos que piden más.** Título y texto arriba; abajo, un pedazo de la cápsula de Minecraft Java en una placa de vidrio oscuro y la ventana a 17:20. Solo
   nombre, juego, puertos y un paso, el de los invitados, en inglés y en español: se entiende de un vistazo y no hay que recorrerlo. Es igual en los dos idiomas de la página. Debajo de la placa: *Minecraft funciona sin ella: su cápsula te va diciendo los pasos.* Enlace: *Cómo hacer una cápsula*, a la guía en el idioma de la página.
 - **Tu conexión, sin letra chica.** El dibujo que se toca, abajo.
-- **Preguntas.** `details`, con la primera abierta: en qué computadoras funciona; luego en qué se diferencia de Hamachi, Radmin VPN, ZeroTier o Tailscale, si todos la tienen que instalar, el aviso de Windows, el módem, cuánta gente cabe, quién aloja la partida, el permiso de administrador, quien no puede
+- **Preguntas.** `details`, con la primera abierta: en qué computadoras funciona; luego en qué se diferencia de Hamachi, Radmin VPN, ZeroTier o Tailscale, si todos la tienen que instalar, el aviso de Windows, el módem, cuánta gente cabe, quién aloja la partida, si sirve con emuladores, el permiso de administrador, quien no puede
   conectarse directo y qué se guarda. Las respuestas están en `pagina/src/textos/es.js` y `en.js`, y aquí no se copian: tienen que decir lo que la aplicación hace hoy.
 
 **Por dentro.** Amigos, Escudo y cápsulas llevan debajo de su texto una gota de vidrio y una sola línea (17 px) con lo que hace la tecnología: dónde vive tu lista de amigos, que el Escudo es como la membrana de

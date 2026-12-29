@@ -44,9 +44,9 @@ Las computadoras se conectan directo entre ellas. Por eso es rápido, y por eso 
 
 - **Tu dirección IP no es pública.** Burbuja no la enseña ni la publica, y no va en tu número ni en tus enlaces. Solo quienes entran contigo a una burbuja
   podrían averiguarla; tus demás amigos no.
-- **Tu conexión puede ser Rápida u Oculta.** De fábrica es Rápida: directa siempre que se puede. En «Oculta, a veces más lenta» nadie en la burbuja
-  puede averiguar tu IP: todo pasa por un faro, una computadora pública de internet. Burbuja usa el que les quede mejor, y a veces tarda casi lo mismo que
-  Rápida y a veces más. Se elige en **Tú**, antes de entrar.
+- **Tu conexión puede ser Rápida u Oculta.** De fábrica es Rápida: directa siempre que se puede, o por el faro de Burbuja si por ahí llegan antes. En
+  «Oculta, a veces más lenta» nadie en la burbuja puede averiguar tu IP: todo pasa por un faro, una computadora pública de internet. Burbuja usa el que les
+  quede mejor, y a veces tarda casi lo mismo que Rápida y a veces más. Se elige en **Tú**, antes de entrar.
 - **El faro también presenta a las computadoras.** Ve sus direcciones, nunca lo que se mandan: cada conexión va cifrada y él no tiene la llave. Si dos
   computadoras no logran conectarse directo, lo que se mandan pasa por ahí, con más retraso, o por la computadora de quien abrió la burbuja, que sí
   podría leerlo.
@@ -68,7 +68,8 @@ servidores de su compañía. Burbuja no tiene relación con las compañías de l
 
 ¿El juego pide algo más? Para eso están las **cápsulas**, que hace la comunidad: un archivo que trae las instrucciones, un servidor pequeño que
 corre encerrado en la PC de quien abrió la burbuja, o la forma de encender un servidor que esa persona ya tiene, si lo aprueba. Algunas te llevan de un toque
-a la partida de tu amigo. Quien abrió la burbuja puede compartir la que esté en uso con todos a la vez, y cada quien decide si la instala.
+a la partida de tu amigo, y la de [GameCube y Wii](https://github.com/Dumstain/burbuja-lan/releases/download/v0.1.4/gamecube-wii-dolphin.burbuja)
+abre el Dolphin de cada quien y pone la sala por ustedes. Quien abrió la burbuja puede compartir la que esté en uso con todos a la vez, y cada quien decide si la instala.
 [Cómo hacer una](docs/capsulas.md).
 
 Es un programa joven. Ya se jugaron entre dos casas Blur, Digimon Rumble Arena 2 (en Dolphin) y God of War: Ascension (en Ascension-R); muchos otros juegos
