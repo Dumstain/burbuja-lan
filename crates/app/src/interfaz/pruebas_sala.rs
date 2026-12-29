@@ -1,13 +1,16 @@
 //! Lo que se hace desde dentro de una burbuja: cambiar de juego, pasar a otra, hablar y llegar a «Tú».
 use super::*;
-use comun::{api::Fase, enlace};
+use comun::{
+    api::{Aloja, Fase},
+    enlace,
+};
 
 const CIERRA: &str = "Se va a cerrar tu burbuja.";
 const SALES: &str = "Vas a salir de la burbuja en la que estás.";
 
 impl Mesa {
     /// Llega con el tabulador a lo que se llama así.
-    fn enfocar(&mut self, nombre: &str) {
+    pub fn enfocar(&mut self, nombre: &str) {
         let suyo = self.caja(nombre).center();
         for _ in 0..40 {
             self.tecla(Key::Tab);
@@ -218,21 +221,46 @@ fn elegir_juego_con_enter_de_mas_no_lo_abre() {
     assert_eq!(en_la_sala(&m), elegido);
     // Y con el tabulador se llega a jugar.
     m.tecla(Key::Escape);
-    m.enfocar("Jugar Carrera Lunar");
+    m.enfocar("Alojar");
     m.tecla(Key::Enter);
     assert!(en_la_sala(&m).1);
 }
 
+/// Aunque la última vez se hayan visto las cápsulas. Y si lo pide una hoja que a la vez se cierra, manda la que se abre.
+#[test]
+fn elegir_juego_lleva_a_los_juegos() {
+    for desde_una_hoja in [false, true] {
+        let mut m = Mesa::nueva("sala");
+        m.i.memoria.juegos.en_capsulas(true);
+        if desde_una_hoja {
+            let ctx = m.ctx.clone();
+            m.i.abrir(&ctx, Hoja::Escudo);
+            m.pasar(0.6);
+            let pedidos = vec![Pedido::ElegirJuego(Rect::ZERO), Pedido::Cerrar];
+            m.i.cumplir(&ctx, pedidos);
+            m.pasar(0.6);
+        } else {
+            m.tocar("Elegir juego");
+        }
+        assert_eq!(m.hoja(), Some(Hoja::Juegos));
+        assert!(m.dice("Carrera Lunar") && !m.dice("Instalar una cápsula"));
+    }
+}
+
+/// Quien abrió la burbuja lo abre por fuera, y el motor le da la partida.
 #[test]
 fn con_el_juego_abierto_por_fuera_no_hay_nada_que_tocar() {
     let mut m = Mesa::nueva("juego");
     let mut e = (*m.motor.estado()).clone();
-    e.sala.as_mut().unwrap().juego.as_mut().unwrap().abierto = true;
+    let (quien, lista) = (e.yo.id, true);
+    let s = e.sala.as_mut().unwrap();
+    s.juego.as_mut().unwrap().abierto = true;
+    (s.aloja, s.puedo_alojar) = (Some(Aloja { quien, lista }), false);
     m.con_estado(e);
     let botones: Vec<_> = m.leido.iter().filter(|n| n.1.contains("Cometa")).collect();
     let gel = botones.iter().find(|n| n.1 == "Jugando Cometa");
     assert!(gel.is_some_and(|n| !n.3), "{botones:?}");
-    assert!(!m.dice("Jugar Cometa"));
+    assert!(!m.dice("Alojar") && !m.dice("Estoy listo"));
 }
 
 #[test]
@@ -351,10 +379,9 @@ fn con_la_pregunta_de_una_capsula_abierta_se_suelta_cualquier_archivo() {
         }
     }
     m.con_estado(e);
-    m.i.memoria.juegos.en_capsulas(true);
-    m.i.abrir(&m.ctx.clone(), Hoja::Juegos);
-    m.pasar(0.6);
+    m.ver_capsulas();
     *m.falsos.archivo.borrow_mut() = Some("D:/tanques/mp_server.py".into());
+    m.de_cerca("Fortaleza Polar");
     m.tocar("Usar en mi burbuja");
     let busca = QueArchivo::Llamado(vec!["mp_server.py".into()]);
     assert_eq!(*m.falsos.pidio.borrow(), [busca]);

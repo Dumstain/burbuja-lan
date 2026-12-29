@@ -346,7 +346,7 @@ async fn con_la_ip_oculta_nunca_hay_camino_directo() {
         assert!(ea.mandar_paquete(3, true, &d));
         let p = pronto(eb.recibir_paquete()).await.unwrap();
         assert!(p.para == 3 && p.difusion && p.datos == d);
-        n += 1;
+        n = n.wrapping_add(1);
     }
     // Lo que iroh le ofrece al otro dentro de la conexión sale de esta lista: que siga vacía es lo que cuenta.
     // `remote_info` solo enseña los caminos usados, no las direcciones ofrecidas.

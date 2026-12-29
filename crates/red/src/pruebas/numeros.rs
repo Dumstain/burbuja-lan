@@ -35,7 +35,7 @@ async fn un_registro_pisado_del_futuro_no_es_para_siempre() {
     let a = abrir_puerta(opciones(&la, &e, &[])).await;
     let b = abrir_puerta(opciones(&lb, &e, &[])).await;
     let (numero, hoy) = (b.mi_numero().await, semana());
-    let busca = async |s| a.directorio().buscar_en(s, numero).await;
+    let busca = async |s| a.directorio().el_de_n0().buscar_en(s, numero).await;
     b.publicar_numero().await.unwrap();
     pisar_para_siempre(&a, &numero.llave(hoy).await, malo.id()).await;
     // El registro de la semana que viene ya está puesto.
@@ -47,7 +47,7 @@ async fn un_registro_pisado_del_futuro_no_es_para_siempre() {
     b.publicar_numero().await.unwrap();
     assert_eq!(busca(hoy).await, Err(ErrorNumero::Pisado));
     // ...pero solo hasta que cambian las llaves.
-    let d = b.directorio();
+    let d = b.directorio().el_de_n0();
     d.publicar_en(hoy + 1, numero, &lb.id()).await.unwrap();
     assert_eq!(busca(hoy + 1).await, Ok(lb.id()));
 }
@@ -60,10 +60,8 @@ async fn el_numero_aguanta_el_cambio_de_semana() {
     let a = abrir_puerta(opciones(&la, &e, &[])).await;
     let b = abrir_puerta(opciones(&lb, &e, &[])).await;
     let numero = b.mi_numero().await;
-    b.directorio()
-        .publicar_en(100, numero, &lb.id())
-        .await
-        .unwrap();
+    let d = b.directorio().el_de_n0();
+    d.publicar_en(100, numero, &lb.id()).await.unwrap();
     for (s, r) in [
         (98, Err(ErrorNumero::NoExiste)),
         (99, Ok(lb.id())),
@@ -71,25 +69,28 @@ async fn el_numero_aguanta_el_cambio_de_semana() {
         (101, Ok(lb.id())),
         (103, Err(ErrorNumero::NoExiste)),
     ] {
-        assert_eq!(a.directorio().buscar_en(s, numero).await, r, "{s}");
+        let d = a.directorio().el_de_n0();
+        assert_eq!(d.buscar_en(s, numero).await, r, "{s}");
     }
 }
 
 /// Un registro bien firmado, con otra llave dentro y la fecha más lejana que existe.
 async fn pisar_para_siempre(p: &Puerta, llave: &iroh::SecretKey, otra: Id) {
-    let paquete = EndpointInfo::new(llave.public())
-        .with_user_data(otra.to_string().parse().ok())
-        .to_pkarr_signed_packet(llave, 30)
-        .unwrap();
-    let (fecha, dns) = (u64::MAX, paquete.encoded_packet());
+    let info = EndpointInfo::new(llave.public()).with_user_data(otra.to_string().parse().ok());
+    escribir(p.puentes_de_prueba().pkarr(), llave, info, u64::MAX).await;
+}
+
+/// Pone un registro bien firmado en ese directorio con la fecha que se le diga, en microsegundos.
+pub(super) async fn escribir(donde: &str, llave: &iroh::SecretKey, info: EndpointInfo, fecha: u64) {
+    let paquete = info.to_pkarr_signed_packet(llave, 30).unwrap();
+    let dns = paquete.encoded_packet();
     let mut firmar = format!("3:seqi{fecha}e1:v{}:", dns.len()).into_bytes();
     firmar.extend_from_slice(dns);
     let mut cuerpo = llave.sign(&firmar).to_bytes().to_vec();
     cuerpo.extend_from_slice(&fecha.to_be_bytes());
     cuerpo.extend_from_slice(dns);
 
-    let direccion = p.puentes_de_prueba().pkarr().to_owned();
-    let (lugar, ruta) = direccion
+    let (lugar, ruta) = donde
         .strip_prefix("http://")
         .unwrap()
         .split_once('/')
@@ -126,13 +127,19 @@ pub(super) async fn publicar(
 }
 
 /// El directorio de iroh para pruebas solo contesta por DNS; el público se consulta por HTTP. Este hace de ese.
-async fn directorio_http() -> String {
+pub(super) async fn directorio_http() -> String {
+    directorio_que(Duration::ZERO, 0).await
+}
+
+/// Uno que tarda en contestar, o que a los primeros `topes` que quieren escribir les dice que son demasiados.
+pub(super) async fn directorio_que(tarda: Duration, topes: usize) -> String {
     let oye = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let dir = format!("http://{}/pkarr", oye.local_addr().unwrap());
     let guardado: Arc<Mutex<std::collections::HashMap<String, Vec<u8>>>> = Arc::default();
+    let topes = Arc::new(Mutex::new(topes));
     tokio::spawn(async move {
         while let Ok((mut s, _)) = oye.accept().await {
-            let guardado = guardado.clone();
+            let (guardado, topes) = (guardado.clone(), topes.clone());
             tokio::spawn(async move {
                 let (mut b, mut t) = (Vec::new(), [0u8; 4096]);
                 loop {
@@ -156,7 +163,17 @@ async fn directorio_http() -> String {
                     }
                     let cuerpo = b[fin + 4..fin + 4 + largo].to_vec();
                     b.drain(..fin + 4 + largo);
-                    let (estado, sale) = if cabeza.starts_with("put") {
+                    tokio::time::sleep(tarda).await;
+                    let escribe = cabeza.starts_with("put");
+                    let topa = escribe && {
+                        let mut quedan = topes.lock().unwrap();
+                        let topa = *quedan > 0;
+                        *quedan = quedan.saturating_sub(1);
+                        topa
+                    };
+                    let (estado, sale) = if topa {
+                        ("429 Too Many Requests", vec![])
+                    } else if escribe {
                         guardado.lock().unwrap().insert(ruta, cuerpo);
                         ("204 No Content", vec![])
                     } else {
@@ -172,6 +189,9 @@ async fn directorio_http() -> String {
                     r.extend(b"\r\n");
                     r.extend(sale);
                     s.write_all(&r).await.unwrap();
+                    if cabeza.contains("connection: close") {
+                        return;
+                    }
                 }
             });
         }

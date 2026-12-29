@@ -2,38 +2,41 @@
 use super::*;
 use comun::api::{Ajustes, CapsulaEnSala, Entrada, Idioma};
 
-fn capsula(n: &Nodo) -> Option<CapsulaEnSala> {
+pub(super) fn capsula(n: &Nodo) -> Option<CapsulaEnSala> {
     n.estado().sala.as_ref()?.capsula.clone()
 }
 #[track_caller]
-fn espera_entrada(n: &Nodo, entrada: Entrada) {
+pub(super) fn espera_entrada(n: &Nodo, entrada: Entrada) {
     n.espera(&format!("{entrada:?}"), |_| {
         capsula(n).is_some_and(|c| c.entrada == entrada)
     });
 }
-fn ip(n: &Nodo) -> String {
+pub(super) fn ip(n: &Nodo) -> String {
     n.estado().sala.as_ref().unwrap().mi_ip.unwrap().to_string()
 }
 /// Con qué se abrió el último juego.
-fn argumentos(n: &Nodo) -> Vec<String> {
+pub(super) fn argumentos(n: &Nodo) -> Vec<String> {
     let v = n.juegos.0.historia.lock().unwrap();
     v.last().expect("no abrió ninguno").1.clone()
 }
-fn jugar(n: &Nodo) -> Vec<String> {
+pub(super) fn jugar(n: &Nodo) -> Vec<String> {
     n.bien(Orden::Jugar);
     argumentos(n)
 }
-/// Una cápsula que mete directo, instalada en esa PC.
-fn instalar(n: &Nodo, version: &str, invitado: &str) {
+/// Una cápsula para «raro.exe»: con qué lo abre quien entra, y lo que lleve de más.
+pub(super) fn receta(version: &str, invitado: &str, mas: &str) -> Carpeta {
     let carpeta = Carpeta::nueva("capsula");
     let ficha = format!(
         "format = 1\nid = \"raro\"\nname = \"Raro\"\nauthor = \"yo\"\nversion = \"{version}\"\nlicense = \"MIT\"\n\
          kind = \"recipe\"\n[summary]\nes = \"Prueba\"\nen = \"Test\"\n[game]\nexecutables = [\"raro.exe\"]\n\
          [launch]\nhost = [\"+crear\"]\nguest = {invitado}\n\
-         [[steps]]\nwho = \"everyone\"\nes = \"Entra con {{host}}, {{my_name}}.\"\nen = \"Join {{host}}, {{my_name}}.\"\n"
+         [[steps]]\nwho = \"everyone\"\nes = \"Entra con {{host}}, {{my_name}}.\"\nen = \"Join {{host}}, {{my_name}}.\"\n{mas}"
     );
     std::fs::write(carpeta.ruta().join("capsule.toml"), ficha).unwrap();
-    n.instalar(carpeta.ruta());
+    carpeta
+}
+pub(super) fn instalar(n: &Nodo, version: &str, invitado: &str) {
+    n.instalar(receta(version, invitado, "").ruta());
 }
 
 #[test]
@@ -128,8 +131,25 @@ fn si_la_capsula_no_mete_directo_son_los_pasos() {
     );
 }
 
+/// A ese no se le puede decir a dónde entrar: con la cápsula sería igual, y no se le promete nada.
+#[test]
+fn a_un_juego_de_epic_no_le_falta_la_capsula() {
+    let (ana, beto) = (Nodo::nuevo("Ana"), Nodo::nuevo("Beto"));
+    instalar(&ana, "1.0.0", "[\"+entra\", \"{host_ip}\"]");
+    for (n, steam) in [(&ana, Some(7)), (&beto, None)] {
+        n.juegos.poner("Raro", "raro.exe", steam);
+        n.bien(Orden::BuscarJuegos);
+    }
+    sala_de(&[&ana, &beto]);
+    ana.bien(Orden::ElegirJuego("falso:Raro".into()));
+    espera_entrada(&beto, Entrada::PorPasos);
+    // Sin el juego todavía no se sabe.
+    beto.bien(Orden::OlvidarJuego("falso:Raro".into()));
+    espera_entrada(&beto, Entrada::FaltaCapsula);
+}
+
 /// Los pasos se leen en el idioma de cada quien, y el de la PC que prueba puede ser cualquiera.
-fn en_espanol(n: &Nodo) {
+pub(super) fn en_espanol(n: &Nodo) {
     n.bien(Orden::Ajustar(Ajustes {
         idioma: Idioma::Es,
         ..Ajustes::default()
@@ -180,4 +200,27 @@ fn sin_nombre_no_se_inventa_uno() {
     });
     let p = ana.pedir(Orden::Entrar(beto.id())).unwrap_err();
     assert_eq!((p.codigo, p.dato), (comun::api::Codigo::AmigoDormido, None));
+}
+
+/// La pantalla lo dice desde que se mira el archivo, antes de instalarla.
+#[test]
+fn se_sabe_si_es_directa_antes_de_instalarla() {
+    let ana = Nodo::nuevo("Ana");
+    for (invitado, directa) in [("+entra {host_ip}", true), ("+pantalla", false)] {
+        let carpeta = Carpeta::nueva("directa");
+        let ficha = format!(
+            "format = 1\nid = \"mia\"\nname = \"Mía\"\nauthor = \"yo\"\nversion = \"1\"\nlicense = \"MIT\"\n\
+             kind = \"recipe\"\n[summary]\nes = \"Prueba\"\n[launch]\nguest = [\"{invitado}\"]\n"
+        );
+        std::fs::write(carpeta.ruta().join("capsule.toml"), ficha).unwrap();
+        let ruta = PathBuf::from(carpeta.ruta());
+        let mirada = ana.pedir(Orden::MirarCapsula(ruta.clone())).unwrap();
+        let comun::api::Respuesta::Capsula { capsula, .. } = mirada else {
+            panic!("no enseñó la cápsula")
+        };
+        ana.bien(Orden::InstalarCapsula(ruta));
+        let e = ana.estado();
+        let instalada = e.capsulas.iter().find(|c| c.id == "mia").unwrap();
+        assert_eq!((capsula.directa, instalada.directa), (directa, directa));
+    }
 }

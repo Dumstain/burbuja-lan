@@ -83,11 +83,25 @@ impl Frases {
                 "{} no abrió porque dijiste que no al permiso.",
                 dato.unwrap_or("El juego")
             ),
+            Codigo::YaAlojan if en => format!("{} got there first.", dato.unwrap_or("Someone")),
+            Codigo::YaAlojan => format!("{} llegó primero.", dato.unwrap_or("Alguien")),
+            Codigo::JuegoTarda if en => format!(
+                "{} is taking a while to open. Meanwhile, someone else can host.",
+                dato.unwrap_or("The game")
+            ),
+            Codigo::JuegoTarda => format!(
+                "{} tarda en abrir. Mientras tanto, puede alojar otra persona.",
+                dato.unwrap_or("El juego")
+            ),
             Codigo::CapsulaNoSirve => match dato {
                 Some(d) if en => format!("That capsule has a problem: {d}."),
                 Some(d) => format!("Esa cápsula tiene un error: {d}."),
                 None => t("Esa cápsula tiene un error.", "That capsule has a problem."),
             },
+            Codigo::CapsulaPesada => t(
+                "Esa cápsula pesa más de 250 KB y así no se puede mandar.",
+                "That capsule is larger than 250 KB, too big to send.",
+            ),
             Codigo::CapsulaFallo => t(
                 "El servidor de la cápsula se cayó.",
                 "The capsule’s server crashed.",

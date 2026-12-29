@@ -95,7 +95,8 @@ def tecla(nombre, *con):
     time.sleep(0.05)
 
 
-def escribir(texto):
+def escribir(texto, espera=0.02):
+    """Letra por letra. `espera`, tras cada una: más larga donde Windows no alcanza."""
     for ch in texto:
         v = u32.VkKeyScanW(ch)
         if 0 <= v < 0x200:
@@ -108,7 +109,7 @@ def escribir(texto):
         else:  # lo que este teclado no tiene, como los acentos
             for sube in (0, 2):
                 mandar(ENTRADA(1, CUAL(tecla=TECLA(0, ord(ch), 4 | sube, 0, 0))))
-        time.sleep(0.02)
+        time.sleep(espera)
 
 
 def traer_al_frente(hwnd):

@@ -20,8 +20,8 @@ export function problemasParaPublicar(release = leer('release.json'), videos = l
   }
   for (const idioma of IDIOMAS) for (const [nombre, tope] of Object.entries(TOPES)) {
     const origen = videos[idioma]?.[nombre], video = `${idioma}/${nombre}`;
-    // Sin tráiler, la portada no ofrece verlo.
-    if (!origen && nombre === 'trailer') continue;
+    // Sin tráiler, la portada no ofrece verlo; sin el de las cápsulas, su parte se queda con la placa.
+    if (!origen && ['trailer', 'capsula'].includes(nombre)) continue;
     if (!origen) males.push(`falta el video ${video}`);
     else if (origen.startsWith('provisional')) males.push(`el video ${video} es provisional`);
     for (const archivo of [`${video}.mp4`, `${video}.av1.mp4`, `${video}.webp`]) {

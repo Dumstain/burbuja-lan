@@ -1,5 +1,5 @@
 //! Una tubería con nombre que solo la misma persona puede abrir, y nunca desde otra computadora.
-use super::{Puesto, Recado, TURNO};
+use super::{PLAZO, Puesto, Recado, TURNO};
 use anyhow::{Context, ensure};
 use std::{
     io,
@@ -10,8 +10,8 @@ use std::{
 };
 use windows_sys::Win32::{
     Foundation::{
-        ERROR_NO_DATA, ERROR_PIPE_CONNECTED, GENERIC_READ, GENERIC_WRITE, GetLastError, HANDLE,
-        INVALID_HANDLE_VALUE, LocalFree,
+        ERROR_NO_DATA, ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, GENERIC_READ, GENERIC_WRITE,
+        GetLastError, HANDLE, INVALID_HANDLE_VALUE, LocalFree,
     },
     Security::{
         Authorization::{
@@ -29,13 +29,15 @@ use windows_sys::Win32::{
         Pipes::{
             ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeServerProcessId,
             PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT,
-            PeekNamedPipe,
+            PeekNamedPipe, WaitNamedPipeW,
         },
         Threading::{
             GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
         },
     },
-    UI::WindowsAndMessaging::AllowSetForegroundWindow,
+    UI::WindowsAndMessaging::{
+        AllowSetForegroundWindow, GetForegroundWindow, GetWindowThreadProcessId,
+    },
 };
 
 fn ancho(s: &str) -> Vec<u16> {
@@ -228,13 +230,14 @@ fn escribir(t: HANDLE, b: &[u8]) -> io::Result<()> {
     }
 }
 
-pub fn conectar(sitio: &Sitio, plazo: Duration) -> anyhow::Result<OwnedHandle> {
-    let hasta = Instant::now() + plazo;
-    let t = loop {
-        // Con «identificación» quien esté del otro lado puede saber quién soy, pero no actuar en mi nombre.
-        // SAFETY: la ruta termina en cero.
-        let t = unsafe {
-            CreateFileW(
+/// Con la primera copia. Devuelve también su proceso.
+pub fn conectar(sitio: &Sitio) -> anyhow::Result<(OwnedHandle, u32)> {
+    let hasta = Instant::now() + Duration::from_millis(100);
+    // Con «identificación» quien esté del otro lado puede saber quién soy, pero no actuar en mi nombre.
+    // SAFETY: la ruta termina en cero.
+    let t = unsafe {
+        loop {
+            let t = CreateFileW(
                 sitio.as_ptr(),
                 GENERIC_READ | GENERIC_WRITE,
                 0,
@@ -242,22 +245,23 @@ pub fn conectar(sitio: &Sitio, plazo: Duration) -> anyhow::Result<OwnedHandle> {
                 OPEN_EXISTING,
                 SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION,
                 null_mut(),
-            )
-        };
-        if t != INVALID_HANDLE_VALUE {
-            // SAFETY: recién abierto y sin otro dueño.
-            break unsafe { OwnedHandle::from_raw_handle(t) };
+            );
+            // Atiende de una en una: si está con otra, se le espera un momento.
+            let ocupada = t == INVALID_HANDLE_VALUE && GetLastError() == ERROR_PIPE_BUSY;
+            if !ocupada || Instant::now() >= hasta {
+                break t;
+            }
+            WaitNamedPipeW(sitio.as_ptr(), 100);
         }
-        let e = fallo();
-        // Ocupada con otra copia, o la primera apenas está arrancando.
-        if Instant::now() > hasta {
-            return Err(e).context("la otra copia no contesta");
-        }
-        std::thread::sleep(Duration::from_millis(30));
     };
+    if t == INVALID_HANDLE_VALUE {
+        return Err(fallo()).context("la otra copia no contesta");
+    }
     let mut pid = 0;
-    // SAFETY: tubería abierta; el proceso se cierra al soltar `p`; los dos SID viven durante la comparación.
-    unsafe {
+    // SAFETY: tubería recién abierta y sin otro dueño; el proceso se cierra al soltar `p`; los dos SID viven durante la
+    // comparación.
+    let t = unsafe {
+        let t = OwnedHandle::from_raw_handle(t);
         if GetNamedPipeServerProcessId(t.as_raw_handle(), &mut pid) == 0 {
             return Err(fallo().into());
         }
@@ -270,25 +274,35 @@ pub fn conectar(sitio: &Sitio, plazo: Duration) -> anyhow::Result<OwnedHandle> {
             EqualSid(Dueno::de(p.as_raw_handle())?.sid(), Dueno::yo()?.sid()) != 0,
             "del otro lado hay otra persona"
         );
-        // Windows solo deja pasar al frente a quien tiene el turno; se lo cedemos a la primera copia.
-        AllowSetForegroundWindow(pid);
-    }
-    Ok(t)
+        t
+    };
+    Ok((t, pid))
 }
 
-/// Devuelve lo que contestó la otra copia.
-pub fn entregar(sitio: &Sitio, recado: &[u8], plazo: Duration) -> anyhow::Result<u8> {
-    let t = conectar(sitio, plazo)?;
+/// Devuelve lo que contestó la otra copia, y su proceso.
+pub fn entregar(sitio: &Sitio, recado: &[u8]) -> anyhow::Result<(u8, u32)> {
+    let (t, pid) = conectar(sitio)?;
+    // Windows solo deja pasar al frente a quien tiene el turno; se lo cedemos a la primera copia.
+    // SAFETY: no recibe punteros.
+    unsafe { AllowSetForegroundWindow(pid) };
     escribir(t.as_raw_handle(), recado)?;
     let mut contesta = [0u8];
-    leer(t.as_raw_handle(), &mut contesta, Instant::now() + plazo)
+    leer(t.as_raw_handle(), &mut contesta, Instant::now() + PLAZO)
         .context("la otra copia no aceptó el recado")?;
-    Ok(contesta[0])
+    Ok((contesta[0], pid))
+}
+
+/// Si la ventana que la persona tiene al frente es de ese proceso.
+pub fn al_frente(proceso: u32) -> bool {
+    let mut suya = 0;
+    // SAFETY: el número es propio, y si no hay ninguna ventana al frente se queda en cero.
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), &mut suya) };
+    suya == proceso
 }
 
 #[cfg(test)]
 mod pruebas {
-    use super::super::{Modo, PLAZO, RECIBIDO, empacar};
+    use super::super::{Modo, RECIBIDO, empacar};
     use super::*;
     use std::{sync::Mutex, thread};
 
@@ -312,7 +326,7 @@ mod pruebas {
     fn una_copia_lenta_recibe_su_respuesta_y_su_enlace_llega() {
         let (sitio, oido, puesto) = oido("unica-lenta");
         let lenta = thread::spawn(move || {
-            let t = conectar(&sitio, PLAZO).unwrap();
+            let (t, _) = conectar(&sitio).unwrap();
             let un_rato = || thread::sleep(Duration::from_secs(1));
             un_rato();
             escribir(t.as_raw_handle(), &recado()).unwrap();
@@ -328,13 +342,20 @@ mod pruebas {
     #[test]
     fn quien_no_cuelga_no_deja_afuera_a_los_demas() {
         let (sitio, oido, puesto) = oido("unica-no-cuelga");
-        let pegada = conectar(&sitio, PLAZO).unwrap();
+        let (pegada, _) = conectar(&sitio).unwrap();
         escribir(pegada.as_raw_handle(), &recado()).unwrap();
-        let otra = thread::spawn(move || entregar(&sitio, &recado(), PLAZO));
+        let otra = thread::spawn(move || {
+            loop {
+                match entregar(&sitio, &recado()) {
+                    Ok((dice, _)) => return dice,
+                    Err(_) => thread::sleep(Duration::from_millis(30)),
+                }
+            }
+        });
         for _ in 0..2 {
             assert!(oido.siguiente(&puesto).unwrap().is_some());
         }
-        assert_eq!(otra.join().unwrap().unwrap(), RECIBIDO);
+        assert_eq!(otra.join().unwrap(), RECIBIDO);
         drop(pegada);
     }
 }

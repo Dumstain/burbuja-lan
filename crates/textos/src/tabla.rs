@@ -71,6 +71,7 @@ frases! {
         ahora_no: "Ahora no", "Not now";
         entrar: "Entrar", "Join";
         dejar_pasar: "Dejar pasar", "Let in";
+        ver: "Ver", "View";
         // Agregar a un amigo
         agregar_titulo: "Agregar a un amigo", "Add a friend";
         tu_numero: "Tu número", "Your number";
@@ -137,15 +138,23 @@ frases! {
         esperando_juego: "Esperando el juego", "Waiting for the game";
         estoy_listo: "Estoy listo", "I’m ready";
         listo: "Listo", "Ready";
-        // Lo mismo sin el nombre del juego, si no cabe
-        jugar_corto: "Jugar", "Play";
+        alojar: "Alojar", "Host";
+        // Van bajo «Alojar»
+        alojar_explicado:
+            "Quien aloja crea la partida y los demás entran.",
+            "Whoever hosts creates the match; everyone else joins them.";
+        // Va bajo `jugando_a`: con algunas cápsulas se es anfitrión desde que se abre el juego
+        cierra_para_alojar: "Para alojar, cierra primero tu juego.", "To host, close your game first.";
+        // Lo mismo sin el nombre del juego o de la persona, si no cabe
+        creando_corto: "Creando la partida…", "Setting up the match…";
         abrir_corto: "Abrir", "Open";
+        jugando_corto: "Jugando", "Playing";
         donde_esta_corto: "¿Dónde está?", "Where is it?";
         activar_red: "Activar la red", "Turn on the network";
         abriendo: "Abriendo…", "Opening…";
         entrar_a_la_partida: "Entrar a la partida", "Join the match";
-        // La cápsula que me haría entrar directo no está en esta PC
-        ver_pasos: "Ver los pasos", "See the steps";
+        // La marca de quien aloja, para lectores de pantalla y en su hoja
+        aloja_la_partida: "Aloja la partida", "Hosting the match";
         // Invitar
         invitar: "Invitar", "Invite";
         copiar_invitacion: "Copiar invitación", "Copy invite";
@@ -179,6 +188,8 @@ frases! {
         capsulas: "Cápsulas", "Capsules";
         agregar_juego: "Agregar un juego", "Add a game";
         buscar: "Buscar", "Search";
+        // De los juegos y de las cápsulas
+        nada_con_ese_nombre: "No hay nada con ese nombre.", "Nothing with that name.";
         sin_juegos:
             "No encontré juegos instalados. Agrega uno y elige su programa.",
             "No installed games found. Add one by choosing its program.";
@@ -190,26 +201,82 @@ frases! {
             "Ese archivo no es un juego, una cápsula ni una foto.",
             "That file isn’t a game, a capsule or a picture.";
         // Cápsulas
-        capsulas_explicado:
-            "Las hace la comunidad y le enseñan a Burbuja a jugar un juego. Casi ningún juego con LAN las necesita.",
-            "Made by the community, they teach Burbuja how to play a game. Most LAN games don’t need one.";
         instalar_capsula: "Instalar una cápsula", "Install a capsule";
-        soltar_capsula: "Suelta aquí un archivo .burbuja", "Drop a .burbuja file here";
         // Va bajo la pregunta de `quitar_capsula_titulo`
         quitar_capsula_texto:
             "Para volver a usarla necesitarás su archivo.",
             "You’ll need its file to use it again.";
         usar_capsula: "Usar en mi burbuja", "Use in my bubble";
         quitar: "Quitar", "Remove";
+        // Lo que se lee bajo cada una
+        en_tu_burbuja: "En tu burbuja", "In your bubble";
+        en_esta_burbuja: "En esta burbuja", "In this bubble";
+        falta_el_juego: "Falta el juego", "Needs the game";
+        sin_escribir: "Sin escribir nada", "No typing";
+        // Cuando no hay ninguna
+        sin_capsulas_titulo: "Una cápsula le enseña un juego a Burbuja", "A capsule teaches Burbuja a game";
+        sin_capsulas:
+            "Adentro van los pasos, o cómo abrirlo para que tus amigos entren contigo sin escribir nada. Las hace la comunidad. Casi ningún juego con LAN la necesita.",
+            "Inside go the steps, or how to open it so your friends join you without typing anything. The community makes them. Most LAN games don’t need one.";
+        o_suelta_aqui: "o suelta aquí un archivo .burbuja", "or drop a .burbuja file here";
+        // Una de cerca
+        volver: "Volver", "Back";
+        entran_sin_escribir: "Tus amigos entran sin escribir nada", "Friends join without typing";
+        entras_sin_escribir: "Entras sin escribir nada", "You join without typing";
+        paso_a_paso: "Te lleva paso a paso", "Walks you through it";
+        no_encontre_el_juego:
+            "No encontré este juego en tu PC. Si lo tienes, agrégalo.",
+            "I couldn’t find this game on your PC. If you have it, add it.";
+        agregar_el_juego: "Agregar el juego", "Add the game";
+        usarla_igual: "Usarla de todos modos", "Use it anyway";
+        abrir_con_ella: "Abrir mi burbuja con ella", "Open my bubble with it";
+        ver_los_pasos: "Ver los pasos", "See the steps";
+        quitar_de_esta_pc: "Quitar de esta PC", "Remove from this PC";
+        // Mientras alguien trae un archivo arrastrando
+        sueltala: "Suéltala y la miramos por dentro", "Drop it and we’ll look inside";
+        sueltalas: "Suéltalas y las miramos una por una", "Drop them and we’ll look at them one by one";
+        todavia_nada: "Todavía no se instala nada.", "Nothing gets installed yet.";
+        // Sigue a la anterior en el mismo renglón
+        primero_ves:
+            "Primero ves quién la hizo y qué podrá hacer en tu PC, y tú decides.",
+            "First you see who made it and what it could do on your PC, and you decide.";
         // Instalar una cápsula
         solo_instrucciones: "Solo trae instrucciones. No corre nada.", "It only brings instructions. Nothing runs.";
-        servidor_encerrado:
-            "Enciende un servidor encerrado en tu PC: no puede leer tus archivos ni salir a internet.",
-            "It starts a sealed server on your PC: it can’t read your files or reach the internet.";
+        servidor_encerrado: "Enciende un servidor encerrado en tu PC", "Runs a sealed server on your PC";
+        programa_con_permisos: "Abre un programa con tus permisos", "Opens a program with your permissions";
+        // La que no corre nada, pero le dice algo a tu juego al abrirlo
+        cambia_como_abre: "Cambia cómo se abre tu juego", "Changes how your game opens";
+        // Lo que podrá hacer: una de estas dos y, seguido, lo demás
+        puede: "Puede", "Can";
+        no_puede: "No puede", "Can’t";
+        leer_archivos: "leer tus archivos.", "read your files.";
+        cambiar_archivos: "leer y cambiar tus archivos.", "read and change your files.";
+        salir_a_internet: "salir a internet.", "reach the internet.";
+        solo_mientras: "Solo corre mientras la uses.", "It only runs while you use it.";
+        la_primera_vez: "La primera vez verás la orden exacta.", "The first time, you’ll see the exact command.";
+        ver_lo_que_hara: "Ver todo lo que podrá hacer", "See everything it could do";
+        de_confianza: "Solo acéptala de alguien de confianza.", "Only accept it from someone you trust.";
+        // Lo que Burbuja pone sola en la orden con que se abre el juego
+        hueco_ip_anfitrion: "IP de quien aloja", "the host’s IP";
+        hueco_mi_ip: "tu IP", "your IP";
+        hueco_mi_nombre: "tu nombre", "your name";
+        hueco_anfitrion: "nombre de quien aloja", "the host’s name";
+        hueco_red: "red de tu burbuja", "your bubble’s network";
         abre_asi: "Abre el juego así:", "Opens the game like this:";
         lo_abre_asi: "Lo abre así:", "It opens it like this:";
         instalar: "Instalar", "Install";
         ya_la_tienes: "Ya la tienes.", "You already have it.";
+        // Compartir la cápsula de mi burbuja
+        compartir_con_todos: "Compartir con todos", "Share with everyone";
+        compartida:
+            "Compartida. También le llega a quien entre después.",
+            "Shared. Anyone who joins later gets it too.";
+        todos_la_tienen: "Ya la tienen todos.", "Everyone already has it.";
+        nadie_la_tiene: "Todavía no la tiene nadie.", "Nobody has it yet.";
+        // Lo que dice de cada cara un lector de pantalla, después de su nombre
+        ya_la_tiene: "ya la tiene", "already has it";
+        no_la_tiene: "le falta", "doesn’t have it";
+        falta_que_acepte: "falta que acepte", "waiting for them to accept";
         // Encender el programa de una cápsula
         se_va_a_correr: "Se va a correr exactamente esto:", "This is exactly what will run:";
         programa_permisos:
@@ -218,6 +285,9 @@ frases! {
         encender: "Encender", "Start";
         otro_archivo: "Elegir otro archivo", "Choose another file";
         // Cómo jugar
+        si_alojas_tu:
+            "Todavía nadie aloja. Si alojas tú, se hace así:",
+            "Nobody is hosting yet. If you host, do this:";
         servidor_encendiendo: "Servidor encendiendo…", "Server starting…";
         servidor_listo: "Servidor listo", "Server ready";
         servidor_cayo: "El servidor se cayó", "The server crashed";
@@ -286,6 +356,10 @@ frases! {
         no_se_actualizo: "No se pudo actualizar.", "Couldn’t update.";
         abrir_la_pagina: "Abrir la página", "Open the website";
         ya_esta_lista: "La versión nueva ya está lista.", "The new version is ready.";
+        // La que ya estaba abierta no contesta. Lo enseña el sistema, con su botón de siempre
+        abierta_sin_contestar:
+            "Burbuja ya está abierta, pero no contesta. Ciérrala y toca Aceptar para abrirla otra vez.",
+            "Burbuja is already open, but it isn’t responding. Close it, then click OK to open it again.";
         // Con esta abierta, alguien abrió una más nueva
         version_nueva: "Abriste una versión más nueva.", "You opened a newer version.";
         pasar_a_ella: "¿Cerrar esta y pasar a ella?", "Close this one and switch to it?";
@@ -349,7 +423,6 @@ frases! {
         quiere_entrar(nombre: &str): "{nombre} quiere entrar", "{nombre} wants to come in";
         tocaste(nombre: &str): "Tocaste la burbuja de {nombre}. Esperando…", "You knocked on {nombre}’s bubble. Waiting…";
         entrando(nombre: &str): "Entrando a la burbuja de {nombre}…", "Entering {nombre}’s bubble…";
-        jugar(juego: &str): "Jugar {juego}", "Play {juego}";
         // Alguien se cayó y los demás siguen jugando
         se_perdio(nombre: &str): "Se perdió {nombre}. Volviendo…", "Lost {nombre}. Reconnecting…";
         se_perdieron(n: u32): "Se perdieron {n}. Volviendo…", "Lost {n} people. Reconnecting…";
@@ -357,13 +430,47 @@ frases! {
         esperando_a(nombre: &str): "Esperando a {nombre}…", "Waiting for {nombre}…";
         donde_esta(juego: &str): "¿Dónde está {juego}?", "Where is {juego}?";
         abrir_juego(juego: &str): "Abrir {juego}", "Open {juego}";
+        // Quien aloja ya está abriendo el suyo, y todavía no contesta
+        creando(nombre: &str): "{nombre} está creando la partida…", "{nombre} is setting up the match…";
+        entrar_con(nombre: &str): "Entrar a la partida de {nombre}", "Join {nombre}’s match";
+        la_partida_es_de(nombre: &str): "La partida es de {nombre}.", "It’s {nombre}’s match.";
         cuando_la_cree(anfitrion: &str): "Cuando {anfitrion} ya la haya creado", "Once {anfitrion} has created it";
+        // La cápsula que me haría entrar directo no está en esta PC
         te_falta_capsula(nombre: &str):
             "Te falta la cápsula {nombre}: el juego se abre sin conectarte.",
             "You don’t have the {nombre} capsule: the game opens without connecting you.";
-        con_la_capsula(nombre: &str, anfitrion: &str):
-            "Con la cápsula {nombre} entrarías directo. Pídesela a {anfitrion}.",
-            "With the {nombre} capsule you’d go straight in. Ask {anfitrion} for it.";
+        con_la_capsula(nombre: &str):
+            "Con la cápsula {nombre} entrarías directo.",
+            "With the {nombre} capsule you’d go straight in.";
+        // Lo mismo, si soy yo quien aloja
+        te_falta_para_alojar(nombre: &str):
+            "Te falta la cápsula {nombre}: tienes que crear la partida a mano.",
+            "You don’t have the {nombre} capsule: you’ll have to create the match by hand.";
+        pedirsela(nombre: &str): "Pedírsela a {nombre}", "Ask {nombre} for it";
+        // Lo que se le dice a la sala con ese botón
+        me_la_compartes(capsula: &str): "¿Me compartes la cápsula {capsula}?", "Could you share the {capsula} capsule?";
+        // Y lo que le sale a quien la puso
+        te_la_piden(nombre: &str, capsula: &str): "{nombre} te pide la cápsula {capsula}.", "{nombre} is asking for the {capsula} capsule.";
+        la_capsula(nombre: &str): "Cápsula {nombre}", "{nombre} capsule";
+        comparte(nombre: &str, capsula: &str): "{nombre} comparte la cápsula {capsula}", "{nombre} is sharing the {capsula} capsule";
+        ya_la_tienen(a: u32, b: u32): "{a} de {b} ya la tienen", "{a} of {b} already have it";
+        // Siguen a la anterior y su punto
+        le_falta(nombre: &str): "Le falta a {nombre}.", "{nombre} doesn’t.";
+        les_falta(nombres: &str): "Les falta a {nombres}.", "{nombres} don’t.";
+        se_la_mande(nombre: &str):
+            "Se la mandé a {nombre}. Falta que acepte.",
+            "Sent to {nombre}. Waiting for them to accept.";
+        se_la_mande_a_varios(nombres: &str):
+            "Se la mandé a {nombres}. Falta que acepten.",
+            "Sent to {nombres}. Waiting for them to accept.";
+        te_la_comparte(nombre: &str): "Te la comparte {nombre}.", "{nombre} is sharing it with you.";
+        la_puso(nombre: &str): "La puso {nombre}", "{nombre} put it here";
+        la_pone(nombre: &str):
+            "En esta burbuja, la cápsula la pone {nombre}.",
+            "In this bubble, {nombre} picks the capsule.";
+        varias_capsulas(n: u32): "{n} cápsulas", "{n} capsules";
+        necesita_actualizar(nombre: &str): "{nombre} necesita actualizar Burbuja", "{nombre} needs to update Burbuja";
+        necesitan_actualizar(nombres: &str): "Necesitan actualizar Burbuja: {nombres}", "They need to update Burbuja: {nombres}";
         bajando(n: u32): "Bajando… {n} %", "Downloading… {n}%";
         listos(a: u32, b: u32): "{a} de {b} listos", "{a} of {b} ready";
         directo(ms: u32): "Directo, {ms} ms", "Direct, {ms} ms";
@@ -378,19 +485,34 @@ frases! {
             "They will be left without a bubble: {nombres}.";
         instalar_titulo(nombre: &str): "¿Instalar {nombre}?", "Install {nombre}?";
         hecha_por(autor: &str, v: &str): "Hecha por {autor}, versión {v}", "Made by {autor}, version {v}";
+        // Lo que puso como nombre no se alcanza a ver
+        sin_autor(v: &str): "No dice quién la hizo. Versión {v}", "It doesn’t say who made it. Version {v}";
+        // Firma como nosotros y no es nuestra
+        firma_ajena(autor: &str, v: &str):
+            "Dice que la hizo “{autor}”, pero no viene con Burbuja. Versión {v}",
+            "It says “{autor}” made it, but it doesn’t come with Burbuja. Version {v}";
+        viene_con(v: &str): "Viene con Burbuja, versión {v}", "Comes with Burbuja, version {v}";
         reemplaza_a(nombre: &str, v: &str, autor: &str):
             "Reemplaza a la que ya tienes: {nombre} {v}, de {autor}.",
             "Replaces the one you have: {nombre} {v}, by {autor}.";
+        se_usara_con(juegos: &str): "Se va a usar con: {juegos}.", "It will be used with: {juegos}.";
+        quita_a(juego: &str, capsula: &str):
+            "En {juego} va a ocupar el lugar de la cápsula {capsula}.",
+            "In {juego} it will take the place of the {capsula} capsule.";
         abrira(programa: &str):
             "Va a abrir {programa}, que tú eliges, con los mismos permisos que tú.",
             "It will open {programa}, which you choose, with the same permissions as you.";
+        // Sigue a `puede`
         puertos_a_la_vista(puertos: &str):
-            "La sala podrá llegar a estos puertos de tu PC: {puertos}.",
-            "The room will be able to reach these ports on your PC: {puertos}.";
+            "recibir a los de tu burbuja en estos puertos de tu PC: {puertos}.",
+            "let your bubble in, on these ports of your PC: {puertos}.";
         quitar_amigo_titulo(nombre: &str): "¿Quitar a {nombre} de tus amigos?", "Remove {nombre} from your friends?";
-        quitar_capsula_titulo(nombre: &str): "¿Quitar {nombre}?", "Remove {nombre}?";
+        quitar_capsula_titulo(nombre: &str): "¿Quitar {nombre} de esta PC?", "Remove {nombre} from this PC?";
         encender_titulo(programa: &str): "¿Encender {programa}?", "Start {programa}?";
         como_jugar(juego: &str): "Cómo jugar {juego}", "How to play {juego}";
+        si_aloja(nombre: &str):
+            "Todavía nadie aloja. Si aloja {nombre}, se hace así:",
+            "Nobody is hosting yet. If {nombre} hosts, do this:";
         siguen_cerrados(programas: &str): "Siguen cerrados: {programas}", "Still closed: {programas}";
         la_sala_no_ve(programa: &str):
             "La sala no ve {programa}, que ya tenías abierto. ¿Es el juego?",

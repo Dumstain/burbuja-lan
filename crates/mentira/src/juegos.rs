@@ -1,13 +1,16 @@
 //! Las órdenes sobre juegos y cápsulas.
 use crate::{
     agenda::Accion,
-    datos,
-    mundo::Mundo,
+    capsulas, datos,
+    mundo::{Mundo, puedo_alojar},
     ordenes::{HECHO, falla, interno, limpiar},
 };
 use comun::{
     Id,
-    api::{Capsula, ClaseCapsula, Codigo, Origen, Permiso, Problema, Respuesta, Resultado},
+    api::{
+        Capsula, ClaseCapsula, Codigo, Juego, Origen, ParaJuego, Permiso, Problema, Respuesta,
+        Resultado,
+    },
 };
 use std::path::{Path, PathBuf};
 
@@ -42,7 +45,11 @@ impl Mundo {
         if nombre.is_empty() {
             return falla(Codigo::JuegoNoEsta);
         }
-        let juego = datos::juego(&nombre, Origen::Mano);
+        let mut juego = datos::juego(&nombre, Origen::Mano);
+        // El de una cápsula se reconoce por el nombre: aquí no se abre el archivo.
+        let mut mias = self.estado.capsulas.iter();
+        let suya = mias.find(|c| datos::clave(&c.nombre) == juego.id);
+        juego.capsula = suya.map(|c| c.id.clone());
         self.estado.juegos.retain(|j| j.id != juego.id);
         if let Some(j) = self.estado.sala.as_mut().and_then(|s| s.juego.as_mut())
             && j.mio.is_none()
@@ -109,7 +116,7 @@ impl Mundo {
         if !sala.soy_anfitrion {
             return interno("el juego lo elige quien abrió la burbuja");
         }
-        (sala.juego, sala.listo) = (None, false);
+        (sala.juego, sala.aloja, sala.listo) = (None, None, false);
         for m in &mut sala.gente {
             (m.listo, m.jugando) = (false, false);
         }
@@ -119,42 +126,111 @@ impl Mundo {
         HECHO
     }
 
+    /// Abre el mío. Si nadie aloja y la burbuja la abrí yo, además la alojo.
     pub(crate) fn jugar(&mut self) -> Resultado {
-        let Some(sala) = &self.estado.sala else {
+        match &self.estado.sala {
+            Some(s) if s.soy_anfitrion && s.aloja.is_none() => self.alojar(),
+            _ => self.abrir_el_mio(),
+        }
+    }
+
+    pub(crate) fn alojar(&mut self) -> Resultado {
+        let yo = self.estado.yo.id;
+        if let Some(sala) = &self.estado.sala {
+            if let Some(a) = sala.aloja.filter(|a| a.quien != yo) {
+                let suyo = sala.gente.iter().find(|m| m.id == a.quien);
+                return Err(Problema {
+                    codigo: Codigo::YaAlojan,
+                    dato: suyo.map(|m| m.nombre.clone()),
+                });
+            }
+            let lo_tengo = sala.juego.as_ref().is_some_and(|j| j.mio.is_some());
+            if sala.aloja.is_none() && lo_tengo && !puedo_alojar(sala) {
+                return interno("esta partida solo la aloja quien abrió la burbuja");
+            }
+        }
+        let r = self.abrir_el_mio()?;
+        self.aloja(yo);
+        Ok(r)
+    }
+
+    fn abrir_el_mio(&mut self) -> Resultado {
+        let Some(sala) = &mut self.estado.sala else {
             return falla(Codigo::SalaCerrada);
         };
-        let Some(juego) = &sala.juego else {
+        let Some(juego) = &mut sala.juego else {
             return interno("no hay juego elegido");
         };
         if juego.mio.is_none() {
             return falla(Codigo::JuegoNoEsta);
         }
-        // Ya se está abriendo: no se lanza dos veces.
-        if juego.abriendo {
-            return HECHO;
+        // Si ya se está abriendo, no se lanza dos veces.
+        if !juego.abriendo {
+            juego.abriendo = !juego.abierto;
+            self.dentro_de(1_200, Accion::AbrirJuego);
         }
-        if sala.soy_anfitrion && !juego.en_marcha {
-            self.a_jugar();
-        }
-        if let Some(j) = self.estado.sala.as_mut().and_then(|s| s.juego.as_mut()) {
-            j.abriendo = !j.abierto;
-        }
-        self.dentro_de(1_200, Accion::AbrirJuego);
         HECHO
     }
 
     pub(crate) fn mirar_capsula(&mut self, ruta: PathBuf) -> Resultado {
         let capsula = leer_capsula(&ruta, self.en_ingles())?;
+        self.ensenar(Some(ruta), capsula)
+    }
+
+    /// Llegó entera la que me ofrecen. Instalarla es otra orden.
+    pub(crate) fn mirar_oferta(&mut self) -> Resultado {
+        let hay = self
+            .estado
+            .sala
+            .as_ref()
+            .is_some_and(|s| s.oferta.is_some());
+        match self.capsula.clone().filter(|_| hay) {
+            Some(capsula) => self.ensenar(None, capsula),
+            None => interno("nadie comparte una cápsula"),
+        }
+    }
+
+    fn ensenar(&mut self, ruta: Option<PathBuf>, mut capsula: Capsula) -> Resultado {
+        capsula.falta_juego = capsulas::falta_juego(&capsula, &self.estado.juegos);
         self.mirada = Some((ruta, capsula.clone()));
+        let (mias, juegos) = (&self.estado.capsulas, &self.estado.juegos);
+        // El de una cápsula se reconoce por el nombre.
+        let suyos = juegos.iter().filter(|j| j.nombre == capsula.nombre);
+        let para = |j: &Juego| {
+            let suya = mias.iter().find(|c| Some(&c.id) == j.capsula.as_ref());
+            let otra = suya.filter(|c| c.id != capsula.id);
+            ParaJuego {
+                juego: j.nombre.clone(),
+                quita: otra.map(|c| c.nombre.clone()),
+            }
+        };
         Ok(Respuesta::Capsula {
             ya_la_tengo: self.estado.capsulas.contains(&capsula),
+            juegos: suyos.map(para).collect(),
             capsula,
         })
     }
 
-    /// Instala la que se miró, no lo que haya ahora en el archivo.
-    pub(crate) fn instalar_capsula(&mut self, ruta: &Path) -> Resultado {
-        let Some((_, nueva)) = self.mirada.clone().filter(|m| m.0 == ruta) else {
+    /// Se la ofrezco a todos. Cada quien tarda lo suyo en decir que sí.
+    pub(crate) fn compartir_capsula(&mut self) -> Resultado {
+        let gente = match &self.estado.sala {
+            None => return falla(Codigo::SalaCerrada),
+            Some(s) => s.gente.iter().map(|m| m.id).collect::<Vec<Id>>(),
+        };
+        let Some(reparto) = self.reparto() else {
+            return interno("aquí no hay una cápsula que compartir");
+        };
+        if !std::mem::replace(&mut reparto.ofrecida, true) {
+            for (i, id) in gente.into_iter().enumerate() {
+                self.dentro_de(2_500 + 1_500 * i as u64, Accion::Instala(id));
+            }
+        }
+        HECHO
+    }
+
+    /// Instala la que se miró, no lo que haya ahora en el archivo. Sin ruta, la que me ofrecen.
+    pub(crate) fn instalar_capsula(&mut self, ruta: Option<&Path>) -> Resultado {
+        let Some((_, nueva)) = self.mirada.clone().filter(|m| m.0.as_deref() == ruta) else {
             return interno("esa cápsula no se ha mirado");
         };
         if self
@@ -168,8 +244,11 @@ impl Mundo {
                 "ya viene con Burbuja",
             ));
         }
-        self.estado.capsulas.retain(|c| c.id != nueva.id);
-        self.estado.capsulas.push(nueva);
+        // La lista va por id: la que reemplaza a otra queda en su lugar.
+        match self.estado.capsulas.iter_mut().find(|c| c.id == nueva.id) {
+            Some(mia) => *mia = nueva,
+            None => self.estado.capsulas.push(nueva),
+        }
         HECHO
     }
 
@@ -178,10 +257,9 @@ impl Mundo {
             None => interno("esa cápsula no está instalada"),
             Some(c) if c.incluida => interno("las que vienen con Burbuja no se quitan"),
             Some(_) => {
-                if self
-                    .estado
-                    .sala
-                    .as_ref()
+                // Un invitado que la quita sigue en la burbuja, y la de la burbuja no cambia.
+                let mia = self.estado.sala.as_ref().filter(|s| s.soy_anfitrion);
+                if mia
                     .and_then(|s| s.capsula.as_ref())
                     .is_some_and(|c| c.id == id)
                 {
@@ -194,15 +272,20 @@ impl Mundo {
     }
 
     pub(crate) fn mirar_programa(&self, id: &str, programa: &Path) -> Resultado {
-        match self.estado.capsulas.iter().find(|c| c.id == id) {
-            Some(c) if c.clase == ClaseCapsula::Programa => Ok(Respuesta::Programa {
-                orden: format!("\"{}\" --host 192.168.213.1", programa.display()),
-            }),
-            _ => Err(Problema::con(
+        let suyas = self.estado.capsulas.iter().filter(|c| c.id == id);
+        let linea = suyas.flat_map(|c| &c.permisos).find_map(|p| match p {
+            Permiso::AbrirPrograma { linea, .. } => Some(linea.as_deref().unwrap_or_default()),
+            _ => None,
+        });
+        let Some(linea) = linea else {
+            return Err(Problema::con(
                 Codigo::CapsulaNoSirve,
                 "no enciende un programa",
-            )),
-        }
+            ));
+        };
+        let linea = linea.replace("{my_ip}", &Self::ip(1).to_string());
+        let orden = format!("\"{}\" {linea}", programa.display());
+        Ok(Respuesta::Programa { orden })
     }
 
     pub(crate) fn usar_capsula(&mut self, id: &str, programa: Option<PathBuf>) -> Resultado {
@@ -212,7 +295,11 @@ impl Mundo {
         if !sala.soy_anfitrion {
             return interno("la cápsula la pone quien abrió la burbuja");
         }
-        let suelto = sala.juego.is_none() || self.juego_de_capsula;
+        let mut mios = self.estado.juegos.iter();
+        let suyo = mios.find(|j| j.capsula.as_deref() == Some(id));
+        // El que eligió la persona se queda, si no se sabe que la cápsula es de otro.
+        let suelto = sala.juego.is_none() || self.juego_de_capsula || suyo.is_some();
+        let suyo = suyo.map(|j| j.nombre.clone());
         let puesto = sala.juego.as_ref().map(|j| j.nombre.clone());
         let Some(capsula) = self.estado.capsulas.iter_mut().find(|c| c.id == id) else {
             return Err(Problema::con(Codigo::CapsulaNoSirve, "no está instalada"));
@@ -226,7 +313,7 @@ impl Mundo {
                 ));
             }
         }
-        let nombre = capsula.nombre.clone();
+        let nombre = suyo.unwrap_or_else(|| capsula.nombre.clone());
         if suelto && puesto.as_ref() != Some(&nombre) {
             self.juego_de_sala(&nombre);
             self.juego_de_capsula = true;
@@ -236,21 +323,20 @@ impl Mundo {
     }
 
     fn poner_capsula(&mut self, id: &str) {
-        let puesta = self.capsula_de_sala(id);
-        let encender = puesta.as_ref().is_some_and(|c| c.servidor.is_some());
-        if let Some(sala) = &mut self.estado.sala {
-            sala.capsula = puesta;
-            if let Some(j) = &mut sala.juego {
-                j.capsula = Some(id.into());
-            }
-        }
+        let Some(capsula) = self.estado.capsulas.iter().find(|c| c.id == id) else {
+            return;
+        };
+        let (capsula, encender) = (capsula.clone(), capsula.clase != ClaseCapsula::Receta);
+        self.agenda.olvidar(Accion::de_capsula);
+        self.poner_en_sala(capsula);
         if encender {
             self.dentro_de(1_500, Accion::ServidorListo);
         }
     }
 
     pub(crate) fn soltar_capsula(&mut self) {
-        self.agenda.olvidar(|a| matches!(a, Accion::ServidorListo));
+        self.agenda.olvidar(Accion::de_capsula);
+        self.capsula = None;
         if let Some(sala) = &mut self.estado.sala {
             sala.capsula = None;
             if let Some(j) = &mut sala.juego {
@@ -290,32 +376,25 @@ fn leer_capsula(ruta: &Path, en: bool) -> Result<Capsula, Problema> {
         ));
     };
     let stem = limpiar(stem, 40);
-    // Con el nombre de una de las de siempre, pide lo mismo que ella: así se ve cada clase de permiso.
-    if let Some(c) = datos::capsulas(en).into_iter().find(|c| c.nombre == stem) {
+    // Con el nombre o el id de una de las de ejemplo, es ella: así se ve cada clase de permiso.
+    let mut todas = capsulas::todas(en).into_iter();
+    if let Some(c) = todas.find(|c| c.nombre == stem || c.id == stem) {
         return Ok(Capsula {
             incluida: false,
             ..c
         });
     }
-    Ok(Capsula {
-        id: datos::clave(&stem),
-        nombre: stem,
-        autor: "Comunidad de ejemplo".into(),
-        version: "1.0.0".into(),
-        resumen: if en {
-            "Starts a sample server on your PC."
-        } else {
-            "Enciende un servidor de ejemplo en tu PC."
-        }
-        .into(),
-        clase: ClaseCapsula::Servidor,
-        permisos: vec![
-            Permiso::Escuchar {
-                puertos: vec!["udp/27900".into()],
-            },
-            Permiso::CodigoEncerrado,
-        ],
-        incluida: false,
-        programa: None,
-    })
+    let resumen = if en {
+        "Starts a sample server on your PC."
+    } else {
+        "Enciende un servidor de ejemplo en tu PC."
+    };
+    let corre = Some(Permiso::CodigoEncerrado);
+    Ok(capsulas::capsula(
+        &stem,
+        resumen,
+        &["udp/27900"],
+        corre,
+        &[],
+    ))
 }

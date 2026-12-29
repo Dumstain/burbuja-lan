@@ -83,9 +83,13 @@ pub fn le_falta_red(m: &Miembro) -> bool {
     !m.con_tarjeta && !matches!(m.camino, Camino::Buscando | Camino::Perdido)
 }
 
-/// Lo dijo, o ya abrió el juego. Quien abrió la burbuja no lo dice nunca.
+/// Lo dijo, o ya abrió el juego.
 pub fn esta_listo(m: &Miembro) -> bool {
-    m.listo || (m.jugando && !m.anfitrion)
+    m.listo || m.jugando
+}
+
+pub fn aloja(s: &Sala, id: Id) -> bool {
+    s.aloja.is_some_and(|a| a.quien == id)
 }
 
 /// Lo que dejo si entro a la burbuja de `a`. Volver a la misma, o tocar en otra mientras espero, no es dejar nada.
@@ -104,21 +108,36 @@ pub fn deja_a_alguien(e: &Estado) -> bool {
     sala.is_some_and(|s| s.soy_anfitrion && !s.gente.is_empty())
 }
 
-/// Quiénes se quedan sin burbuja si cierro la mía. Hasta tres por su nombre; si son más, dos y cuántos faltan.
+/// Quiénes se quedan sin burbuja si cierro la mía.
 pub fn se_quedan_sin_burbuja(e: &Estado, t: &Frases) -> String {
     let gente = e.sala.iter().flat_map(|s| &s.gente);
-    let mut nombres: Vec<String> = gente.map(|m| identidad::llamar(e, m.id, t)).collect();
-    if let [uno] = nombres.as_slice() {
-        return t.se_queda_sin_burbuja(uno);
+    let gente: Vec<Id> = gente.map(|m| m.id).collect();
+    match gente.as_slice() {
+        [uno] => t.se_queda_sin_burbuja(&identidad::llamar(e, *uno, t)),
+        varios => t.se_quedan_sin_burbuja(&nombres(e, varios, t)),
     }
-    let sobran = if nombres.len() > 3 {
-        let sobran = nombres.len() - 2;
-        nombres.truncate(2);
-        format!(" {}", t.y_mas(sobran as u32))
-    } else {
-        String::new()
-    };
-    t.se_quedan_sin_burbuja(&(nombres.join(", ") + &sobran))
+}
+
+/// Hasta tres por su nombre; si son más, dos y cuántos faltan.
+pub fn nombres(e: &Estado, de: &[Id], t: &Frases) -> String {
+    let dichos = if de.len() > 3 { 2 } else { de.len() };
+    let nombres: Vec<String> = (de[..dichos].iter())
+        .map(|id| identidad::llamar(e, *id, t))
+        .collect();
+    let nombres = nombres.join(", ");
+    match de.len() - dichos {
+        0 => nombres,
+        sobran => format!("{nombres} {}", t.y_mas(sobran as u32)),
+    }
+}
+
+/// Lo que el botón del centro recuerda de antes.
+#[derive(Clone, Copy, Default)]
+pub struct Antes {
+    /// Quien aloja lleva un rato sin contestar, y se puede entrar igual.
+    pub tarda: bool,
+    /// Podía alojar justo antes del corte. Mientras vuelve no se puede, pero el botón no cambia de oficio.
+    pub podia: bool,
 }
 
 /// El botón del centro.
@@ -126,7 +145,8 @@ pub fn se_quedan_sin_burbuja(e: &Estado, t: &Frases) -> String {
 pub enum Central {
     AbrirBurbuja,
     ElegirJuego,
-    Jugar(String),
+    /// Nadie aloja todavía y puedo hacerlo yo.
+    Alojar,
     Esperando,
     /// Toqué y espero a que quien abrió la burbuja me deje pasar.
     Tocando,
@@ -137,21 +157,25 @@ pub enum Central {
     Donde(String),
     /// Ya se mandó abrir mi juego y todavía no se ve.
     Abriendo,
-    /// Tengo el mío abierto, lo haya abierto quien lo haya abierto.
+    /// Tengo el mío abierto, lo haya abierto quien lo haya abierto, y no puedo alojar.
     Jugando(String),
-    /// El anfitrión ya empezó: abrir el mío.
+    /// Esa persona aloja y su juego todavía no contesta.
+    Creando(Id),
+    /// Ya hay partida: abrir el mío.
     Abrir {
         juego: String,
+        /// Quién la aloja.
+        de: Id,
         /// Al abrirlo ya se está en su partida.
         directo: bool,
-        /// Hay a quién alcanzar.
+        /// Hay a quién alcanzar. Si se perdió, espera apagado a que vuelva.
         late: bool,
     },
     ActivarRed,
 }
 
 impl Central {
-    pub fn de(e: &Estado) -> Central {
+    pub fn de(e: &Estado, antes: Antes) -> Central {
         let Some(s) = &e.sala else {
             return Central::AbrirBurbuja;
         };
@@ -161,20 +185,34 @@ impl Central {
             Fase::Entrando => return Central::Conectando,
             _ => {}
         }
-        match &s.juego {
-            None if s.soy_anfitrion => Central::ElegirJuego,
-            None => Central::Esperando,
-            Some(j) if j.mio.is_none() => Central::Donde(j.nombre.clone()),
-            Some(j) if j.abriendo => Central::Abriendo,
-            Some(j) if j.abierto => Central::Jugando(j.nombre.clone()),
-            Some(j) if s.soy_anfitrion => Central::Jugar(j.nombre.clone()),
-            Some(j) if j.en_marcha => Central::Abrir {
-                juego: j.nombre.clone(),
-                directo: entra_directo(s),
-                late: s.fase != Fase::Reconectando,
-            },
-            Some(_) if s.listo => Central::YaListo,
-            Some(_) => Central::EstoyListo,
+        let j = match &s.juego {
+            None if s.soy_anfitrion => return Central::ElegirJuego,
+            None => return Central::Esperando,
+            Some(j) if j.mio.is_none() => return Central::Donde(j.nombre.clone()),
+            Some(j) if j.abriendo => return Central::Abriendo,
+            Some(j) => j,
+        };
+        let podia = antes.podia && s.fase == Fase::Reconectando;
+        match s.aloja {
+            None if s.puedo_alojar || podia => Central::Alojar,
+            _ if j.abierto => Central::Jugando(j.nombre.clone()),
+            None if !j.en_marcha && s.listo => Central::YaListo,
+            None if !j.en_marcha => Central::EstoyListo,
+            // Ya me toca a mí, y mi juego todavía no se ve.
+            Some(a) if a.quien == e.yo.id => Central::Abriendo,
+            Some(a) if !a.lista && !antes.tarda => Central::Creando(a.quien),
+            a => {
+                // Si nadie lo dice, es quien abrió la burbuja.
+                let de = a.map_or(s.anfitrion, |a| a.quien);
+                let volviendo = s.fase == Fase::Reconectando && de == s.anfitrion;
+                let perdido = |m: &Miembro| m.id == de && m.camino == Camino::Perdido;
+                Central::Abrir {
+                    juego: j.nombre.clone(),
+                    de,
+                    directo: entra_directo(s),
+                    late: !volviendo && !s.gente.iter().any(perdido),
+                }
+            }
         }
     }
 
@@ -187,6 +225,8 @@ impl Central {
                 | Central::Conectando
                 | Central::Abriendo
                 | Central::Jugando(_)
+                | Central::Creando(_)
+                | Central::Abrir { late: false, .. }
         )
     }
 
@@ -194,7 +234,7 @@ impl Central {
         match self {
             Central::AbrirBurbuja => t.abrir_burbuja.into(),
             Central::ElegirJuego => t.elegir_juego.into(),
-            Central::Jugar(j) => t.jugar(j),
+            Central::Alojar => t.alojar.into(),
             Central::Esperando => t.esperando_juego.into(),
             Central::Tocando => {
                 let quien = e.sala.as_ref().map(|s| s.anfitrion);
@@ -206,20 +246,65 @@ impl Central {
             Central::Donde(j) => t.donde_esta(j),
             Central::Abriendo => t.abriendo.into(),
             Central::Jugando(j) => t.jugando_a(j),
-            Central::Abrir { directo: true, .. } => t.entrar_a_la_partida.into(),
-            Central::Abrir { juego, .. } => t.abrir_juego(juego),
+            Central::Creando(quien) => t.creando(&identidad::llamar(e, *quien, t)),
+            Central::Abrir {
+                juego,
+                directo: false,
+                ..
+            } => t.abrir_juego(juego),
+            Central::Abrir { de, .. } => t.entrar_con(&identidad::en_medio(e, *de, t)),
             Central::ActivarRed => t.activar_red.into(),
         }
     }
 
-    /// Lo mismo sin el nombre del juego, para cuando no cabe: «Jugar Reinos de Arena II: Edi…» no dice más que «Jugar».
+    /// Lo mismo sin el nombre, para cuando no cabe: «Abrir Reinos de Arena II: Edi…» no dice más que «Abrir».
     pub fn corto(&self, t: &Frases) -> Option<&'static str> {
         match self {
-            Central::Jugar(_) => Some(t.jugar_corto),
             Central::Donde(_) => Some(t.donde_esta_corto),
-            Central::Abrir { directo: false, .. } => Some(t.abrir_corto),
+            Central::Jugando(_) => Some(t.jugando_corto),
+            Central::Creando(_) => Some(t.creando_corto),
+            Central::Abrir { directo: true, .. } => Some(t.entrar_a_la_partida),
+            Central::Abrir { .. } => Some(t.abrir_corto),
             _ => None,
         }
+    }
+
+    /// El renglón bajo el botón. `cabe`: el botón ya dice de quién es la partida.
+    pub fn nota(&self, e: &Estado, t: &Frases, cabe: bool) -> Option<String> {
+        let s = e.sala.as_ref()?;
+        let dice = |frase: fn(&Frases, &str) -> String, quien| {
+            Some(frase(t, &identidad::sin_confundir(e, quien, t)))
+        };
+        let no_basta = |quien| !cabe || identidad::si_se_confunde(e, quien).is_some();
+        match *self {
+            // El servidor de la cápsula corre en mi PC: aquí nadie más la puede alojar.
+            Central::Alojar if con_servidor(s) => {
+                let listos = s.gente.iter().filter(|m| esta_listo(m)).count();
+                (!s.gente.is_empty()).then(|| t.listos(listos as u32, s.gente.len() as u32))
+            }
+            Central::Alojar => Some(t.alojar_explicado.into()),
+            Central::Jugando(_) => match s.aloja {
+                Some(a) if a.quien != e.yo.id => dice(Frases::la_partida_es_de, a.quien),
+                None if s.cierra_para_alojar => Some(t.cierra_para_alojar.into()),
+                _ => None,
+            },
+            // Todavía no contesta: la partida tiene que existir.
+            Central::Abrir {
+                directo: true, de, ..
+            } if !s.aloja.is_some_and(|a| a.lista) => dice(Frases::cuando_la_cree, de),
+            Central::Abrir { directo, de, .. } if !directo || no_basta(de) => {
+                dice(Frases::la_partida_es_de, de)
+            }
+            Central::Creando(quien) if no_basta(quien) => dice(Frases::la_partida_es_de, quien),
+            _ => None,
+        }
+    }
+
+    /// Mientras nadie aloja, decir que estoy listo va aparte. Quien ya abrió su juego no tiene que decirlo.
+    pub fn con_listo(&self, e: &Estado) -> bool {
+        let abierto = |s: &Sala| s.juego.as_ref().is_some_and(|j| j.abierto);
+        let sala = e.sala.as_ref().filter(|s| !abierto(s));
+        *self == Central::Alojar && sala.is_some_and(|s| !s.gente.is_empty())
     }
 }
 
@@ -233,261 +318,15 @@ pub fn numero(cifras: &str) -> Option<String> {
 }
 
 fn entra_directo(s: &Sala) -> bool {
-    let entrada = s.capsula.as_ref().map(|c| c.entrada);
-    !s.soy_anfitrion && entrada == Some(Entrada::Directa)
+    s.capsula
+        .as_ref()
+        .is_some_and(|c| c.entrada == Entrada::Directa)
 }
 
-/// La nota bajo el botón. Quien va a decir «a jugar» lee cuántos están listos; quien entra directo, que la partida tiene que
-/// existir.
-pub fn nota(e: &Estado, t: &Frases) -> Option<String> {
-    let s = e.sala.as_ref()?;
-    match Central::de(e) {
-        Central::Abrir { directo: true, .. } => {
-            Some(t.cuando_la_cree(&identidad::en_medio(e, s.anfitrion, t)))
-        }
-        Central::Jugar(_) if !s.gente.is_empty() => {
-            let listos = s.gente.iter().filter(|m| esta_listo(m)).count();
-            Some(t.listos(listos as u32, s.gente.len() as u32))
-        }
-        _ => None,
-    }
+fn con_servidor(s: &Sala) -> bool {
+    s.capsula.as_ref().is_some_and(|c| c.servidor.is_some())
 }
 
 #[cfg(test)]
-mod pruebas {
-    use super::*;
-    use comun::api::{Idioma, JuegoEnSala, Motor};
-    use mentira::Mentira;
-
-    fn estado(escena: &str) -> Estado {
-        (*Mentira::escena(escena).unwrap().estado()).clone()
-    }
-    fn t() -> &'static Frases {
-        textos::para(Idioma::Es)
-    }
-
-    #[test]
-    fn la_frase_de_cada_escena() {
-        for (escena, dice) in [
-            ("nacer", ""),
-            ("casa-sola", "Agrega a un amigo o abre tu burbuja."),
-            ("casa", "Valentina tiene su burbuja abierta."),
-            ("preparando", "Inflando tu burbuja…"),
-            ("sala-sola", "Tu burbuja está lista. Invita a alguien."),
-            ("sala", "Están en la misma red."),
-            ("sin-tarjeta", "Los juegos todavía no se ven entre sí."),
-            ("reconectando", "Se cortó la conexión. Volviendo…"),
-        ] {
-            assert_eq!(frase(&estado(escena), t()), dice, "{escena}");
-        }
-        let mut e = estado("casa");
-        e.amigos
-            .retain(|a| !matches!(a.presencia, Presencia::Anfitrion { .. }));
-        assert_eq!(frase(&e, t()), "2 amigos están aquí.");
-        e.amigos.remove(0);
-        assert_eq!(frase(&e, t()), "Diego está aquí.");
-        e.amigos.remove(0);
-        assert_eq!(frase(&e, t()), "Nadie más tiene Burbuja abierta.");
-        e.red = Conexion::SinInternet;
-        assert_eq!(frase(&e, t()), "No hay internet. Revisa tu conexión.");
-    }
-
-    #[test]
-    fn con_uno_sin_tarjeta_se_dice_quien_y_nunca_que_estan_en_la_misma_red() {
-        let no_se_ven = "Los juegos todavía no se ven entre sí.";
-        let falta_diego = "A Diego le falta activar la red.";
-        let con = |cambia: fn(&mut Vec<Miembro>)| {
-            let mut e = estado("sala");
-            cambia(&mut e.sala.as_mut().unwrap().gente);
-            frase(&e, t())
-        };
-        let uno = con(|g| g[1].con_tarjeta = false);
-        assert_eq!(uno, falta_diego);
-        // Mientras otros sigan jugando juntos se dice quién falta, no que nadie se ve.
-        let perdido = con(|g| g[1].camino = Camino::Perdido);
-        assert_eq!(perdido, "Se perdió Diego. Volviendo…");
-        let dos = con(|g| {
-            g.iter_mut()
-                .take(2)
-                .for_each(|m| m.camino = Camino::Perdido)
-        });
-        assert_eq!(dos, "Se perdieron 2. Volviendo…");
-        let y_otro = con(|g| (g[0].con_tarjeta, g[1].camino) = (false, Camino::Perdido));
-        assert_eq!(y_otro, "Se perdió Diego. Volviendo…");
-        let dos = con(|g| g[1..].iter_mut().for_each(|m| m.con_tarjeta = false));
-        assert_eq!(dos, falta_diego);
-        let llega = con(|g| (g[1].con_tarjeta, g[1].camino) = (false, Camino::Buscando));
-        assert_eq!(llega, "Esperando a Diego…");
-        let mut e = estado("sala");
-        e.sala.as_mut().unwrap().ocultando_ip = true;
-        let oculta = "Están en la misma red. Tu conexión está oculta y va más lenta.";
-        assert_eq!(frase(&e, t()), oculta);
-        // Y si no queda nadie, sí.
-        let todos = con(|g| g.iter_mut().for_each(|m| m.camino = Camino::Perdido));
-        assert_eq!(todos, no_se_ven);
-        let todos = con(|g| g.iter_mut().for_each(|m| m.con_tarjeta = false));
-        assert_eq!(todos, no_se_ven);
-    }
-
-    #[test]
-    fn sin_internet_tambien_se_dice_dentro_de_la_sala() {
-        for escena in ["sala", "sala-sola", "reconectando", "sin-tarjeta"] {
-            let mut e = estado(escena);
-            e.red = Conexion::SinInternet;
-            let dice = "No hay internet. Revisa tu conexión.";
-            assert_eq!(frase(&e, t()), dice, "{escena}");
-        }
-        // Lo que Windows está preguntando va primero.
-        let mut e = estado("permiso");
-        e.red = Conexion::SinInternet;
-        assert_eq!(frase(&e, t()), t().pidiendo_permiso());
-    }
-
-    #[test]
-    fn solo_entra_directo_el_invitado_que_tiene_la_capsula() {
-        let mira = |e: &Estado| (Central::de(e).texto(e, t()), nota(e, t()));
-        let directo = estado("entrar-directo");
-        let espera = Some("Cuando Valentina ya la haya creado".to_string());
-        assert_eq!(mira(&directo), ("Entrar a la partida".into(), espera));
-        assert!(matches!(
-            Central::de(&directo),
-            Central::Abrir { late: true, .. }
-        ));
-        let abrir = ("Abrir Isla de Cubos".to_string(), None);
-        assert_eq!(mira(&estado("falta-capsula")), abrir);
-
-        // Antes de que el anfitrión empiece no hay partida a la que entrar.
-        let mut e = directo.clone();
-        let s = e.sala.as_mut().unwrap();
-        s.juego.as_mut().unwrap().en_marcha = false;
-        assert_eq!(mira(&e), ("Listo".into(), None));
-        // Con el anfitrión caído el botón no apura a nadie.
-        let mut e = directo.clone();
-        e.sala.as_mut().unwrap().fase = Fase::Reconectando;
-        assert!(matches!(
-            Central::de(&e),
-            Central::Abrir { late: false, .. }
-        ));
-        // A quien no ha dicho su nombre se le menciona igual.
-        let mut e = directo;
-        e.sala.as_mut().unwrap().nombre_anfitrion.clear();
-        let anfitrion = e.sala.as_ref().unwrap().anfitrion;
-        e.amigos.retain(|a| a.id != anfitrion);
-        for m in &mut e.sala.as_mut().unwrap().gente {
-            m.nombre.clear();
-            m.numero.clear();
-        }
-        assert_eq!(
-            nota(&e, t()).as_deref(),
-            Some("Cuando alguien ya la haya creado")
-        );
-    }
-
-    #[test]
-    fn el_numero_se_lee_en_grupos_y_lo_raro_no_se_ensena() {
-        let bien = numero("4539148803436467");
-        assert_eq!(bien.as_deref(), Some("4539 1488 0343 6467"));
-        for malo in [
-            "",
-            "abcdefgh",
-            "453914880343646",
-            "éééééééé",
-            "45391488034364６7",
-        ] {
-            assert_eq!(numero(malo), None, "{malo}");
-        }
-    }
-
-    #[test]
-    fn mientras_me_abren_dice_a_quien_espero() {
-        use comun::api::Orden;
-        let m = Mentira::escena("casa").unwrap();
-        let de = m.estado().amigos[2].id;
-        m.mandar(Orden::Entrar(de));
-        let central = Central::de(&m.estado());
-        assert_eq!(central.texto(&m.estado(), t()), "Esperando a Valentina…");
-        assert!(central.espera());
-        m.avanzar(std::time::Duration::from_secs(3));
-        assert_eq!(Central::de(&m.estado()), Central::Conectando);
-    }
-
-    /// Quien ya abrió el juego está más que listo, aunque no lo haya dicho.
-    #[test]
-    fn el_que_ya_juega_cuenta_como_listo() {
-        let mut e = estado("juego");
-        let gente = &mut e.sala.as_mut().unwrap().gente;
-        (gente[0].jugando, gente[2].jugando) = (true, true);
-        assert!(gente[0].listo && !gente[2].listo);
-        assert_eq!(nota(&e, t()).as_deref(), Some("3 de 3 listos"));
-    }
-
-    /// La tabla de geles de la sala, renglón por renglón.
-    #[test]
-    fn el_gel_de_cada_situacion() {
-        let mut e = estado("sala");
-        let dice = |e: &Estado| Central::de(e).texto(e, t());
-        assert_eq!(dice(&estado("casa")), "Abrir mi burbuja");
-        assert_eq!(dice(&e), "Elegir juego");
-        assert_eq!(nota(&e, t()), None);
-        assert_eq!(dice(&estado("juego")), "Jugar Cometa");
-        assert_eq!(
-            nota(&estado("juego"), t()).as_deref(),
-            Some("2 de 3 listos")
-        );
-
-        let s = e.sala.as_mut().unwrap();
-        s.soy_anfitrion = false;
-        assert_eq!(dice(&e), "Esperando el juego");
-        let mut pon = |mio: Option<&str>, en_marcha, abierto, listo| {
-            let s = e.sala.as_mut().unwrap();
-            s.juego = Some(JuegoEnSala {
-                nombre: "Cometa".into(),
-                mio: mio.map(Into::into),
-                capsula: None,
-                en_marcha,
-                abriendo: false,
-                abierto,
-            });
-            s.listo = listo;
-            (Central::de(&e), dice(&e), nota(&e, t()))
-        };
-        assert_eq!(pon(None, true, false, false).1, "¿Dónde está Cometa?");
-        assert_eq!(pon(Some("b"), false, false, false).1, "Estoy listo");
-        let listo = pon(Some("b"), false, false, true);
-        assert_eq!((listo.1.as_str(), listo.2), ("Listo", None));
-        let abre = pon(Some("b"), true, false, true);
-        let abrir = |late| Central::Abrir {
-            juego: "Cometa".into(),
-            directo: false,
-            late,
-        };
-        assert_eq!(abre.0, abrir(true));
-        assert_eq!(abre.1, "Abrir Cometa");
-        // Lo abrí por fuera y nadie ha dicho «a jugar»: estoy jugando igual.
-        for (anfitrion, listo) in [(true, false), (false, false), (false, true)] {
-            let mut e = estado("juego");
-            let s = e.sala.as_mut().unwrap();
-            (s.soy_anfitrion, s.listo) = (anfitrion, listo);
-            let j = s.juego.as_mut().unwrap();
-            (j.abierto, j.en_marcha) = (true, false);
-            let central = Central::de(&e);
-            assert_eq!(central.texto(&e, t()), "Jugando Cometa");
-            assert!(central.espera() && nota(&e, t()).is_none());
-        }
-        // En plena partida y ya abierto no hay nada que tocar, y no se cuenta quién está listo.
-        for anfitrion in [false, true] {
-            e.sala.as_mut().unwrap().soy_anfitrion = anfitrion;
-            for (abriendo, abierto, dice) in
-                [(true, false, "Abriendo…"), (false, true, "Jugando Cometa")]
-            {
-                let j = e.sala.as_mut().unwrap().juego.as_mut().unwrap();
-                (j.abriendo, j.abierto) = (abriendo, abierto);
-                let central = Central::de(&e);
-                assert_eq!(central.texto(&e, t()), dice);
-                assert!(central.espera() && nota(&e, t()).is_none(), "{dice}");
-            }
-        }
-        // Sin tarjeta manda sobre todo lo demás.
-        assert_eq!(dice(&estado("sin-tarjeta")), "Activar la red");
-    }
-}
+#[path = "palabras_pruebas.rs"]
+mod pruebas;

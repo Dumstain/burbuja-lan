@@ -1,5 +1,5 @@
 //! Un socket local que solo la misma persona puede abrir.
-use super::{Puesto, Recado, TURNO};
+use super::{PLAZO, Puesto, Recado, TURNO};
 use anyhow::{Context, ensure};
 use std::{
     io::{Read, Write},
@@ -89,30 +89,27 @@ impl Oido {
     }
 }
 
-pub fn conectar(sitio: &Sitio, plazo: Duration) -> anyhow::Result<UnixStream> {
-    let hasta = Instant::now() + plazo;
-    loop {
-        match UnixStream::connect(sitio) {
-            Ok(s) => {
-                ensure!(es_la_misma_persona(&s), "del otro lado hay otra persona");
-                return Ok(s);
-            }
-            Err(e) if Instant::now() > hasta => return Err(e).context("la otra copia no contesta"),
-            Err(_) => std::thread::sleep(Duration::from_millis(30)),
-        }
-    }
+pub fn conectar(sitio: &Sitio) -> anyhow::Result<UnixStream> {
+    let s = UnixStream::connect(sitio).context("la otra copia no contesta")?;
+    ensure!(es_la_misma_persona(&s), "del otro lado hay otra persona");
+    Ok(s)
 }
 
-/// Devuelve lo que contestó la otra copia.
-pub fn entregar(sitio: &Sitio, recado: &[u8], plazo: Duration) -> anyhow::Result<u8> {
-    let mut s = conectar(sitio, plazo)?;
-    s.set_write_timeout(Some(plazo))?;
-    s.set_read_timeout(Some(plazo))?;
+/// Devuelve lo que contestó la otra copia. De qué proceso es, aquí no hace falta.
+pub fn entregar(sitio: &Sitio, recado: &[u8]) -> anyhow::Result<(u8, u32)> {
+    let mut s = conectar(sitio)?;
+    s.set_write_timeout(Some(PLAZO))?;
+    s.set_read_timeout(Some(PLAZO))?;
     s.write_all(recado)?;
     let mut contesta = [0u8];
     s.read_exact(&mut contesta)
         .context("la otra copia no aceptó el recado")?;
-    Ok(contesta[0])
+    Ok((contesta[0], 0))
+}
+
+/// Cuál ventana queda al frente lo decide el escritorio.
+pub fn al_frente(_: u32) -> bool {
+    false
 }
 
 #[cfg(test)]

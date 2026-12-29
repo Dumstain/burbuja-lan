@@ -74,8 +74,6 @@ struct Aplicacion {
     enlace: Option<String>,
     /// Pidieron la pregunta para quitar Burbuja antes de que hubiera motor.
     quitar: bool,
-    /// Una copia más nueva llegó antes que el motor.
-    mas_nueva: bool,
     fondo: Fondo,
     vidriera: Arc<Vidriera>,
     bocina: Bocina,
@@ -165,7 +163,6 @@ impl Aplicacion {
             motor: None,
             enlace: inicio.enlace,
             quitar: inicio.quitar,
-            mas_nueva: false,
             fondo,
             vidriera,
             bocina: Bocina::nueva(),
@@ -220,10 +217,8 @@ impl Aplicacion {
             if self.primera.relevo {
                 i.actualizar_copia(ctx);
             }
-            if std::mem::take(&mut self.mas_nueva) {
-                i.llego_version_nueva();
-            }
             self.interfaz = Some(i);
+            self.primera.abierta();
         }
         self.motor = Some(encendido);
         self.etapas.lista("motor");
@@ -331,16 +326,8 @@ impl eframe::App for Aplicacion {
             ventana::en_la_barra(w, true);
             self.en_la_barra = true;
         }
-        while let Some(recado) = self.primera.recado() {
-            match (recado, &mut self.interfaz) {
-                (Recado::Enlace(enlace), Some(i)) => i.enlace_de_fuera(enlace),
-                (Recado::Enlace(enlace), None) => self.enlace = Some(enlace),
-                (Recado::Quitar, Some(i)) => i.preguntar_si_se_quita(),
-                (Recado::Quitar, None) => self.quitar = true,
-                (Recado::MasNueva, Some(i)) => i.llego_version_nueva(),
-                (Recado::MasNueva, None) => self.mas_nueva = true,
-                (Recado::Asomate, _) => {}
-            }
+        // «Cerrar y pasar» se tocó en la ventana de la otra, y con ese clic esta perdió el turno de ponerse al frente.
+        if self.cuadros > 0 && std::mem::take(&mut self.primera.al_frente) {
             ventana::asomar(ctx);
         }
         let paso = self.vuelta.elapsed();
@@ -350,6 +337,15 @@ impl eframe::App for Aplicacion {
         }
         let ahora = self.ahora();
         if let Some(i) = &mut self.interfaz {
+            while let Some(recado) = self.primera.recado() {
+                match recado {
+                    Recado::Enlace(enlace) => i.enlace_de_fuera(enlace),
+                    Recado::Quitar => i.preguntar_si_se_quita(),
+                    Recado::MasNueva => i.llego_version_nueva(),
+                    Recado::Asomate => {}
+                }
+                ventana::asomar(ctx);
+            }
             i.logica(ctx, ahora);
             match i.contesto_version() {
                 Some(true) => {
@@ -487,6 +483,8 @@ pub fn vestir(ctx: &Context, c: &Colores) {
     ctx.style_mut_of(tema, |s| {
         let v = &mut s.visuals;
         v.override_text_color = Some(c.tinta);
+        // De aquí sale la pista de un campo: egui no toma en cuenta el color que traiga.
+        v.weak_text_color = Some(c.suave);
         v.panel_fill = egui::Color32::TRANSPARENT;
         v.window_fill = c.porcelana;
         v.window_stroke = egui::Stroke::new(1., c.linea);

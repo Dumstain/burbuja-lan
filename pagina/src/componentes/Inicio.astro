@@ -15,6 +15,7 @@ import release from '../datos/release.json';
 import manifiesto from '../../../crates/capsulas/incluidas/minecraft-java/capsule.toml?raw';
 import juegos from '../datos/juegos.json';
 import videos from '../datos/videos.json';
+import { direccion } from '../datos/video.js';
 import { elegirCaratulas } from '../datos/caratulas.js';
 import { AVISAR, CODIGO, GUIA_CAPSULAS, LICENCIA, NOMBRE, PRIVACIDAD, SITIO } from '../datos/sitio.js';
 import { TEXTOS, llenar, megas, fechaLarga } from '../textos/index.js';
@@ -32,7 +33,7 @@ const { fotos, oficiales } = elegirCaratulas(juegos.conocidos, import.meta.glob(
 const recado = { es: recadoEs, en: recadoEn }[idioma];
 const compartir = tarjeta('portada', idioma);
 // Mientras videos.json no traiga tráiler, no hay «Ver el video» ni su ventana.
-const trailer = videos[idioma].trailer && `/video/${idioma}/trailer`;
+const trailer = videos[idioma].trailer && (cual => direccion(`${idioma}/trailer${cual}`));
 const otros = new Intl.ListFormat({ es: 'es', en: 'en-GB' }[idioma]).format(juegos.otros.map(j => j.nombre));
 const guiaDe = imagen => GUIAS.find(g => g.imagen === imagen)[idioma].ruta;
 const programa = {
@@ -76,7 +77,7 @@ const lineas = [renglones(cabeza).find(l => l.startsWith('name =')), '[game]', t
             <button class="gel para-telefono" type="button" data-mandar data-titulo={NOMBRE} data-texto={t.portada.mandarTexto}>{t.portada.mandar}</button>
             <span class="mandado para-telefono" role="status" id="mandado" data-copiado={t.portada.copiado} data-no-copiado={t.portada.noCopiado}></span>
             <div class="ademas">
-              {trailer && <a class="ver" id="ver-video" href={`${trailer}.mp4`} aria-haspopup="dialog"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6.6v10.8l8.6-5.4z" /></svg></i>{t.portada.verVideo}</a>}
+              {trailer && <a class="ver" id="ver-video" href={trailer('.mp4')} aria-haspopup="dialog"><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6.6v10.8l8.6-5.4z" /></svg></i>{t.portada.verVideo}</a>}
               <a class="otra para-windows" href={deb.url}>{t.portada.tambienLinux}</a>
               <a class="otra para-linux" href={windows.url}>{t.portada.tambienWindows}</a>
             </div>
@@ -125,7 +126,7 @@ const lineas = [renglones(cabeza).find(l => l.startsWith('name =')), '[game]', t
 
       <div class="caida" data-agua="honda" aria-hidden="true"></div>
 
-      <section class="parte capsula" data-agua="honda" aria-labelledby="t-capsula">
+      <section class:list={['parte', 'capsula', { sola: !videos[idioma].capsula }]} data-agua="honda" aria-labelledby="t-capsula">
         <div class="dicho">
           <h2 id="t-capsula">{capsula.titulo}</h2>
           <div><p>{capsula.texto}</p><PorDentro textos={t} frase={capsula.dentro} /><a class="enlace" href={GUIA_CAPSULAS[idioma]}>{t.guia}</a></div>
@@ -134,7 +135,7 @@ const lineas = [renglones(cabeza).find(l => l.startsWith('name =')), '[game]', t
           <pre><code>{lineas.map(l => l.seccion ? <b>{l.seccion}</b> : <span>{l.llave} = <i lang={l.llave in TEXTOS ? l.llave : undefined}>{l.valor}</i></span>)}<span>…</span></code></pre>
           <figcaption><span class="solo-lector">{t.manifiesto}</span>{t.manifiestoNota}</figcaption>
         </figure>
-        <Video {idioma} nombre="capsula" descripcion={capsula.imagen} textos={t.video} />
+        {videos[idioma].capsula && <Video {idioma} nombre="capsula" descripcion={capsula.imagen} textos={t.video} />}
       </section>
 
       <section class="parte conexion" data-agua="honda" aria-labelledby="t-conexion">
@@ -185,9 +186,9 @@ const lineas = [renglones(cabeza).find(l => l.startsWith('name =')), '[game]', t
   {trailer && <dialog class="cine" id="cine" aria-label={t.portada.verVideo}>
     <div>
       {/* Las direcciones van en data-: nada del video se pide hasta que alguien toca el botón. */}
-      <video controls playsinline autofocus preload="none" width="1920" height="1080" data-poster={`${trailer}.webp`}>
-        <source data-src={`${trailer}.av1.mp4`} type='video/mp4; codecs="av01.0.09M.08, opus"' />
-        <source data-src={`${trailer}.mp4`} type="video/mp4" />
+      <video controls playsinline autofocus preload="none" width="1920" height="1080" data-poster={trailer('.webp')}>
+        <source data-src={trailer('.av1.mp4')} type='video/mp4; codecs="av01.0.09M.08, opus"' />
+        <source data-src={trailer('.mp4')} type="video/mp4" />
       </video>
       <button type="button" aria-label={t.cierre.cerrar}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg></button>
     </div>

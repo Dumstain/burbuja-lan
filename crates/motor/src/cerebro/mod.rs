@@ -1,9 +1,11 @@
 //! La tarea dueña de todo el estado. Nunca espera: lo que tarda se lanza con [`Cerebro::lanzar`] y vuelve como aviso.
+mod alojar;
 mod amigos;
 mod anfitrion;
 mod aparatos;
 mod caminos;
 mod capsulas;
+mod compartir;
 mod dentro;
 mod direcciones;
 mod entrada;
@@ -427,7 +429,9 @@ impl Cerebro {
             | Suceso::InvitacionDe(id)
             | Suceso::Toco(id)
             | Suceso::Entro(id)
-            | Suceso::Salio(id) => Some(*id),
+            | Suceso::Salio(id)
+            | Suceso::Aloja(id)
+            | Suceso::Comparte(id) => Some(*id),
             Suceso::AJugar => None,
             // Los dichos ya tienen el suyo, y una sala solo termina una vez.
             Suceso::Dijo { .. } | Suceso::Revento { .. } => return self.sucesos.push(s),

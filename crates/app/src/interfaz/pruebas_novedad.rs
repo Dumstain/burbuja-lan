@@ -107,6 +107,24 @@ fn si_mientras_tanto_abrio_una_burbuja_se_pregunta() {
     assert!(m.dice("Abriste una versión más nueva."));
 }
 
+/// Uno sin contestar se perdería.
+#[test]
+fn si_mientras_tanto_llego_un_enlace_primero_se_contesta() {
+    for rato in [0., 1.] {
+        let mut m = bajando().abriendo();
+        m.llega_un_enlace(9);
+        m.pasar(rato);
+        m.i.llego_version_nueva();
+        m.pasar(1.);
+        assert_eq!(m.i.contesto_version(), None, "{rato}");
+        assert_eq!(m.hoja(), Some(Hoja::EnlaceDeFuera));
+        m.tocar("Ahora no");
+        m.pasar(0.5);
+        assert_eq!(m.hoja(), Some(Hoja::VersionNueva));
+        assert!(m.dice("La versión nueva ya está lista."));
+    }
+}
+
 #[test]
 fn espera_a_que_se_cierre_la_hoja() {
     let mut m = bajando();

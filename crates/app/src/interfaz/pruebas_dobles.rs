@@ -147,10 +147,10 @@ fn toda_pregunta_espera_a_que_se_pueda_leer() {
                     linea: "x.exe --algo".into(),
                 });
                 recuerda.por_instalar = Some(PorInstalar {
-                    ruta: "D:/x.burbuja".into(),
+                    de: hojas::Origen::Archivo("D:/x.burbuja".into()),
                     capsula,
-                    ya_la_tengo: false,
                     reemplaza: None,
+                    juegos: vec![],
                 });
                 recuerda.por_entrar = Some((Orden::AbrirEnlace(enlace), None));
                 m.i.abrir(&m.ctx.clone(), hoja);

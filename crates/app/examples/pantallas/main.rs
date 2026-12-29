@@ -1,13 +1,22 @@
 //! Fotos de cada pantalla y videos de los guiones, con el motor de mentira.
 //!
 //! ```text
-//! cargo run -p app --no-default-features --features estudio --example pantallas -- fotos CARPETA [filtro]
+//! cargo run -p app --no-default-features --features estudio --example pantallas -- fotos CARPETA [filtro] [densidad]
 //! cargo run … -- video SALIDA.mp4 [--escena casa] [--guion abrir-sala,entra-gente] [--medida 1920x1080]
 //!                [--densidad 1] [--segundos 8] [--noche] [--en]
 //! ```
 //! `--medida` va en puntos: el video sale de medida × densidad píxeles. Con varios guiones van uno tras otro.
+//!
+//! El filtro es un pedazo del nombre de la foto, o varios separados por comas: `capsulas` saca entera la pantalla de cápsulas. Las
+//! portadas oficiales no van en el repositorio: salen de la carpeta que diga `BURBUJA_PORTADAS`. Sin ella, las que hicimos. Con una
+//! densidad, todas salen en ella: a 2 se comparan con las de un diseño.
+mod capsulas;
+mod partida;
 mod retoques;
 mod situaciones;
+
+// Sin motor: solo piezas.
+mod laminas;
 
 use anyhow::{Context, bail, ensure};
 use app::{
@@ -28,10 +37,13 @@ fn main() -> anyhow::Result<()> {
     match a.first().map(String::as_str) {
         Some("fotos") => {
             let carpeta = PathBuf::from(a.get(1).context("¿en qué carpeta?")?);
-            fotos(&carpeta, a.get(2).map_or("", String::as_str))
+            let densidad = a.get(3).map(|d| d.parse()).transpose()?;
+            fotos(&carpeta, a.get(2).map_or("", String::as_str), densidad)
         }
         Some("video") => video(&a[1..]),
-        _ => bail!("se usa así: pantallas fotos CARPETA [filtro] | pantallas video SALIDA.mp4 […]"),
+        _ => bail!(
+            "se usa así: pantallas fotos CARPETA [filtro] [densidad] | pantallas video SALIDA.mp4 […]"
+        ),
     }
 }
 
@@ -227,7 +239,7 @@ fn todas() -> Vec<Pantalla> {
         }),
         con(foto("22-invitado-abrir", "juego", calma), |e| {
             invitado(e);
-            juego_en_sala(e, |j| j.en_marcha = true);
+            aloja(e, |s| s.anfitrion);
         }),
         foto("23-jugando", "jugando", calma),
         foto("24-sin-tarjeta", "sin-tarjeta", |t| {
@@ -329,22 +341,10 @@ fn todas() -> Vec<Pantalla> {
             t.correr(1.);
             Ok(())
         }),
-        foto("54-capsulas", "sala", |t| {
-            hoja(t, Hoja::Juegos);
-            t.tocar(Id::unique("pestana-juegos").with(1usize))?;
-            t.estudio.raton(5., 400.);
-            t.correr(1.);
-            Ok(())
-        }),
+        foto("54-capsulas", "sala", capsulas::pestana),
         foto("54b-quitar-capsula", "sala", |t| {
             let id = capsula(t, ClaseCapsula::Servidor)?;
-            hoja(t, Hoja::Juegos);
-            t.tocar(Id::unique("pestana-juegos").with(1usize))?;
-            t.correr(1.);
-            t.tocar(Id::unique(("quitar-capsula", &*id)))?;
-            t.estudio.raton(5., 400.);
-            t.correr(1.);
-            Ok(())
+            capsulas::quitar(t, &id)
         }),
         foto("55-instalar-capsula", "casa", |t| {
             instalar(t, "Rally de Arena.burbuja")
@@ -352,24 +352,8 @@ fn todas() -> Vec<Pantalla> {
         foto("55b-capsula-que-abre", "casa", |t| {
             instalar(t, "Fortaleza Polar.BURBUJA")
         }),
-        foto("56-programa-capsula", "sala", |t| {
-            t.correr(1.6);
-            let id = capsula(t, ClaseCapsula::Programa)?;
-            t.interfaz
-                .preguntar_programa(id, PathBuf::from(r"D:\Servidores\polar\servidor.exe"));
-            t.correr(1.);
-            Ok(())
-        }),
-        foto("57-como-jugar", "sala", |t| {
-            let id = capsula(t, ClaseCapsula::Servidor)?;
-            t.mentira.mandar(Orden::UsarCapsula { id, programa: None });
-            t.correr(2.);
-            hoja(t, Hoja::ComoJugar);
-            t.tocar(Id::unique("registro"))?;
-            t.estudio.raton(5., 400.);
-            t.correr(1.);
-            Ok(())
-        }),
+        foto("56-programa-capsula", "sala", capsulas::encender),
+        foto("57-como-jugar", "sala", capsulas::como_jugar),
         foto("58-pastilla-servidor", "sala", |t| {
             let id = capsula(t, ClaseCapsula::Servidor)?;
             t.mentira.mandar(Orden::UsarCapsula { id, programa: None });
@@ -470,8 +454,9 @@ fn todas() -> Vec<Pantalla> {
     ]
 }
 
-fn fotos(carpeta: &Path, filtro: &str) -> anyhow::Result<()> {
+fn fotos(carpeta: &Path, filtro: &str, en_todas: Option<f32>) -> anyhow::Result<()> {
     std::fs::create_dir_all(carpeta)?;
+    laminas::fotos(carpeta, filtro)?;
     // Medida, densidad, idioma, si todas o solo las principales, y las dos luces.
     let formatos = [
         ("1180", vec2(1180., 760.), 1., Idioma::Es, true),
@@ -494,13 +479,19 @@ fn fotos(carpeta: &Path, filtro: &str) -> anyhow::Result<()> {
         ("853-en", vec2(853., 432.), 1., Idioma::En, false),
     ];
     for (marca, medida, densidad, idioma, siempre) in formatos {
-        for f in todas().into_iter().chain(situaciones::todas()) {
+        let densidad = en_todas.unwrap_or(densidad);
+        let todas = todas().into_iter().chain(situaciones::todas());
+        for f in todas.chain(partida::todas()).chain(capsulas::todas()) {
             let principal = [
                 "02", "04", "06", "07", "08", "13", "14", "15b", "16", "17", "23", "25", "26",
                 "27", "30", "33", "34", "35", "36", "40", "45b", "46", "50", "54", "55", "56",
-                "57", "60", "61", "70", "72", "74", "75", "9",
+                "57", "60", "61", "70", "72", "74", "75", "9", "a",
             ];
-            if !siempre && !principal.iter().any(|p| f.nombre.starts_with(p)) {
+            // Las de las cápsulas son muchas: van todas en las dos medidas de siempre y, en las más bajas, las de instalar.
+            let de_siempre = ["1180", "900"].iter().any(|m| marca.starts_with(m));
+            let de_capsulas = f.nombre.starts_with('c')
+                && (de_siempre || medida.y < 600. && f.nombre.contains("-instalar-"));
+            if !siempre && !de_capsulas && !principal.iter().any(|p| f.nombre.starts_with(p)) {
                 continue;
             }
             for (noche, luz) in [(0., "dia"), (1., "noche")] {
@@ -551,7 +542,8 @@ fn rueda(t: &mut Toma, y: f32) {
         unit: eframe::egui::MouseWheelUnit::Point,
         delta: vec2(0., y),
         phase: eframe::egui::TouchPhase::Move,
-        source: eframe::egui::MouseWheelSource::Trackpad,
+        // Así llega en Windows y en Linux: no se pasa del final.
+        source: eframe::egui::MouseWheelSource::Unknown,
         modifiers: Default::default(),
     });
 }

@@ -4,7 +4,8 @@
 //! socket local (Linux) que solo puede usar la misma persona: los dos lados lo comprueban. El recado no es de fiar:
 //! se limita su largo y solo pasa si tiene forma de enlace.
 //!
-//! Si la segunda es más nueva, espera: la primera le pregunta a la persona si le deja el lugar.
+//! Si la segunda es más nueva, espera: la primera le pregunta a la persona si le deja el lugar. Quien espera ya está formado
+//! en el cerrojo, y lo que llegue mientras tanto es para la que se quede.
 #[cfg_attr(windows, path = "windows.rs")]
 #[cfg_attr(not(windows), path = "linux.rs")]
 mod canal;
@@ -14,6 +15,7 @@ use std::{
     fs::File,
     path::Path,
     sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, mpsc},
+    thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
 
@@ -29,8 +31,10 @@ const TURNO: Duration = Duration::from_secs(2);
 /// contestar la que ya había contestado. Lo que tarda el motor en el peor caso (3 s de red y 10 de disco), y algo de aire.
 const DESPEDIDA: Duration = Duration::from_secs(15);
 
-/// Cada cuánto pregunta la nueva si ya le contestaron.
+/// Cada cuánto pregunta quien espera si ya le contestaron, y cada cuánto intenta la primera poner su canal.
 const VUELTA: Duration = Duration::from_millis(400);
+/// Lo mismo, si nadie contestó o la primera ya se está cerrando.
+const PRONTO: Duration = Duration::from_millis(50);
 /// Lo que vale un «no»: alcanza a todas las que se abrieron juntas.
 const VALE_EL_NO: Duration = Duration::from_secs(3);
 
@@ -72,11 +76,15 @@ pub enum Recado {
 /// En qué está la primera, para saber qué contestarle a quien llegue.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Modo {
+    /// Tiene el lugar, pero la ventana o el motor todavía pueden fallar.
+    Abriendo,
     Abierta,
     Preguntando,
     /// Desde cuándo se dijo que no.
     SeQueda(Instant),
     Cerrando,
+    /// Ya guardó todo: quien atiende el canal lo suelta.
+    Fuera,
 }
 
 struct Puesto {
@@ -94,8 +102,13 @@ pub struct Primera {
     recados: mpsc::Receiver<Recado>,
     aviso: Aviso,
     puesto: Arc<Puesto>,
-    /// Una copia más vieja le dejó el lugar.
+    sitio: canal::Sitio,
+    /// Atiende el canal, y al terminar lo suelta.
+    oye: JoinHandle<()>,
+    /// Esperó el lugar de otra copia, y se lo quedó.
     pub relevo: bool,
+    /// La persona tenía al frente a la que se lo dejó.
+    pub al_frente: bool,
     /// Mientras viva, ninguna otra copia puede ser la primera.
     _cerrojo: File,
 }
@@ -106,6 +119,14 @@ impl Primera {
     /// Se llama desde otro hilo cuando llega un recado, para despertar a la ventana.
     pub fn al_llegar(&self, f: impl Fn() + Send + Sync + 'static) {
         let _ = self.aviso.set(Box::new(f));
+    }
+    /// Ya abrió. Hasta ahora, a quien llegó con algo o de otra versión se le dijo que esperara: si esta fallaba, le tocaba.
+    pub fn abierta(&self) {
+        let mut modo = self.puesto.modo();
+        // La pudieron cerrar antes de que abriera.
+        if *modo == Modo::Abriendo {
+            *modo = Modo::Abierta;
+        }
     }
     /// Ya nadie va a leer recados: a quien traiga uno se le dice que espere, y toma el lugar cuando esta termine. El
     /// cerrojo se queda puesto hasta el final, porque el motor todavía está guardando.
@@ -118,6 +139,18 @@ impl Primera {
         // Si ya se está cerrando, el lugar es de la nueva.
         if *modo != Modo::Cerrando {
             *modo = Modo::SeQueda(Instant::now());
+        }
+    }
+}
+impl Drop for Primera {
+    /// El canal se suelta antes que el cerrojo: quien tome el lugar los encuentra libres a los dos.
+    fn drop(&mut self) {
+        *self.puesto.modo() = Modo::Fuera;
+        let hasta = Instant::now() + TURNO;
+        while !self.oye.is_finished() && Instant::now() < hasta {
+            // Está esperando a que alguien se conecte.
+            let _ = canal::conectar(&self.sitio);
+            thread::sleep(Duration::from_millis(5));
         }
     }
 }
@@ -136,19 +169,40 @@ fn cerrojo(datos: &Path) -> std::io::Result<File> {
     o.open(datos.join("abierta.cerrojo"))
 }
 
-/// `true` si el lugar quedó para quien lo pide.
-fn tomar(cerrojo: &File) -> std::io::Result<bool> {
-    match cerrojo.try_lock() {
-        Ok(()) => Ok(true),
-        Err(std::fs::TryLockError::WouldBlock) => Ok(false),
-        Err(std::fs::TryLockError::Error(e)) => Err(e),
+/// Se forma para tomar el lugar, que llega por el canal. El sistema lo da en orden y en cuanto queda libre: no se lo gana quien
+/// solo pasa a mirar cada tanto, como las copias hasta la 0.1.2.
+fn formarse(cerrojo: File) -> std::io::Result<mpsc::Receiver<std::io::Result<File>>> {
+    let (manda, turno) = mpsc::channel();
+    if cerrojo.try_lock().is_ok() {
+        let _ = manda.send(Ok(cerrojo));
+        return Ok(turno);
     }
+    let (avisa, ya) = mpsc::channel();
+    let espera = move || {
+        let _ = avisa.send(());
+        // Si para cuando le toca ya nadie lo espera, se suelta aquí mismo.
+        manda.send(cerrojo.lock().map(|()| cerrojo)).is_ok()
+    };
+    thread::Builder::new().name("turno".into()).spawn(espera)?;
+    // Formado antes de que la otra sepa que está aquí: puede soltar el lugar enseguida.
+    let _ = ya.recv();
+    Ok(turno)
 }
 
 /// El lugar de la primera copia, sin ventana ni recados. Nada si ya hay una abierta. Vale mientras viva el archivo.
 pub fn a_solas(datos: &Path) -> std::io::Result<Option<File>> {
     let cerrojo = cerrojo(datos)?;
-    Ok(tomar(&cerrojo)?.then_some(cerrojo))
+    match cerrojo.try_lock() {
+        Ok(()) => Ok(Some(cerrojo)),
+        Err(std::fs::TryLockError::WouldBlock) => Ok(None),
+        Err(std::fs::TryLockError::Error(e)) => Err(e),
+    }
+}
+
+/// Si hay una que ya abrió. De paso, se asoma.
+pub fn contesta(datos: &Path) -> bool {
+    let r = canal::entregar(&canal::sitio(datos), &empacar(mi_version(), None));
+    matches!(r, Ok((RECIBIDO, _)))
 }
 
 /// Decide si esta copia es la primera; si no, entrega `enlace` (o la pide al frente). Si la otra se está cerrando, espera
@@ -166,69 +220,107 @@ fn abrir_como(datos: &Path, enlace: Option<&str>, version: Version) -> anyhow::R
 }
 
 fn tomar_o_entregar(datos: &Path, recado: &[u8], version: Version) -> anyhow::Result<Copia> {
-    let cerrojo = cerrojo(datos)?;
+    let turno = formarse(cerrojo(datos)?)?;
     let sitio = canal::sitio(datos);
-    let (mut pregunto, mut cierra, mut hasta) = (false, false, None);
-    while !tomar(&cerrojo)? {
-        match canal::entregar(&sitio, recado, PLAZO) {
-            Ok(RECIBIDO) => return Ok(Copia::Entregado),
-            Ok(ESPERA) => {
-                (pregunto, hasta) = (true, None);
-                std::thread::sleep(VUELTA);
+    // El proceso de la que dijo que se espere, y si ya se asomó.
+    let (mut vieja, mut asomada) = (None, false);
+    let (mut cierra, mut al_frente) = (false, false);
+    // La primera pudo terminar justo ahora, o apenas está poniendo su canal: se insiste.
+    let (mut pausa, mut hasta) = (Duration::ZERO, Instant::now() + PLAZO);
+    let cerrojo = loop {
+        let vuelta = Instant::now() + pausa;
+        let mio = loop {
+            // El clic en «Cerrar y pasar» puede traerla al frente, y enseguida la esconde: se mira seguido.
+            al_frente |= vieja.is_some_and(canal::al_frente);
+            match turno.recv_timeout(Duration::from_millis(15)) {
+                Err(_) if Instant::now() < vuelta => {}
+                r => break r.ok(),
             }
-            // Pudo terminar justo ahora, sin alcanzar a contestar.
-            Err(e) if !pregunto && !cierra => {
-                if tomar(&cerrojo)? {
-                    break;
+        };
+        if let Some(mio) = mio {
+            break mio?;
+        }
+        pausa = PRONTO;
+        match canal::entregar(&sitio, recado) {
+            Ok((RECIBIDO, _)) => return Ok(Copia::Entregado),
+            Ok((ESPERA, quien)) => {
+                // Para que se vea la pregunta por la que se está esperando.
+                if !asomada {
+                    asomada = matches!(canal::entregar(&sitio, &asomate()), Ok((RECIBIDO, _)));
                 }
-                return Err(e);
+                (vieja, cierra, al_frente) = (Some(quien), false, false);
+                (pausa, hasta) = (VUELTA, Instant::now() + VUELTA + DESPEDIDA);
             }
-            // Se está cerrando, o esta vez no contestó: entre tantas vueltas, una puede fallar.
+            Ok(_) if !cierra => (cierra, hasta) = (true, Instant::now() + DESPEDIDA),
+            _ if Instant::now() < hasta => {}
             r => {
-                cierra |= r.is_ok();
-                if Instant::now() >= *hasta.get_or_insert_with(|| Instant::now() + DESPEDIDA) {
-                    return Err(r
-                        .err()
-                        .unwrap_or(anyhow!("la otra copia no termina de cerrar")));
+                // Mientras no le contestaban le pudo tocar el lugar.
+                if let Ok(mio) = turno.try_recv() {
+                    break mio?;
                 }
-                std::thread::sleep(Duration::from_millis(50));
+                let e = r.err();
+                return Err(e.unwrap_or(anyhow!("la otra copia no termina de cerrar")));
             }
         }
-    }
+    };
     let (manda, recados) = mpsc::channel();
     let aviso = Aviso::default();
     let puesto = Arc::new(Puesto {
-        modo: Mutex::new(Modo::Abierta),
+        modo: Mutex::new(Modo::Abriendo),
         version,
     });
-    // Sin canal la app sirve igual; solo se pierde el pasar enlaces entre copias.
-    match canal::Oido::nuevo(&sitio) {
-        Ok(oido) => {
-            let (aviso, puesto) = (aviso.clone(), puesto.clone());
-            std::thread::Builder::new()
-                .name("recados".into())
-                .spawn(move || {
-                    while let Ok(r) = oido.siguiente(&puesto) {
-                        let Some(recado) = r else { continue };
-                        if manda.send(recado).is_err() {
-                            return;
-                        }
-                        if let Some(f) = aviso.get() {
-                            f();
-                        }
-                    }
-                })?;
-        }
-        Err(e) => tracing::warn!("no se pueden recibir enlaces de otra copia: {e:#}"),
-    }
+    let oye = {
+        let (sitio, puesto, aviso) = (sitio.clone(), puesto.clone(), aviso.clone());
+        thread::Builder::new()
+            .name("recados".into())
+            .spawn(move || oir(&sitio, &puesto, &aviso, &manda))?
+    };
     Ok(Copia::Primera(Primera {
         recados,
         aviso,
         puesto,
-        // Si le hubieran dicho que no, ya habría terminado: la que preguntó y tiene el lugar, lo tiene porque se lo dejaron.
-        relevo: pregunto,
+        sitio,
+        oye,
+        // Si le hubieran dicho que no, ya habría terminado: tiene el lugar porque se lo dejaron, o porque la otra no pudo abrir.
+        relevo: vieja.is_some(),
+        al_frente,
         _cerrojo: cerrojo,
     }))
+}
+
+/// Recibe a las copias que se abran después. Sin canal la app sirve igual; solo se pierde el pasar enlaces entre copias.
+fn oir(sitio: &canal::Sitio, puesto: &Puesto, aviso: &Aviso, manda: &mpsc::Sender<Recado>) {
+    let desde = Instant::now();
+    let mut tarda = false;
+    // Hasta la 0.1.2, la que deja el lugar suelta el cerrojo al cerrarse, pero el canal hasta que muere su proceso.
+    let oido = loop {
+        match canal::Oido::nuevo(sitio) {
+            Ok(oido) => break oido,
+            Err(_) if *puesto.modo() == Modo::Fuera => return,
+            Err(e) if !tarda => {
+                tarda = true;
+                tracing::warn!("todavía no se pueden recibir enlaces de otra copia: {e:#}");
+            }
+            Err(_) => {}
+        }
+        thread::sleep(VUELTA);
+    };
+    if tarda {
+        let ms = desde.elapsed().as_millis();
+        tracing::info!("ya se pueden recibir enlaces de otra copia, a los {ms} ms");
+    }
+    while let Ok(llega) = oido.siguiente(puesto) {
+        if *puesto.modo() == Modo::Fuera {
+            return;
+        }
+        let Some(recado) = llega else { continue };
+        if manda.send(recado).is_err() {
+            return;
+        }
+        if let Some(f) = aviso.get() {
+            f();
+        }
+    }
 }
 
 /// El mismo para todas las copias que comparten carpeta, y distinto entre carpetas.
@@ -254,7 +346,7 @@ const PIDE_QUITAR: u16 = MAX_ENLACE as u16 + 1;
 
 const RECIBIDO: u8 = 1;
 const CERRANDO: u8 = 2;
-/// Se le está preguntando a la persona si pasa a la nueva: vuelve a decirlo en un momento.
+/// Todavía no abre, o se le está preguntando a la persona si pasa a la nueva: vuelve a decirlo en un momento.
 const ESPERA: u8 = 3;
 
 /// Qué se contesta a quien llega, y qué recado llega a la ventana.
@@ -262,16 +354,20 @@ fn acusar(llega: Option<(Version, Recado)>, puesto: &Puesto) -> (Option<u8>, Opt
     let Some((version, recado)) = llega else {
         return (None, None);
     };
+    let (mas_nueva, trae) = (version > puesto.version, recado != Recado::Asomate);
     let mut modo = puesto.modo();
     match *modo {
-        Modo::Cerrando => (Some(CERRANDO), None),
-        _ if version <= puesto.version => (Some(RECIBIDO), Some(recado)),
-        Modo::Preguntando => (Some(ESPERA), None),
+        Modo::Cerrando | Modo::Fuera => (Some(CERRANDO), None),
+        // Si esta falla, le toca a otra versión, o a la que trae algo. A la que es igual no le serviría de nada esperar.
+        Modo::Abriendo if trae || version != puesto.version => (Some(ESPERA), None),
+        // Lo que traiga es para la que se quede. Asomarse sí, que aquí está la pregunta.
+        Modo::Preguntando if trae || mas_nueva => (Some(ESPERA), None),
+        _ if !mas_nueva => (Some(RECIBIDO), Some(recado)),
         Modo::SeQueda(desde) if desde.elapsed() < VALE_EL_NO => (
             Some(RECIBIDO),
             Some(recado).filter(|r| *r != Recado::Asomate),
         ),
-        Modo::Abierta | Modo::SeQueda(_) => {
+        _ => {
             *modo = Modo::Preguntando;
             (Some(ESPERA), Some(Recado::MasNueva))
         }
@@ -283,6 +379,10 @@ fn empacar(version: Version, enlace: Option<&str>) -> Vec<u8> {
     let mut v = cabeza(version, texto.len() as u16);
     v.extend_from_slice(texto.as_bytes());
     v
+}
+/// Sin versión: así ninguna cree que llegó una más nueva.
+fn asomate() -> Vec<u8> {
+    empacar([0; 3], None)
 }
 fn empacar_quitar(version: Version) -> Vec<u8> {
     cabeza(version, PIDE_QUITAR)
@@ -316,275 +416,4 @@ fn desempacar(mut leer: impl FnMut(&mut [u8]) -> std::io::Result<()>) -> Option<
 }
 
 #[cfg(test)]
-mod pruebas {
-    use super::*;
-
-    fn espera(p: &Primera) -> Option<Recado> {
-        let hasta = Instant::now() + Duration::from_secs(4);
-        while Instant::now() < hasta {
-            if let Some(r) = p.recado() {
-                return Some(r);
-            }
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        None
-    }
-
-    #[test]
-    fn solo_pasan_enlaces() {
-        for bueno in ["burbuja://sala/abc", "BURBUJA://amigo/x?y=1"] {
-            assert!(parece_enlace(bueno), "{bueno}");
-        }
-        let largo = format!("burbuja://{}", "a".repeat(MAX_ENLACE));
-        for malo in [
-            "",
-            "burbuja://",
-            "burbuja:/a",
-            "http://burbuja://x",
-            "burbuja://a b",
-            "burbuja://a\n",
-            "burbuja://ñ",
-            "bürbuja://a",
-            "--adaptador",
-            &largo,
-        ] {
-            assert!(!parece_enlace(malo), "{malo}");
-        }
-    }
-
-    #[test]
-    fn un_recado_mal_hecho_se_tira() {
-        let leer = |v: Vec<u8>| {
-            let mut v = std::collections::VecDeque::from(v);
-            desempacar(move |b| {
-                for x in b {
-                    *x = v.pop_front().ok_or(std::io::ErrorKind::UnexpectedEof)?;
-                }
-                Ok(())
-            })
-        };
-        let v = [1, 2, 300];
-        assert_eq!(
-            leer(empacar(v, Some("burbuja://a"))),
-            Some((v, Recado::Enlace("burbuja://a".into())))
-        );
-        let asomate = Some((v, Recado::Asomate));
-        assert_eq!(leer(empacar(v, None)), asomate);
-        // Un enlace no puede pedir otra cosa que abrirse.
-        for raro in ["calc.exe", "--quitar", "\u{ffff}"] {
-            assert_eq!(leer(empacar(v, Some(raro))), asomate);
-        }
-        assert_eq!(leer(empacar_quitar(v)), Some((v, Recado::Quitar)));
-        assert_eq!(leer(vec![]), None);
-        assert_eq!(leer(vec![5]), None);
-        assert_eq!(leer(vec![0xff; 5000]), None);
-        let con = |resto: &[u8]| leer([&[0; 6], resto].concat());
-        assert_eq!(con(&[0, 0]), Some(([0; 3], Recado::Asomate)));
-        assert_eq!(con(&[0]), None);
-        assert_eq!(con(&[5, 0, b'a']), None);
-        assert_eq!(con(b"\x0b\0burbuja//:a"), None);
-        assert_eq!(con(&[&[11, 0][..], &[0xff; 11]].concat()), None);
-    }
-
-    #[test]
-    fn la_segunda_copia_entrega_y_la_primera_recibe() {
-        let datos = crate::sistema::carpeta_de_prueba("unica");
-        let Copia::Primera(p) = abrir(&datos, None).unwrap() else {
-            panic!("debía ser la primera")
-        };
-        let (manda, avisos) = mpsc::channel();
-        p.al_llegar(move || manda.send(()).unwrap_or_default());
-        for enlace in [
-            Some("burbuja://sala/uno"),
-            None,
-            Some("burbuja://amigo/dos"),
-        ] {
-            assert!(matches!(abrir(&datos, enlace).unwrap(), Copia::Entregado));
-            let recado = enlace.map_or(Recado::Asomate, |e| Recado::Enlace(e.into()));
-            assert_eq!(espera(&p), Some(recado));
-            avisos
-                .recv_timeout(Duration::from_secs(2))
-                .expect("no despertó a la ventana");
-        }
-        assert!(matches!(
-            abrir_para_quitar(&datos).unwrap(),
-            Copia::Entregado
-        ));
-        assert_eq!(espera(&p), Some(Recado::Quitar));
-        // Otra carpeta es otra Burbuja.
-        let otra = crate::sistema::carpeta_de_prueba("unica-otra");
-        assert!(matches!(abrir(&otra, None).unwrap(), Copia::Primera(_)));
-        // Al cerrarse la primera, la siguiente toma su lugar.
-        drop(p);
-        assert!(matches!(abrir(&datos, None).unwrap(), Copia::Primera(_)));
-    }
-
-    #[test]
-    fn quien_se_conecta_y_calla_no_traba_a_los_demas() {
-        let datos = crate::sistema::carpeta_de_prueba("unica-callado");
-        let Copia::Primera(p) = abrir(&datos, None).unwrap() else {
-            panic!()
-        };
-        let sitio = canal::sitio(&datos);
-        let callado = canal::conectar(&sitio, PLAZO).unwrap();
-        assert!(matches!(
-            abrir(&datos, Some("burbuja://sala/x")).unwrap(),
-            Copia::Entregado
-        ));
-        assert_eq!(espera(&p), Some(Recado::Enlace("burbuja://sala/x".into())));
-        drop(callado);
-        // Y la basura no llega a la app ni tira el hilo.
-        assert!(canal::entregar(&sitio, &[0xff; 600], PLAZO).is_err());
-        assert!(matches!(abrir(&datos, None).unwrap(), Copia::Entregado));
-        assert_eq!(espera(&p), Some(Recado::Asomate));
-    }
-
-    /// Cerrar tarda hasta unos segundos: quien toque un enlace en ese rato no puede quedarse sin nada.
-    #[test]
-    fn quien_llega_mientras_se_cierra_espera_y_toma_el_lugar() {
-        let datos = crate::sistema::carpeta_de_prueba("unica-cierra");
-        let Copia::Primera(p) = abrir(&datos, None).unwrap() else {
-            panic!()
-        };
-        p.cerrar();
-        let suya = datos.clone();
-        let segunda = std::thread::spawn(move || abrir(&suya, Some("burbuja://sala/x")));
-        std::thread::sleep(Duration::from_millis(400));
-        assert!(!segunda.is_finished(), "no esperó a que terminara");
-        // Lo que nadie va a leer no se da por entregado.
-        assert_eq!(p.recado(), None);
-        drop(p);
-        let r = segunda.join().unwrap().unwrap();
-        // De la misma versión: no hay copia que cambiar.
-        assert!(matches!(r, Copia::Primera(p) if !p.relevo));
-    }
-
-    /// Abre una copia de esa versión en otro hilo, como si fuera otro programa.
-    fn abre(
-        datos: &Path,
-        version: Version,
-        enlace: Option<&'static str>,
-    ) -> std::thread::JoinHandle<Copia> {
-        let datos = datos.to_owned();
-        std::thread::spawn(move || abrir_como(&datos, enlace, version).unwrap())
-    }
-
-    #[test]
-    fn una_mas_nueva_espera_a_que_le_dejen_el_lugar_y_sigue_sola() {
-        let datos = crate::sistema::carpeta_de_prueba("unica-nueva");
-        let Copia::Primera(p) = abrir_como(&datos, None, [0, 9, 0]).unwrap() else {
-            panic!()
-        };
-        // Una más vieja solo se asoma.
-        assert!(matches!(
-            abrir_como(&datos, None, [0, 8, 7]).unwrap(),
-            Copia::Entregado
-        ));
-        assert_eq!(espera(&p), Some(Recado::Asomate));
-        let nueva = abre(&datos, [0, 10, 0], Some("burbuja://sala/x"));
-        assert_eq!(espera(&p), Some(Recado::MasNueva));
-        std::thread::sleep(3 * VUELTA);
-        // Aunque insista, se pregunta una vez, y su enlace lo abre ella si se queda.
-        assert!(!nueva.is_finished() && p.recado().is_none());
-        p.cerrar();
-        std::thread::sleep(2 * VUELTA);
-        assert!(!nueva.is_finished(), "la vieja todavía está guardando");
-        drop(p);
-        assert!(matches!(nueva.join().unwrap(), Copia::Primera(p) if p.relevo));
-    }
-
-    /// Sin una burbuja abierta, la vieja se cierra completa entre una pregunta y otra: la nueva no alcanza a oír que se está cerrando.
-    #[test]
-    fn a_la_nueva_le_dejan_el_lugar_aunque_la_vieja_se_cierre_de_golpe() {
-        let datos = crate::sistema::carpeta_de_prueba("unica-golpe");
-        let Copia::Primera(p) = abrir_como(&datos, None, [0, 9, 0]).unwrap() else {
-            panic!()
-        };
-        let nueva = abre(&datos, [0, 10, 0], None);
-        assert_eq!(espera(&p), Some(Recado::MasNueva));
-        p.cerrar();
-        drop(p);
-        assert!(matches!(nueva.join().unwrap(), Copia::Primera(p) if p.relevo));
-    }
-
-    #[test]
-    fn si_se_queda_la_vieja_las_nuevas_terminan_y_su_enlace_no_se_pierde() {
-        let datos = crate::sistema::carpeta_de_prueba("unica-se-queda");
-        let Copia::Primera(p) = abrir_como(&datos, None, [0, 9, 0]).unwrap() else {
-            panic!()
-        };
-        let dos = [None, Some("burbuja://sala/x")].map(|e| abre(&datos, [1, 0, 0], e));
-        assert_eq!(espera(&p), Some(Recado::MasNueva));
-        std::thread::sleep(2 * VUELTA);
-        p.quedarse();
-        for nueva in dos {
-            assert!(matches!(nueva.join().unwrap(), Copia::Entregado));
-        }
-        assert_eq!(espera(&p), Some(Recado::Enlace("burbuja://sala/x".into())));
-        assert_eq!(p.recado(), None);
-        // Más tarde se vuelve a preguntar.
-        *p.puesto.modo() = Modo::SeQueda(Instant::now() - VALE_EL_NO);
-        let otra = abre(&datos, [1, 0, 0], None);
-        assert_eq!(espera(&p), Some(Recado::MasNueva));
-        p.quedarse();
-        otra.join().unwrap();
-    }
-
-    /// Cerró la vieja con la pregunta puesta: un «no» que llegue tarde no despide a la nueva.
-    #[test]
-    fn decir_que_no_al_cerrar_no_deja_a_la_persona_sin_ninguna() {
-        let datos = crate::sistema::carpeta_de_prueba("unica-x");
-        let Copia::Primera(p) = abrir_como(&datos, None, [0, 9, 0]).unwrap() else {
-            panic!()
-        };
-        let nueva = abre(&datos, [0, 10, 0], None);
-        assert_eq!(espera(&p), Some(Recado::MasNueva));
-        p.cerrar();
-        p.quedarse();
-        std::thread::sleep(2 * VUELTA);
-        drop(p);
-        assert!(matches!(nueva.join().unwrap(), Copia::Primera(p) if p.relevo));
-    }
-
-    #[test]
-    fn a_la_nueva_no_la_despide_una_vuelta_sin_respuesta() {
-        let datos = crate::sistema::carpeta_de_prueba("unica-falla");
-        let lugar = a_solas(&datos).unwrap().unwrap();
-        let sitio = canal::sitio(&datos);
-        let puesto = Puesto {
-            modo: Mutex::new(Modo::Abierta),
-            version: [0, 9, 0],
-        };
-        let oido = canal::Oido::nuevo(&sitio).unwrap();
-        let nueva = abre(&datos, [0, 10, 0], None);
-        let r = oido.siguiente(&puesto).unwrap();
-        assert_eq!(r, Some(Recado::MasNueva));
-        drop(oido);
-        // Se conecta, y la cuelgan sin contestarle.
-        let mudo = canal::Oido::nuevo(&sitio).unwrap();
-        std::thread::sleep(2 * VUELTA);
-        drop(mudo);
-        std::thread::sleep(VUELTA);
-        assert!(!nueva.is_finished(), "se rindió a la primera");
-        // Vuelve a contestar, y esta vez que se cierra.
-        let oido = canal::Oido::nuevo(&sitio).unwrap();
-        *puesto.modo() = Modo::Cerrando;
-        assert_eq!(oido.siguiente(&puesto).unwrap(), None);
-        drop((oido, lugar));
-        assert!(matches!(nueva.join().unwrap(), Copia::Primera(p) if p.relevo));
-    }
-
-    #[test]
-    fn a_solas_no_convive_con_otra_copia() {
-        let datos = crate::sistema::carpeta_de_prueba("unica-solas");
-        let Copia::Primera(p) = abrir(&datos, None).unwrap() else {
-            panic!()
-        };
-        assert!(a_solas(&datos).unwrap().is_none());
-        // Preguntar no molesta a la que está abierta.
-        assert_eq!(p.recado(), None);
-        drop(p);
-        let sola = a_solas(&datos).unwrap();
-        assert!(sola.is_some() && a_solas(&datos).unwrap().is_none());
-    }
-}
+mod pruebas;

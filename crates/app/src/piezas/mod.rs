@@ -6,12 +6,16 @@
 mod aviso;
 mod boton;
 mod campo;
+pub mod capsula;
 mod cara;
+mod columna;
 mod eleccion;
 mod estampa;
 mod gema;
 mod hoja;
+mod letrero;
 mod orilla;
+mod pincel;
 mod renglon;
 mod respiro;
 mod rotulo;
@@ -19,16 +23,24 @@ mod techo;
 mod visita;
 
 pub use aviso::{Avisos, Clase, Oferta};
-pub use boton::{Blanco, Gel};
+pub(crate) use boton::bruma;
+pub use boton::{Blanco, Gel, Suelto};
 pub use campo::Campo;
 pub use cara::{Cara, cara};
+pub use columna::{Columna, Pieza, leido, letras};
 pub use eleccion::{Interruptor, Opciones, ajuste, con_flechas};
 pub use estampa::{Imagen, estampa};
 pub use gema::{Adorno, Gema, Lado, Lateral, Redondo};
-pub use hoja::{Hojas, Pagina, Salida, entrada, lista, que_baja};
+pub use hoja::{
+    BOTONES, Hojas, Pagina, Parte, Salida, cabe, entrada, lista, que_baja, sin_recorte,
+};
+pub use letrero::Letrero;
 pub use orilla::{Orilla, loma, ola};
+pub(crate) use pincel::{ENTERA, Pincel, Postura, parada, radio_de_sombra, redondeada};
 pub use renglon::Renglon;
-pub use respiro::{lista_con_respiro, tapar_lista, ya_respiro};
+pub use respiro::{
+    cambiantes, lista_con_respiro, recien_cambio, sin_contestar, ya_paso, ya_respiro,
+};
 pub use rotulo::{Junto, Rotulo, dicho, dura_dicho, frase};
 pub use techo::{Techo, techo};
 pub use visita::{PICO, RespuestaVisita, Visita};
@@ -38,14 +50,14 @@ use respiro::{Calma, hay_calma};
 use crate::{
     letra::{self, Peso},
     resorte::{Resorte, fundido, olvidar, olvidar_lo_que_no_se_ve, resorte},
-    tema::{Estilo, medida},
+    tema::{Estilo, medida, otro_cuadro},
     vidrio::Vidrio,
 };
 use eframe::egui::{
     Align2, Color32, Context, CursorIcon, Event, Galley, Id, Key, Painter, Pos2, Rect, Response,
-    Role, Sense, Ui, Vec2, WidgetInfo,
+    Role, Sense, Ui, UiBuilder, Vec2, WidgetInfo,
     emath::TSTransform,
-    epaint::text::{LayoutJob, TextFormat},
+    epaint::text::{LayoutJob, PlacedRow, TextFormat},
     vec2,
 };
 use std::sync::Arc;
@@ -78,6 +90,19 @@ impl Toque {
         sentido: Sense,
         info: impl Fn() -> WidgetInfo,
     ) -> Toque {
+        // La zona de toque nunca mide menos de 44, aunque la pieza se vea más chica.
+        let zona = Rect::from_center_size(caja.center(), caja.size().max(Vec2::splat(44.)));
+        Self::en_zona(ui, zona, id, activo, sentido, info)
+    }
+
+    fn en_zona(
+        ui: &Ui,
+        zona: Rect,
+        id: Id,
+        activo: bool,
+        sentido: Sense,
+        info: impl Fn() -> WidgetInfo,
+    ) -> Toque {
         let (puede, calma) = (activo && ui.is_enabled(), hay_calma(ui.ctx()));
         let calla = calma != Calma::No;
         let activo = puede && !calla;
@@ -87,9 +112,10 @@ impl Toque {
             (_, true) => Sense::focusable_noninteractive(),
             _ => Sense::hover(),
         };
-        // La zona de toque nunca mide menos de 44, aunque la pieza se vea más chica.
-        let zona = Rect::from_center_size(caja.center(), caja.size().max(Vec2::splat(44.)));
         let r = ui.interact(zona, id, sentido);
+        if r.gained_focus() {
+            a_la_vista(ui, zona);
+        }
         r.widget_info(|| {
             let mut info = info();
             info.enabled &= !(calla && puede);
@@ -138,6 +164,18 @@ impl Toque {
         let s = 1. - (1. - cuanto) * self.presion;
         Rect::from_center_size(caja.center(), caja.size() * s)
     }
+}
+
+/// Pasa el foco a la pieza de ese `id`, que ya se registró en este cuadro o en el anterior.
+pub fn enfocar(ui: &Ui, id: Id) {
+    ui.memory_mut(|m| m.request_focus(id));
+    if let Some(r) = ui.ctx().read_response(id) {
+        a_la_vista(ui, r.rect);
+    }
+}
+/// Lo que se desplaza no sigue solo al foco. Lleva aire para no quedar bajo el desvanecido de la orilla.
+fn a_la_vista(ui: &Ui, zona: Rect) {
+    ui.scroll_to_rect(zona.expand(24.), None);
 }
 
 /// Si lo último que movió el foco fue una tecla. No basta con preguntarle a egui: cuando el foco lo pone el programa (una
@@ -276,8 +314,28 @@ pub fn poner(
     if ancla.y() == eframe::egui::Align::Center {
         caja = caja.translate(vec2(0., letra::ajuste_optico(talla)));
     }
-    pintor.galley(caja.min, g, color);
+    tinta(pintor, caja.min, g, color);
     caja
+}
+
+/// Pinta un párrafo sin que un renglón tape a otro. Los signos que van encima de una letra se apilan, y con cien llegarían hasta arriba
+/// de la ventana: a lo más se salen un cuarto de renglón, que no alcanza las letras del de junto.
+pub fn tinta(pintor: &Painter, en: Pos2, g: Arc<Galley>, color: Color32) {
+    let sitio = |r: &PlacedRow| r.rect().expand(r.size.y / 4.);
+    let cabe = |r: &PlacedRow| {
+        let (suyo, sitio) = (r.visuals.mesh_bounds, sitio(r));
+        sitio.top() <= r.pos.y + suyo.top() && r.pos.y + suyo.bottom() <= sitio.bottom()
+    };
+    if g.rows.iter().all(cabe) {
+        pintor.galley(en, g, color);
+        return;
+    }
+    let ventana = pintor.clip_rect();
+    for r in &g.rows {
+        let alto = sitio(r).translate(en.to_vec2()).y_range();
+        let suyo = Rect::from_x_y_ranges(ventana.x_range(), alto).intersect(ventana);
+        pintor.with_clip_rect(suyo).galley(en, g.clone(), color);
+    }
 }
 
 /// El número de una persona: cifras grandes, separadas de cuatro en cuatro.
@@ -342,9 +400,31 @@ pub fn parrafo(ui: &mut Ui, texto: &str, peso: Peso, talla: f32, color: Color32)
         vec2(g.size().x.min(ui.available_width()), g.size().y),
         Sense::hover(),
     );
-    r.widget_info(|| WidgetInfo::labeled(Role::Label, true, texto));
+    r.widget_info(|| WidgetInfo::labeled(Role::Label, true, leido(&g)));
     ui.painter().galley(caja.min, g, color);
     r
+}
+
+// --- Lo que se acomoda según lo que mide ---
+
+/// Lo que midió de alto la vez pasada lo que lleva ese `id`: para saber dónde va antes de pintarlo.
+pub fn medido(ctx: &Context, id: Id) -> f32 {
+    ctx.data(|d| d.get_temp(id.with("mide")))
+        .unwrap_or_default()
+}
+
+/// Pinta `contenido` en `caja`, de arriba hacia abajo y sin aire de más, y apunta cuánto midió. Si cambió, el cuadro se repite
+/// antes de verse.
+pub fn a_la_medida(ui: &mut Ui, id: Id, caja: Rect, contenido: impl FnOnce(&mut Ui)) {
+    let mut suyo = ui.new_child(UiBuilder::new().max_rect(caja));
+    suyo.spacing_mut().item_spacing.y = 0.;
+    contenido(&mut suyo);
+    let (ctx, alto) = (ui.ctx(), suyo.min_rect().height());
+    if (medido(ctx, id) - alto).abs() > 0.1 {
+        ctx.data_mut(|d| d.insert_temp(id.with("mide"), alto));
+        ctx.request_discard("cambió lo que mide");
+        otro_cuadro(ctx);
+    }
 }
 
 #[cfg(test)]

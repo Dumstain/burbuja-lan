@@ -13,6 +13,14 @@ fn llega(m: &mut Mesa, enlace: String) {
     m.i.enlace_de_fuera(enlace);
     m.pasar(1.);
 }
+impl Mesa {
+    /// El de una persona que no es de mis amigos; con otro número, es otra.
+    pub(super) fn llega_un_enlace(&mut self, de: u8) {
+        let de = Persona([de; 32]);
+        let enlace = enlace::de_amistad(&de, "X", &Default::default(), Idioma::Es);
+        self.i.enlace_de_fuera(enlace);
+    }
+}
 
 #[test]
 fn dice_de_quien_es() {

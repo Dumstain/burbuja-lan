@@ -7,7 +7,7 @@
 //! use comun::api::Idioma;
 //! let t = textos::para(Idioma::Es);
 //! assert_eq!(t.empezar, "Empezar");
-//! assert_eq!(t.jugar("Cometa"), "Jugar Cometa");
+//! assert_eq!(t.abrir_juego("Cometa"), "Abrir Cometa");
 //! ```
 
 mod problemas;

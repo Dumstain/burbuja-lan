@@ -9,7 +9,7 @@
     {
       "nombre": { "es": "Left 4 Dead 2", "en": "Left 4 Dead 2" },
       "imagen": "left-4-dead-2",
-      "como": { "es": "Tú abres la partida; a tus amigos, su cápsula les abre el juego ya conectado.", "en": "You start the match; its capsule opens the game for your friends, already connected." },
+      "como": { "es": "Uno abre la partida; a los demás, su cápsula les abre el juego ya conectado.", "en": "One of you starts the match; its capsule opens the game for the rest, already connected." },
       "respaldo": "https://help.steampowered.com/en/faqs/view/65A6-0A32-20EF-16E4"
     },
     {

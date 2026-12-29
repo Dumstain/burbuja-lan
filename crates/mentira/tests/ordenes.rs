@@ -475,6 +475,7 @@ fn foto_juego_y_capsula_desde_archivos() {
         Ok(Respuesta::Capsula {
             capsula,
             ya_la_tengo,
+            ..
         }) => (capsula, ya_la_tengo),
         otra => panic!("no enseñó la cápsula: {otra:?}"),
     };
@@ -543,7 +544,7 @@ fn foto_juego_y_capsula_desde_archivos() {
     let Ok(Respuesta::Programa { orden }) = pedir(&m, mirar) else {
         panic!("no enseñó la orden")
     };
-    assert!(orden.contains("servidor.exe"));
+    assert!(orden.ends_with("servidor.exe\" --host 192.168.77.1 --port 27900"));
     // El sí queda recordado: la segunda vez ya no hace falta elegirlo.
     for programa in [Some(programa), None] {
         hacer(
@@ -591,4 +592,8 @@ fn quitar_la_capsula_se_lleva_el_juego_que_puso() {
     hacer(&m, Orden::ElegirJuego("carrera-lunar".into()));
     usar();
     assert_eq!(nombre().as_deref(), Some("Carrera Lunar"));
+    // La cápsula de otro juego trae el suyo, aunque la persona haya elegido uno.
+    hacer(&m, Orden::ElegirJuego("isla-de-cubos".into()));
+    usar();
+    assert_eq!(nombre(), None);
 }

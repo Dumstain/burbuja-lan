@@ -34,6 +34,11 @@ impl Resorte {
         tarda: 0.30,
         freno: 0.74,
     };
+
+    /// Dónde va uno que salió de 0 hacia 1 hace `t` segundos, para movimientos con hora fija.
+    pub fn a_los(self, t: f32) -> f32 {
+        avanzar(self, 0., 0., 1., t.max(0.)).0
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -180,6 +185,12 @@ pub fn cuantos(ctx: &Context) -> usize {
 /// Salida brusca al principio y larga al final (la curva `entra` del diseño), para movimientos con hora fija.
 pub fn entra(t: f32) -> f32 {
     1. - (1. - t.clamp(0., 1.)).powi(4)
+}
+
+/// De 0 a 1 entre dos horas, suave en los dos extremos.
+pub fn entre(desde: f32, hasta: f32, t: f32) -> f32 {
+    let x = ((t - desde) / (hasta - desde)).clamp(0., 1.);
+    x * x * (3. - 2. * x)
 }
 
 #[cfg(test)]

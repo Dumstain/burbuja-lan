@@ -63,6 +63,7 @@ detiene. Nada del video se descarga antes de tocar el botón. Sin JavaScript, el
 Al empezar a bajar, la burbuja de la portada **revienta** en gotas y quedo yo solo flotando, con mis amigos alrededor. La orilla
 blanca de la aplicación asoma abajo (240 de alto) con el título del paso (40), una frase (20) y tres burbujitas que marcan el
 avance. Cada paso ocupa 100 % del alto de desplazamiento y cambia el estado de la escena; los resortes hacen el resto. Subir deshace.
+La frase tiene que caber en tres renglones desde 320 px de ancho, en los dos idiomas: en teléfono el agua tapa el cuarto.
 
 1. **Abre tu burbuja.** La burbuja crece desde mí y salpica. *Es un botón. Tu computadora se vuelve el punto de encuentro,
    sin rentar un servidor.*
@@ -70,8 +71,8 @@ avance. Cada paso ocupa 100 % del alto de desplazamiento y cambia el estado de l
    Si no, el mismo enlace les dice cómo bajarla.* Los tres están adentro antes de 1.8 s. Antes de que entren sale de mí el **recado** (0.8 s): una tarjeta de chat (de 74 de alto y del ancho de su frase, 250 o más; 210 en
    teléfono) con la tarjeta de la invitación recortada al cuadrado, como la enseña WhatsApp, «Faltas tú.» y la marca. Se deja leer un momento, vuela en arco hasta quien está afuera a la derecha
    y se encoge al llegar. Con menos movimiento no sale.
-3. **Abran el juego.** Con todos adentro (quien falte entra de inmediato), aparece la cápsula del juego y la luz corre por los hilos. *Si tiene modo LAN o red local, la partida aparece
-   sola en la lista de todos.*
+3. **Abran el juego.** Con todos adentro (quien falte entra de inmediato), aparece la cápsula del juego y la luz corre por los hilos. *Cualquiera puede alojar la partida. En modo LAN
+   o red local, aparece sola en la lista de todos.*
 
 Quien todavía está afuera se ve afuera: espera y se acerca entero dentro de la pantalla, debajo de la barra y sin que lo tape la burbuja (`asomar` en `escena/estados.js`). En horizontal, la margarita
 espera a la izquierda y el pez y la mariposa a la derecha; en vertical, uno a cada lado y la mariposa arriba, al centro, y la burbuja deja ese lugar libre debajo de la barra. Si no caben, se ven más chicos. Quien no alcanzó a verse en la portada aparece ya en su lugar de espera.
@@ -133,7 +134,7 @@ si el navegador tiene `animation-timeline: view()`, sube y se endereza al asomar
 - **Cápsulas para los juegos que piden más.** Título y texto arriba; abajo, un pedazo de la cápsula de Minecraft Java en una placa de vidrio oscuro y la ventana a 17:20. Solo
   nombre, juego, puertos y un paso, el de los invitados, en inglés y en español: se entiende de un vistazo y no hay que recorrerlo. Es igual en los dos idiomas de la página. Debajo de la placa: *Minecraft funciona sin ella: su cápsula te va diciendo los pasos.* Enlace: *Cómo hacer una cápsula*, a la guía en el idioma de la página.
 - **Tu conexión, sin letra chica.** El dibujo que se toca, abajo.
-- **Preguntas.** `details`, con la primera abierta: en qué computadoras funciona; luego en qué se diferencia de Hamachi, Radmin VPN, ZeroTier o Tailscale, si todos la tienen que instalar, el aviso de Windows, el módem, cuánta gente cabe, el permiso de administrador, quien no puede
+- **Preguntas.** `details`, con la primera abierta: en qué computadoras funciona; luego en qué se diferencia de Hamachi, Radmin VPN, ZeroTier o Tailscale, si todos la tienen que instalar, el aviso de Windows, el módem, cuánta gente cabe, quién aloja la partida, el permiso de administrador, quien no puede
   conectarse directo y qué se guarda. Las respuestas están en `pagina/src/textos/es.js` y `en.js`, y aquí no se copian: tienen que decir lo que la aplicación hace hoy.
 
 **Por dentro.** Amigos, Escudo y cápsulas llevan debajo de su texto una gota de vidrio y una sola línea (17 px) con lo que hace la tecnología: dónde vive tu lista de amigos, que el Escudo es como la membrana de
@@ -160,7 +161,8 @@ La misma ola, pero lo que se retira es agua honda. La escena pasa a la noche. Au
 - Línea chica: versión, fecha y «Ver huellas» (abre los SHA-256 con botón de copiar).
 - Pie: Código en GitHub · Hacer una cápsula · Reportar un problema · Privacidad (`docs/privacidad.md`) · Licencia MIT · Burbuja LAN no trae juegos ni tiene relación con sus compañías.
 
-**El video grande es opcional.** Si `pagina/src/datos/videos.json` no trae `trailer`, no salen «Ver el video» ni su ventana y la página se puede publicar igual; al agregarlo vuelven solos.
+**El video grande y el de las cápsulas son opcionales.** Si `pagina/src/datos/videos.json` no trae `trailer`, no salen «Ver el video» ni su ventana; si no trae `capsula`, lo dicho de las cápsulas queda a un lado de
+la placa. La página se puede publicar igual y al agregarlos vuelven solos: mejor sin video que con uno que enseña pantallas que ya cambiaron.
 
 ## Sonido
 
@@ -227,7 +229,8 @@ con otro nombre pide la nueva.
   cuando ya pintó. Meta: contenido principal visible en menos de 2 s en una conexión normal, sin saltos de diseño.
 - Videos cortos H.264 y AV1 de 1770×1140 (se enseñan a 1180×760), 30 cuadros, menos de 1.5 MB cada uno, con su imagen fija, uno por idioma. El trailer es de
   1920×1080 a 60 cuadros con sonido, menos de 20 MB. Una función de Pages (`functions/video/[[ruta]].js`) contesta `206` porque Safari lo exige; usa el
-  caché de Cloudflare, que ya sabe cortar pedazos, para no cargar el archivo entero en cada petición.
+  caché de Cloudflare, que ya sabe cortar pedazos, para no cargar el archivo entero en cada petición. Cada dirección se guarda un día, así que lleva
+  la huella de su archivo (`?v=`, `pagina/src/datos/video.js`): uno vuelto a grabar se ve en cuanto se publica.
 - Publicación: `wrangler pages deploy dist --project-name burbuja-lan`. Sin complementos de Astro: el mapa del sitio es una ruta propia.
 - Descargas desde GitHub Releases con versión fija, tamaño y SHA-256 escritos al compilar (`release.json`).
 - CSP sin `unsafe-inline`, sin nada de terceros: ni letras, ni analíticas, ni CDN.

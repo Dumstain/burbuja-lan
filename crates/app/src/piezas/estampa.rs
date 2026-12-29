@@ -14,7 +14,7 @@ pub fn estampa(p: &Painter, caja: Rect, radio: f32, (textura, mide): Imagen) {
 }
 
 /// Qué parte de una imagen de medida `m` llena una caja de medida `c` sin estirarse.
-fn recorte(m: Vec2, c: Vec2) -> Rect {
+pub(super) fn recorte(m: Vec2, c: Vec2) -> Rect {
     let k = (c.x / m.x).max(c.y / m.y);
     Rect::from_center_size(pos2(0.5, 0.5), vec2(c.x / (m.x * k), c.y / (m.y * k)))
 }

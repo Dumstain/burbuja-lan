@@ -25,7 +25,7 @@ pub mod medida {
     pub const FOCO: f32 = 3.;
 }
 
-const fn hex(c: u32) -> Color32 {
+pub const fn hex(c: u32) -> Color32 {
     Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8)
 }
 
@@ -52,6 +52,8 @@ pub struct Colores {
     pub clara: Color32,
     pub bien: Color32,
     pub ojo: Color32,
+    /// El ámbar de los dibujos: lo que sale del vidrio de una cápsula. Para letra es muy claro; ahí va `ojo`.
+    pub miel: Color32,
     pub mal: Color32,
     pub rotulo: Color32,
     /// Lo que va detrás de un rótulo para que se lea sobre cualquier fondo.
@@ -83,6 +85,7 @@ impl Colores {
             clara: hex(0xd5f1fc),
             bien: hex(0x3a7d22),
             ojo: hex(0x8a5a05),
+            miel: hex(0xd2930f),
             mal: hex(0xad3a24),
             rotulo: hex(0x12384f),
             niebla: con(blanco, 0.55),
@@ -109,6 +112,7 @@ impl Colores {
             clara: hex(0x174a66),
             bien: hex(0x9be07c),
             ojo: hex(0xffd27a),
+            miel: hex(0xffcf70),
             mal: hex(0xffa793),
             rotulo: hex(0xf2fbff),
             niebla: con(hex(0x041424), 0.5),
@@ -144,6 +148,7 @@ impl Colores {
             clara: m(d.clara, n.clara),
             bien: m(d.bien, n.bien),
             ojo: m(d.ojo, n.ojo),
+            miel: m(d.miel, n.miel),
             mal: m(d.mal, n.mal),
             rotulo: m(d.rotulo, n.rotulo),
             niebla: m(d.niebla, n.niebla),

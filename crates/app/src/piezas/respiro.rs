@@ -8,11 +8,46 @@ const RESPIRO: f64 = 0.6;
 
 /// Ya pasó el respiro contado desde esa hora. Si no, pide el cuadro en que termina.
 pub fn ya_respiro(ctx: &Context, desde: f64) -> bool {
-    let falta = desde + RESPIRO - ctx.time();
+    ya_paso(ctx, desde, RESPIRO)
+}
+
+/// Lo mismo, con otro plazo.
+pub fn ya_paso(ctx: &Context, desde: f64, plazo: f64) -> bool {
+    let falta = desde + plazo - ctx.time();
     if falta > 0. {
         ctx.request_repaint_after_secs(falta as f32);
     }
     falta <= 0.
+}
+
+/// Lo de `id` va a cambiar porque la persona lo pidió, y mientras tanto estuvo apagado: en cuanto cambie, contesta.
+pub(super) fn sin_respiro(ctx: &Context, id: Id) {
+    ctx.data_mut(|d| d.remove::<(String, f64)>(id));
+}
+
+/// Lo de `id`, que no se mueve de su lugar, acaba de cambiar de texto: quien ya iba a tocarlo quería lo de antes.
+pub fn recien_cambio(ctx: &Context, id: Id, texto: &str) -> bool {
+    let antes = ctx.data(|d| d.get_temp::<(String, f64)>(id));
+    let desde = match antes {
+        Some((mismo, desde)) if mismo == texto => desde,
+        Some(_) => ctx.time(),
+        None => f64::NEG_INFINITY,
+    };
+    ctx.data_mut(|d| d.insert_temp(id, (texto.to_owned(), desde)));
+    !ya_respiro(ctx, desde)
+}
+
+/// Dibuja unos botones que cambian donde están: con otro `oficio` miden otra cosa y uno queda en el lugar de otro. Recién
+/// cambiados no contestan, porque quien ya iba a tocarlos quería lo de antes.
+pub fn cambiantes<R>(
+    ui: &mut Ui,
+    lugar: Id,
+    oficio: &str,
+    contenido: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    let ctx = ui.ctx().clone();
+    let cambio = recien_cambio(&ctx, lugar, oficio);
+    sin_contestar(&ctx, cambio, || contenido(ui))
 }
 
 fn id_calma() -> Id {
@@ -40,7 +75,7 @@ pub(super) fn en_calma<R>(ctx: &Context, calma: bool, contenido: impl FnOnce() -
 }
 
 /// Igual, sin que se note: para lo que nadie alcanza a leer antes de que conteste.
-pub(super) fn sin_contestar<R>(ctx: &Context, calma: bool, contenido: impl FnOnce() -> R) -> R {
+pub fn sin_contestar<R>(ctx: &Context, calma: bool, contenido: impl FnOnce() -> R) -> R {
     con_calma(ctx, calma.then_some(Calma::Callada), contenido)
 }
 
@@ -51,16 +86,6 @@ fn con_calma<R>(ctx: &Context, calma: Option<Calma>, contenido: impl FnOnce() ->
     let r = contenido();
     ctx.data_mut(|d| d.insert_temp(id_calma(), antes));
     r
-}
-
-/// Una pregunta tapa esa [`lista_con_respiro`]: cuando vuelva a verse, el respiro se cuenta desde que se quitó la pregunta.
-pub fn tapar_lista(ctx: &Context, id: Id) {
-    let ahora = ctx.time();
-    ctx.data_mut(|d| {
-        if let Some(l) = d.get_temp::<Lista>(id) {
-            d.insert_temp(id, Lista { desde: ahora, ..l });
-        }
-    });
 }
 
 #[derive(Clone, Copy)]

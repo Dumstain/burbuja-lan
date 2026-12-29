@@ -1,6 +1,9 @@
 //! Fotos de personas y portadas de juegos como texturas. Se leen en otro hilo, con límites, y las que llevan más tiempo sin
-//! verse se sueltan al pasar del tope de memoria.
-use crate::{piezas::Cara, tema::otro_cuadro};
+//! verse se sueltan al pasar del tope de memoria. En ese hilo también se abre el vidrio de las cápsulas, que ese sí se queda.
+use crate::{
+    piezas::{Cara, capsula},
+    tema::otro_cuadro,
+};
 use comun::api::{Figura, Foto, Motor};
 use eframe::egui::{
     ColorImage, Context, TextureFilter, TextureHandle, TextureId, TextureOptions, Vec2, vec2,
@@ -29,6 +32,8 @@ enum Que {
     Figura(Figura, Talla),
     Persona([u8; 32], Talla),
     Juego(PathBuf),
+    /// El de las cápsulas.
+    Vidrio,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Talla {
@@ -49,6 +54,8 @@ impl Que {
             Que::Figura(_, Talla::Grande) | Que::Persona(_, Talla::Grande) => LADO_GRANDE,
             Que::Figura(_, Talla::Chica) | Que::Persona(_, Talla::Chica) => LADO_CHICA,
             Que::Juego(_) => LADO_PORTADA,
+            // Viene a su medida.
+            Que::Vidrio => u32::MAX,
         }
     }
 }
@@ -129,6 +136,9 @@ impl Caras {
         while let Ok((que, imagen)) = self.llega.try_recv() {
             self.guardar(que, imagen);
         }
+        if capsula::por_traer(&self.ctx) {
+            self.pedir(Que::Vidrio, || Some(PathBuf::new()));
+        }
         let mut total: usize = self.fichas.values().map(Ficha::bytes).sum();
         while total > TOPE {
             let vieja = self
@@ -165,10 +175,17 @@ impl Caras {
         } else {
             let (ancho, alto) = imagen.dimensions();
             let medida = [ancho as usize, alto as usize];
-            let color = ColorImage::from_rgba_unmultiplied(medida, imagen.as_raw());
+            let color = match que {
+                Que::Vidrio => ColorImage::from_rgba_premultiplied(medida, imagen.as_raw()),
+                _ => ColorImage::from_rgba_unmultiplied(medida, imagen.as_raw()),
+            };
             // Se ven más chicas que la imagen: sin niveles intermedios salen granuladas.
             let suave = TextureOptions::LINEAR.with_mipmap_mode(Some(TextureFilter::Linear));
             let textura = self.ctx.load_texture(format!("{que:?}"), color, suave);
+            if que == Que::Vidrio {
+                self.fichas.remove(&que);
+                return capsula::llego(&self.ctx, textura);
+            }
             Lista {
                 imagen: Imagen::Textura(textura, vec2(ancho as f32, alto as f32)),
                 // Con sus niveles.
@@ -245,6 +262,7 @@ fn leer(que: &Que, ruta: &Path) -> Option<RgbaImage> {
     let datos = match que {
         Que::Figura(f, _) => figura(*f).to_vec(),
         Que::Persona(..) | Que::Juego(_) => archivo(ruta)?,
+        Que::Vidrio => return capsula::armar(),
     };
     let lado = que.lado();
     let mut lector = ImageReader::new(Cursor::new(datos))

@@ -4,10 +4,10 @@ use anyhow::anyhow;
 use app::{
     aplicacion::vestir,
     estudio::Estudio,
-    iconos::{self, Icono},
     letra::{self, Peso},
+    piezas::capsula,
     tema::Colores,
-    vidrio::{Vidrio, sombras_de_hoja},
+    vidrio::Vidrio,
 };
 use eframe::{
     egui::{
@@ -163,34 +163,18 @@ impl Rotulista {
         })
     }
 
-    /// El icono de un archivo de cápsula con su nombre, para colgarlo del cursor. Su caja se cuenta desde la punta.
-    pub fn archivo(&mut self, e: &Estudio, nombre: &str) -> anyhow::Result<Estampa> {
-        const MEDIDA: Vec2 = vec2(300., 230.);
-        let (c, vidriera) = (Colores::dia(), e.vidriera().clone());
-        let marco = self.estampar(e, MEDIDA, &c, |p| {
-            let hoja = Rect::from_center_size(pos2(150., 90.), vec2(88., 108.));
-            Vidrio {
-                filo: (1.5, c.canto),
-                linea: (0., 1., c.linea),
-                sombras: sombras_de_hoja(c.sombra),
-                ..Vidrio::liso(18., c.porcelana)
-            }
-            .pintar(p, &vidriera, hoja);
-            iconos::pintar(p, Icono::Capsula, hoja.center(), 50., 2., c.agua);
-            let trabajo = letra::trabajo(nombre, Peso::Media.id(25.), c.tinta, 280., 1);
-            let texto = p.layout_job(trabajo);
-            let caja = Rect::from_center_size(pos2(150., 180.), texto.size() + vec2(28., 6.));
-            Vidrio {
-                sombras: sombras_de_hoja(c.sombra),
-                ..Vidrio::liso(20., c.porcelana)
-            }
-            .pintar(p, &vidriera, caja);
-            let donde = caja.center() - texto.size() / 2. + vec2(0., letra::ajuste_optico(25.));
-            p.galley(donde, texto, c.tinta);
+    /// El archivo de una cápsula, con el dibujo de la aplicación, `talla` veces más grande que como lo lleva un cursor. Su caja se cuenta
+    /// desde la punta; el archivo queda con su centro a `cuelga` de ella.
+    pub fn archivo(&mut self, e: &Estudio, talla: f32, cuelga: Vec2) -> anyhow::Result<Estampa> {
+        // Lo mismo que mide el de la hoja «Suéltala…»: ahí se junta con él.
+        let ancho = 75. * talla;
+        let medida = Vec2::splat(2. * ancho);
+        let marco = self.estampar(e, medida, &Colores::dia(), |p| {
+            capsula::archivo(p, (medida / 2.).to_pos2(), ancho);
         })?;
         Ok(Estampa {
             marco,
-            caja: Rect::from_min_size(pos2(-150. + 34., -90. + 46.), MEDIDA),
+            caja: Rect::from_center_size(cuelga.to_pos2(), medida),
             de: 0.,
             a: 0.,
         })

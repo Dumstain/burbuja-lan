@@ -1,14 +1,15 @@
 //! Lo que el motor de mentira sabe, y lo que pasa dentro de una sala.
 use crate::{
     agenda::{Accion, Agenda},
+    capsulas,
     datos::{self, HORA_BASE, Persona},
 };
 use comun::{
     Id,
     api::{
-        Camino, Capsula, CapsulaEnSala, ClaseCapsula, Entrada, Escudo, Estado, EstadoServidor,
-        Fase, Hora, Idioma, JuegoEnSala, Miembro, Motivo, Paso, Permiso, Presencia, Puerta, Sala,
-        Suceso,
+        Aloja, Camino, Capsula, CapsulaEnSala, ClaseCapsula, Entrada, Escudo, Estado,
+        EstadoServidor, Fase, Hora, Idioma, JuegoEnSala, Miembro, Motivo, Paso, Permiso, Presencia,
+        Puerta, Reparto, Sala, Suceso,
     },
 };
 use std::{collections::HashMap, net::Ipv4Addr, path::PathBuf, sync::Arc, time::Duration};
@@ -31,8 +32,10 @@ pub(crate) struct Mundo {
     pub enlaces: u32,
     /// El juego de la sala lo puso la cápsula y la persona no lo ha elegido.
     pub juego_de_capsula: bool,
-    /// La última cápsula que se miró: solo esa se puede instalar.
-    pub mirada: Option<(PathBuf, Capsula)>,
+    /// La cápsula de la sala, entera: también la que solo tiene quien abrió la burbuja.
+    pub capsula: Option<Capsula>,
+    /// La última cápsula que se miró: solo esa se puede instalar. Sin ruta, es la que me ofrecen.
+    pub mirada: Option<(Option<PathBuf>, Capsula)>,
 }
 
 impl Mundo {
@@ -44,6 +47,7 @@ impl Mundo {
 
     pub(crate) fn publicar(&mut self) {
         self.respirar();
+        self.deducir();
         if self.estado != *self.foto {
             self.estado.version = self.estado.version.max(self.foto.version) + 1;
             self.foto = Arc::new(self.estado.clone());
@@ -111,6 +115,50 @@ impl Mundo {
         }
     }
 
+    /// Lo que sale de quién aloja, y de los juegos y las cápsulas que tengo.
+    fn deducir(&mut self) {
+        let (yo, en) = (self.estado.yo.id, self.en_ingles());
+        for c in self.estado.capsulas.iter_mut().chain(&mut self.capsula) {
+            c.falta_juego = capsulas::falta_juego(c, &self.estado.juegos);
+        }
+        let Some(sala) = &mut self.estado.sala else {
+            return;
+        };
+        let mias = &self.estado.capsulas;
+        let la_tengo = |c: &&Capsula| mias.iter().any(|x| x.id == c.id);
+        let puedo = puedo_alojar(sala);
+        // Al que ya está abierto no hay cómo decirle que aloja.
+        let cierra = sala.juego.as_ref().is_some_and(|j| j.abierto)
+            && (self.capsula.as_ref().filter(la_tengo)).is_some_and(aloja_al_abrir);
+        (sala.puedo_alojar, sala.cierra_para_alojar) = (puedo && !cierra, puedo && cierra);
+        let (Some(puesta), Some(capsula)) = (&mut sala.capsula, &self.capsula) else {
+            return;
+        };
+        if mias.contains(capsula) {
+            sala.oferta = None;
+        }
+        let dentro = |id: &Id| sala.gente.iter().any(|m| m.id == *id);
+        if let Some(r) = &mut puesta.reparto {
+            r.tienen.retain(dentro);
+            r.no_pueden.retain(dentro);
+        }
+        // Mientras nadie aloja, los datos son los de quien abrió la burbuja.
+        let quien = sala.aloja.map_or(sala.anfitrion, |a| a.quien);
+        let suyo = sala.gente.iter().find(|m| m.id == quien);
+        let (nombre, ip) =
+            suyo.map_or((&sala.nombre_anfitrion, Self::ip(1)), |m| (&m.nombre, m.ip));
+        puesta.pasos = pasos(capsula, (quien != yo).then_some((nombre, ip)), en);
+        puesta.entrada = if !capsula.directa {
+            Entrada::PorPasos
+        } else if !la_tengo(&capsula) {
+            Entrada::FaltaCapsula
+        } else if quien == yo {
+            Entrada::PorPasos
+        } else {
+            Entrada::Directa
+        };
+    }
+
     // --- Sala ---
 
     pub(crate) fn octeto(&mut self, id: Id) -> u8 {
@@ -144,9 +192,13 @@ impl Mundo {
             invitados: Vec::new(),
             enlace: None,
             juego: None,
+            aloja: None,
+            puedo_alojar: false,
+            cierra_para_alojar: false,
             listo: false,
             escudo: Escudo::default(),
             capsula: None,
+            oferta: None,
             ocultando_ip: self.estado.ajustes.ocultar_ip,
         }
     }
@@ -261,6 +313,10 @@ impl Mundo {
         self.suceder(Suceso::Entro(p.id()));
         self.dentro_de(400, Accion::Conectar(p.id()));
         self.dentro_de(900, Accion::Tarjeta(p.id()));
+        // Si ya compartí la cápsula, también le llega.
+        if self.reparto().is_some_and(|r| r.ofrecida) {
+            self.dentro_de(4_000, Accion::Instala(p.id()));
+        }
     }
 
     pub(crate) fn miembro(&mut self, id: Id) -> Option<&mut Miembro> {
@@ -321,6 +377,10 @@ impl Mundo {
         if sala.gente.len() == antes {
             return false;
         }
+        if sala.aloja.take_if(|a| a.quien == id).is_some() {
+            sala.juego.iter_mut().for_each(|j| j.en_marcha = false);
+            self.agenda.olvidar(|a| matches!(a, Accion::Contesta));
+        }
         self.presencia(id, Presencia::Despierto);
         // Quien sacaron no puede volver con el enlace que tenía.
         self.enlaces += 1;
@@ -349,6 +409,7 @@ impl Mundo {
             }
         }
         self.octetos.clear();
+        self.capsula = None;
         self.estado.problema = None;
         self.suceder(Suceso::Revento { por: None });
     }
@@ -374,7 +435,7 @@ impl Mundo {
         self.agenda.olvidar(Accion::de_partida);
         self.juego_de_capsula = false;
         if let Some(sala) = &mut self.estado.sala {
-            sala.juego = Some(juego);
+            (sala.juego, sala.aloja) = (Some(juego), None);
             sala.listo = false;
             for m in &mut sala.gente {
                 (m.listo, m.jugando) = (false, false);
@@ -382,26 +443,48 @@ impl Mundo {
         }
     }
 
-    pub(crate) fn a_jugar(&mut self) {
-        let Some(sala) = &mut self.estado.sala else {
+    /// Empieza a alojar la partida. El primero que lo pide gana: si ya hay alguien, no cambia nada.
+    pub(crate) fn aloja(&mut self, quien: Id) {
+        let Some(sala) = self.estado.sala.as_mut().filter(|s| s.aloja.is_none()) else {
             return;
         };
         let Some(juego) = &mut sala.juego else { return };
         juego.en_marcha = true;
+        sala.aloja = Some(Aloja {
+            quien,
+            lista: false,
+        });
         let ids: Vec<Id> = sala.gente.iter().map(|m| m.id).collect();
+        self.suceder(Suceso::Aloja(quien));
         self.suceder(Suceso::AJugar);
         for (i, id) in ids.into_iter().enumerate() {
             self.dentro_de(1_200 + 400 * i as u64, Accion::Jugando(id));
+        }
+        if quien != self.estado.yo.id {
+            self.dentro_de(3_000, Accion::Contesta);
+        }
+    }
+
+    /// El juego de quien aloja ya contesta: se puede entrar.
+    pub(crate) fn contesta(&mut self) {
+        if let Some(a) = self.estado.sala.as_mut().and_then(|s| s.aloja.as_mut()) {
+            a.lista = true;
         }
     }
 
     /// El juego está abierto en esta PC, y el escudo ve su puerta.
     pub(crate) fn abrir_juego(&mut self) {
+        let yo = self.estado.yo.id;
         let Some(sala) = &mut self.estado.sala else {
             return;
         };
         let Some(juego) = &mut sala.juego else { return };
         (juego.abierto, juego.abriendo) = (true, false);
+        // Sin la cápsula no se sabe cuándo creo la partida.
+        let falta = |c: &CapsulaEnSala| c.entrada == Entrada::FaltaCapsula;
+        if let Some(a) = sala.aloja.as_mut().filter(|a| a.quien == yo) {
+            a.lista = !sala.capsula.as_ref().is_some_and(falta);
+        }
         let puerta = Puerta {
             puerto: 27015,
             udp: true,
@@ -420,69 +503,93 @@ impl Mundo {
         }
     }
 
-    /// La cápsula puesta en la sala, con los pasos que le tocan a mi papel.
-    pub(crate) fn capsula_de_sala(&self, id: &str) -> Option<CapsulaEnSala> {
-        let capsula = self.estado.capsulas.iter().find(|c| c.id == id)?;
-        let sala = self.estado.sala.as_ref()?;
-        let ip_anfitrion = Self::ip(1).to_string();
-        let en = self.en_ingles();
-        let paso = |texto: String, copiar: Option<&str>| Paso {
-            texto,
-            copiar: copiar.map(Into::into),
+    /// Pone la cápsula en la sala. Sus pasos y cómo se entra salen de quién aloje: los llena [`Mundo::deducir`].
+    pub(crate) fn poner_en_sala(&mut self, capsula: Capsula) {
+        let Some(sala) = &mut self.estado.sala else {
+            return;
         };
-        let (nombre, quien) = (&capsula.nombre, &sala.nombre_anfitrion);
-        let mut pasos = vec![if sala.soy_anfitrion {
-            paso(
-                if en {
-                    format!("Open {nombre}, go to Multiplayer, LAN, and create the match.")
-                } else {
-                    format!("Abre {nombre}, entra a Multijugador, LAN, y crea la partida.")
-                },
-                None,
-            )
-        } else {
-            paso(
-                if en {
-                    format!("Go to Multiplayer, LAN, and pick {quien}'s match.")
-                } else {
-                    format!("Entra a Multijugador, LAN, y elige la partida de {quien}.")
-                },
-                Some(&ip_anfitrion),
-            )
-        }];
         let servidor =
             (capsula.clase != ClaseCapsula::Receta).then_some(EstadoServidor::Encendiendo);
-        if servidor.is_some() {
-            pasos.push(paso(
-                if en {
-                    "If the game asks for a server, paste this address.".into()
-                } else {
-                    "Si el juego pide un servidor, pega esta dirección.".into()
-                },
-                Some(&ip_anfitrion),
-            ));
-        }
-        let directa = capsula.permisos.iter().any(|p| match p {
-            Permiso::Argumentos { lineas } => {
-                lineas.iter().any(|l| l.contains(datos::IP_DEL_ANFITRION))
-            }
-            _ => false,
-        });
-        Some(CapsulaEnSala {
+        let mia = sala.soy_anfitrion;
+        sala.capsula = Some(CapsulaEnSala {
             id: capsula.id.clone(),
             nombre: capsula.nombre.clone(),
-            pasos,
-            entrada: if directa && !sala.soy_anfitrion {
-                Entrada::Directa
-            } else {
-                Entrada::PorPasos
-            },
+            pasos: Vec::new(),
+            entrada: Entrada::default(),
             servidor,
-            registro: if sala.soy_anfitrion && servidor.is_some() {
+            registro: if mia && servidor.is_some() {
                 vec!["Escuchando en 28900".into()]
             } else {
                 Vec::new()
             },
-        })
+            reparto: (mia && !capsula.incluida).then(Reparto::default),
+        });
+        if let Some(j) = &mut sala.juego {
+            j.capsula = Some(capsula.id.clone());
+        }
+        self.capsula = Some(capsula);
     }
+
+    pub(crate) fn reparto(&mut self) -> Option<&mut Reparto> {
+        let puesta = self.estado.sala.as_mut()?.capsula.as_mut()?;
+        puesta.reparto.as_mut()
+    }
+}
+
+/// Nadie aloja y tengo el juego. El servidor de una cápsula corre en la PC de quien abrió la burbuja: ahí solo aloja esa persona.
+pub(crate) fn puedo_alojar(sala: &Sala) -> bool {
+    let sin_servidor = sala.capsula.as_ref().is_none_or(|c| c.servidor.is_none());
+    sala.aloja.is_none()
+        && sala.juego.as_ref().is_some_and(|j| j.mio.is_some())
+        && (sala.soy_anfitrion || (sala.fase == Fase::Abierta && sin_servidor))
+}
+
+/// Quien aloja lo es desde que abre su juego.
+fn aloja_al_abrir(capsula: &Capsula) -> bool {
+    let lineas = capsula.permisos.iter().filter_map(|p| match p {
+        Permiso::Argumentos { lineas } => Some(lineas),
+        _ => None,
+    });
+    capsula.clase == ClaseCapsula::Receta
+        && lineas
+            .flatten()
+            .any(|l| !l.contains(capsulas::IP_DEL_ANFITRION))
+}
+
+/// Qué hacer en el juego. `con`: el nombre y la dirección de quien aloja, o nadie si la partida la creo yo.
+fn pasos(capsula: &Capsula, con: Option<(&String, Ipv4Addr)>, en: bool) -> Vec<Paso> {
+    let nombre = &capsula.nombre;
+    let paso = |texto: String, copiar: Option<Ipv4Addr>| Paso {
+        texto,
+        copiar: copiar.map(|ip| ip.to_string()),
+    };
+    let mut pasos = vec![match con {
+        None if en => paso(
+            format!("Open {nombre}, go to Multiplayer, LAN, and create the match."),
+            None,
+        ),
+        None => paso(
+            format!("Abre {nombre}, entra a Multijugador, LAN, y crea la partida."),
+            None,
+        ),
+        Some((quien, ip)) if en => {
+            let quien = if quien.is_empty() { "someone" } else { quien };
+            let texto = format!("Go to Multiplayer, LAN, and pick {quien}'s match.");
+            paso(texto, Some(ip))
+        }
+        Some((quien, ip)) => {
+            let quien = if quien.is_empty() { "alguien" } else { quien };
+            let texto = format!("Entra a Multijugador, LAN, y elige la partida de {quien}.");
+            paso(texto, Some(ip))
+        }
+    }];
+    if capsula.clase != ClaseCapsula::Receta {
+        let texto = if en {
+            "If the game asks for a server, paste this address."
+        } else {
+            "Si el juego pide un servidor, pega esta dirección."
+        };
+        pasos.push(paso(texto.into(), Some(Mundo::ip(1))));
+    }
+    pasos
 }

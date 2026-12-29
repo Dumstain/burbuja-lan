@@ -32,7 +32,7 @@ pub struct Oferta {
     pub icono: Icono,
     pub texto: String,
     /// Sin él solo cuenta cómo va algo, y cerrarlo lo cancela.
-    pub boton: Option<&'static str>,
+    pub boton: Option<String>,
     pub cerrar: &'static str,
 }
 
@@ -246,8 +246,8 @@ impl Aviso {
         let antes = if icono.is_some() { 52. } else { 24. };
         let boton = self.oferta.as_ref().map(|o| {
             let peso = Peso::Media;
-            o.boton.map_or(0., |b| {
-                let g = renglon_de(&pintor, b, peso, letra::TEXTO, color, 200.);
+            o.boton.as_ref().map_or(0., |b| {
+                let g = renglon_de(&pintor, b, peso, letra::TEXTO, color, 360.);
                 g.size().x + 32.
             })
         });
@@ -299,6 +299,7 @@ impl Aviso {
             en_calma(ctx, !leido, || {
                 let acepta = o
                     .boton
+                    .as_ref()
                     .is_some_and(|b| accion(ui, &e, si, self.id.with("si"), vivo, b));
                 let mut hijo = ui.new_child(UiBuilder::new().max_rect(no));
                 let equis = Redondo::nuevo(o.cerrar, Icono::Cerrar).id(self.id.with("no"));

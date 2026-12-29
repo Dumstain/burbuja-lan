@@ -4,6 +4,8 @@
 //! cargo run --release -p app --no-default-features --features estudio --example video -- NOMBRE es|en CARPETA [desde hasta cada]
 //! ```
 //! `NOMBRE`: trailer, casa, casa-telefono, escudo o capsula. Deja el video sin sonido y, al lado, `NOMBRE-IDIOMA.sonidos.json`.
+//! Para el video de presentación, `toma-…` y `foto-…` (ver `presentacion.rs`): cuadros sueltos y fotos, sin cursor.
+//! Las portadas oficiales salen de la carpeta que diga `BURBUJA_PORTADAS`.
 //! Con los tres números no graba: guarda como imagen un cuadro cada tantos segundos, para revisar.
 mod camara;
 mod compositor;
@@ -12,10 +14,12 @@ mod cursor;
 mod curva;
 mod director;
 mod portadas;
+mod presentacion;
 #[cfg(test)]
 mod pruebas;
 mod rodaje;
 mod rotulista;
+mod secuencias;
 mod trailer;
 
 use anyhow::{Context as _, bail};
@@ -24,7 +28,7 @@ use std::path::Path;
 
 fn main() -> anyhow::Result<()> {
     let a: Vec<String> = std::env::args().skip(1).collect();
-    let uso = "se usa así: video trailer|casa|casa-telefono|escudo|capsula es|en CARPETA [desde hasta cada]";
+    let uso = "se usa así: video trailer|casa|casa-telefono|escudo|capsula|toma-…|foto-… es|en CARPETA [desde hasta cada]";
     let (nombre, marca, carpeta) = match a.as_slice() {
         [n, i, c, ..] => (n.as_str(), i.as_str(), Path::new(c)),
         _ => bail!(uso),
@@ -46,7 +50,8 @@ fn main() -> anyhow::Result<()> {
         "casa-telefono" => cortos::casa(true)?,
         "escudo" => cortos::escudo(idioma)?,
         "capsula" => cortos::capsula(idioma, carpeta)?,
-        _ => bail!(uso),
+        _ => presentacion::obra(nombre, idioma)?.context(uso)?,
     };
+    let nombre = nombre.trim_start_matches("foto-");
     rodaje::grabar(obra, idioma, &format!("{nombre}-{marca}"), carpeta, muestra)
 }

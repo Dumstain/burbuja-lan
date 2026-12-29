@@ -18,7 +18,7 @@ fn copias(carpeta: &Carpeta, cuales: &[&str]) -> Vec<PathBuf> {
     cuales.iter().map(copia).collect()
 }
 
-fn tiene(m: &Mesa, id: &str) -> bool {
+pub fn tiene(m: &Mesa, id: &str) -> bool {
     m.estado().capsulas.iter().any(|c| c.id == id)
 }
 
@@ -27,10 +27,18 @@ impl Mesas {
     #[track_caller]
     fn pregunta_por(&mut self, ruta: &Path) {
         self.espera(ANA, &format!("la pregunta de {ruta:?}"), |m| {
-            let puesta = m.i.memoria.por_instalar.as_ref();
-            m.hoja() == Some(Hoja::InstalarCapsula) && puesta.is_some_and(|p| p.ruta == ruta)
+            let puesta = (m.i.memoria.por_instalar.as_ref()).and_then(|p| p.ruta());
+            m.hoja() == Some(Hoja::InstalarCapsula) && puesta.is_some_and(|p| p == ruta)
         });
         self.pasar(Duration::from_millis(700));
+    }
+    /// Recién instalada se abre su hoja, con las demás debajo. Las cierra.
+    #[track_caller]
+    pub fn dejar_la_instalada(&mut self, i: usize) {
+        self.espera(i, "verla de cerca", |m| m.hoja() == Some(Hoja::UnaCapsula));
+        self[i].tecla(Key::Escape);
+        self.espera(i, "ver las demás", |m| m.hoja() == Some(Hoja::Juegos));
+        self.cerrar_hoja(i);
     }
 }
 
@@ -54,8 +62,7 @@ fn dos_seguidas_se_preguntan_y_se_instalan_las_dos() {
     assert!(tiene(&m[ANA], "una") && !tiene(&m[ANA], "otra"));
     m.tocar(ANA, t.instalar);
     m.espera(ANA, "tener las dos", |m| tiene(m, "otra"));
-    m.espera(ANA, "ver la lista", |m| m.hoja() == Some(Hoja::Juegos));
-    m.cerrar_hoja(ANA);
+    m.dejar_la_instalada(ANA);
     m.todo_en_calma("con las dos instaladas");
     m[ANA].motor.apagar();
 }

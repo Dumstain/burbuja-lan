@@ -2,7 +2,7 @@
 use super::sitios::{DESPIERTOS, DORMIDOS, FUERA, Fila, RADIO_MAS, Sitio};
 use super::{
     identidad,
-    palabras::{esta_listo, le_falta_red},
+    palabras::{aloja, esta_listo, le_falta_red},
 };
 use crate::piezas::Rotulo;
 use comun::{
@@ -39,6 +39,25 @@ pub enum Llamada {
     Amistad,
     Invita,
     Toca,
+    /// La cápsula de su burbuja, donde ya estoy.
+    Comparte,
+}
+
+/// Lo que se ve de alguien en la orilla de su burbuja.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Insignia {
+    Listo,
+    /// La partida es la suya.
+    Aloja,
+}
+impl Insignia {
+    /// Lo mismo para quien no la ve.
+    pub fn dice(self, t: &Frases) -> &'static str {
+        match self {
+            Insignia::Listo => t.listo,
+            Insignia::Aloja => t.aloja_la_partida,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -52,10 +71,12 @@ pub struct Puesto {
     /// Un amigo despierto que puedo arrastrar a mi burbuja.
     pub se_arrastra: bool,
     pub llama: Option<Llamada>,
-    pub listo: bool,
+    pub insignia: Option<Insignia>,
     pub clase: Rotulo,
     pub nombre: String,
     pub detalle: Option<String>,
+    /// La cápsula que me comparte, si llama para eso.
+    pub capsula: Option<String>,
     /// Su número, cuando hace falta para saber quién es: no es amigo mío, o alguien más se llama igual.
     pub numero: Option<String>,
     /// El detalle es ese número: no se puede omitir por falta de lugar.
@@ -228,23 +249,31 @@ impl Reparto {
         let mucha = s.gente.len() > 7;
         let con_mas = s.soy_anfitrion && !mucha;
         let radio = if mucha { 0.064 } else { 0.078 };
+        let insignia = |id, listo: bool| match aloja(s, id) {
+            true => Some(Insignia::Aloja),
+            false => listo.then_some(Insignia::Listo),
+        };
         r.puestos.push(Puesto {
             foto,
-            listo: s.listo && !s.soy_anfitrion,
+            insignia: insignia(e.yo.id, s.listo),
             ..persona(Quien::Yo, sitio(0., MIO.1, radio, 7.6))
         });
+        let oferta = s.oferta.as_ref().filter(|o| !o.apartada);
         for (i, m) in s.gente.iter().enumerate() {
             let mut p = persona(Quien::Persona(m.id), arco(i, s.gente.len(), m, con_mas));
             p.foto = Some(m.foto.clone());
-            p.listo = esta_listo(m) && s.juego.is_some();
+            p.insignia = insignia(m.id, esta_listo(m) && s.juego.is_some());
             p.detalle = match m.camino {
                 Camino::Perdido => Some(t.sin_conexion.into()),
                 Camino::Buscando => Some(t.conectando.into()),
                 _ if le_falta_red(m) => Some(t.le_falta_red.into()),
-                _ if p.listo => Some(t.listo.into()),
                 _ => None,
             };
             p.brillo = if m.camino == Camino::Perdido { 0. } else { 1. };
+            if let Some(o) = oferta.filter(|o| o.de == m.id) {
+                (p.llama, p.aro) = (Some(Llamada::Comparte), 1.);
+                p.capsula = Some(o.nombre.clone());
+            }
             r.puestos.push(p);
             r.hebras.extend(hebra(m, s.anfitrion));
         }
@@ -355,10 +384,11 @@ fn persona(quien: Quien, sitio: Sitio) -> Puesto {
         membrana: false,
         se_arrastra: false,
         llama: None,
-        listo: false,
+        insignia: None,
         clase: Rotulo::Amigo,
         nombre: String::new(),
         detalle: None,
+        capsula: None,
         numero: None,
         se_confunde: false,
         repetido: false,

@@ -9,7 +9,7 @@ use lienzo::Lienzo;
 /// Cuadros de más entre los dos clics.
 const ENTRE: [u32; 5] = [0, 2, 5, 8, 11];
 
-fn ante_la_escena(l: &Lienzo, escena: &str, medida: Vec2) -> Mesa {
+pub fn ante_la_escena(l: &Lienzo, escena: &str, medida: Vec2) -> Mesa {
     let mut m = Mesa::ante(escena, Idioma::Es, Copia::AlDia, Fondo::nuevo(l.gl()));
     m.medida = medida;
     m.pasar(0.5);

@@ -4,13 +4,15 @@
     python red_real.py invitado  --programa burbuja --datos d2 --enlace enlace.txt --nombre "Invitado" --informe informe-invitado.json
     python red_real.py juntar informe-*.json --esperados anfitrion invitado-linux --salida informe.json
 
-El anfitrión escribe el enlace de su sala en --enlace y alguien se lo lleva a los invitados. Cuando están dentro, a cada uno se le abre
-el juego ya en la partida del anfitrión, y luego todos corren juego_lan.py sobre la burbuja. Después los invitados lo agregan por su
-número, su proceso se mata de golpe, vuelve a abrir, ellos entran otra vez como amigos (el que lleve --ocultar-ip, por el puente) y se
-juega de nuevo. Los avisos entre máquinas («empieza», «terminado», «corte») son dichos de la sala. Todo tiene límite
-de tiempo y ningún informe lleva direcciones de internet ni el enlace. Solo usa la biblioteca estándar.
+El anfitrión escribe el enlace de su sala en --enlace y alguien se lo lleva a los invitados. Cuando están dentro les comparte la cápsula
+del juego: cada uno la mira y la instala, o le dice «Ahora no» (--ahora-no) y la acepta más tarde. Quien la tiene entra a la partida de
+un toque: su juego se abre ya adentro. Primero aloja el anfitrión y todos corren juego_lan.py sobre la burbuja; luego aloja cada
+invitado, por turnos, y los demás entran con esa persona. Después los invitados agregan al anfitrión por su número, su proceso se mata de
+golpe, vuelve a abrir, ellos entran otra vez como amigos (el que lleve --ocultar-ip, por el puente), la cápsula les llega al entrar y se
+juega de nuevo. Los avisos entre máquinas («empieza», «terminado», «corte») son dichos de la sala. Todo tiene límite de tiempo y ningún
+informe lleva direcciones de internet ni el enlace. Solo usa la biblioteca estándar.
 """
-import argparse, calendar, json, os, platform, queue, shutil, subprocess, sys, threading, time
+import argparse, calendar, contextlib, json, os, platform, queue, shutil, subprocess, sys, threading, time
 from pathlib import Path
 
 from consola import ENTORNO, PLAZOS, Consola, Fallo, limpiar
@@ -20,6 +22,7 @@ FUERA = ("SinTarjeta", "Abierta")
 # Donde escucha el anfitrión de juego_lan.py: (puerto, es UDP).
 PUERTOS = {(28301, True), (28302, False), (28304, True)}
 JUEGO = "Partida de prueba"
+ID_CAPSULA = "partida-de-prueba"
 CAPSULA = """format = 1
 id = "partida-de-prueba"
 name = "Partida de prueba"
@@ -32,7 +35,10 @@ en = "For red_real.py"
 es = "Para red_real.py"
 [game]
 executables = ["partida.exe", "partida"]
+[network]
+ports = ["udp/28301", "tcp/28302", "udp/28304"]
 [launch]
+host = ["juego_lan.py", "anfitrion", "--ip", "{my_ip}", "--segundos", "900", "--cierra", "cerrar"]
 guest = ["juego_lan.py", "entrar", "--anfitrion", "{host_ip}"]
 """
 # De este lado del corte se tiene que notar antes de que la red dé el enlace por muerto, que son unos 20 s.
@@ -49,11 +55,58 @@ class Informe:
         print(f"{'BIEN ' if bien else 'FALLO'} {nombre}: {json.dumps(p['detalle'], ensure_ascii=False)}", flush=True)
         return bool(bien)
 
+    @contextlib.contextmanager
+    def intento(self, nombre, c):
+        """Un paso que, si falla, se apunta y la prueba sigue. Lo que se ponga en el diccionario que da sale en el informe."""
+        detalle = {}
+        try:
+            yield detalle
+        except (Fallo, ValueError) as e:
+            detalle.update(bien=False, porque=str(e), se_ve=la_partida(c))
+        self.paso(nombre, detalle.pop("bien", True), detalle or None)
+
     def guardar(self, archivo):
         bien = bool(self.pasos) and all(p["bien"] for p in self.pasos)
         todo = {"maquina": self.maquina, "sistema": platform.system(), "bien": bien, "pasos": self.pasos}
         Path(archivo).write_text(json.dumps(todo, ensure_ascii=False, indent=1), encoding="utf-8")
         return bien
+
+
+def abierto(c):
+    """Tengo abierto el juego de la sala."""
+    return (c.sala().get("juego") or {}).get("abierto") is True
+
+
+def quien_aloja(c):
+    return (c.sala().get("aloja") or {}).get("quien")
+
+
+def se_puede_entrar(c, quien):
+    return c.sala().get("aloja") == {"quien": quien, "lista": True}
+
+
+def capsula(c):
+    return c.sala().get("capsula") or {}
+
+
+def reparto(c):
+    return capsula(c).get("reparto") or {}
+
+
+def oferta(c):
+    return c.sala().get("oferta") or {}
+
+
+def dicen(c, texto):
+    return {de for de, t in c.dichos if t == texto}
+
+
+def la_partida(c):
+    """Lo que enseña la pantalla alrededor del botón de jugar."""
+    s, quien = c.sala(), quien_aloja(c)
+    return {"aloja": quien and (c.miembro(quien) or {"nombre": "yo"})["nombre"], "lista": (s.get("aloja") or {}).get("lista"),
+            "puedo_alojar": s.get("puedo_alojar"), "juego": s.get("juego"), "entrada": capsula(c).get("entrada"),
+            "la_aparte": oferta(c).get("apartada"), "tienen": len(reparto(c).get("tienen", [])), "problema": (c.estado or {}).get("problema")}
 
 
 def con_nombre_de_juego(a):
@@ -71,11 +124,13 @@ def con_nombre_de_juego(a):
     return str(partida)
 
 
+def junto_al_juego(a, nombre):
+    return Path(con_nombre_de_juego(a)).with_name(nombre)
+
+
 def agregar_juego(a, c):
-    """El juego de prueba, puesto a mano como lo haría la persona. Devuelve su identificador."""
+    """El juego de prueba, puesto a mano como lo haría la persona."""
     c.mandar({"AgregarJuego": {"programa": con_nombre_de_juego(a), "nombre": JUEGO, "linea": None}})
-    return c.esperar("el juego en mi lista", lambda: next((j["id"] for j in c.estado.get("juegos", []) if j.get("nombre") == JUEGO), None),
-                     PLAZOS["orden"])
 
 
 def instalar_capsula(a, c):
@@ -85,6 +140,21 @@ def instalar_capsula(a, c):
     # Solo se instala lo que se miró.
     c.mandar({"MirarCapsula": str(carpeta)})
     c.mandar({"InstalarCapsula": str(carpeta)})
+
+
+def compartir_la_capsula(c):
+    """La cápsula se pone sola al proponer su juego, y se les ofrece a todos."""
+    juego = c.esperar("el juego en mi lista", lambda: next((j["id"] for j in c.estado["juegos"] if j["nombre"] == JUEGO), None), PLAZOS["orden"])
+    c.mandar({"ElegirJuego": juego})
+    c.esperar("que la cápsula se ponga sola", lambda: capsula(c).get("reparto"), PLAZOS["orden"])
+    c.mandar("CompartirCapsula")
+    c.esperar("que quede compartida", lambda: reparto(c).get("ofrecida"), PLAZOS["orden"])
+
+
+def la_tienen(c, informe, paso, quienes):
+    with informe.intento(paso, c) as d:
+        d["cuantos"] = len(quienes)
+        c.esperar("que la tengan", lambda: set(reparto(c).get("tienen", [])) == quienes, PLAZOS["orden"])
 
 
 def correr_juego(a, papel, extra, plazo, programa):
@@ -120,6 +190,12 @@ def resultado_del_juego(consola, p, plazo):
             p.kill()
 
 
+def cerrar_juego(c, p):
+    p.stdin.close()
+    p.stdin = None
+    return resultado_del_juego(c, p, PLAZOS["orden"])
+
+
 def gente(consola):
     return [{k: m.get(k) for k in ("nombre", "camino", "ms", "con_tarjeta")} for m in consola.sala().get("gente", [])]
 
@@ -138,20 +214,27 @@ def se_ven(c, informe, paso, abiertas, motivos):
         informe.paso(paso, False, {"porque": str(e), "puertas": c.sala()["escudo"]["puertas"]})
 
 
+def revisar_el_escudo(a, c, informe):
+    """Todavía sin juego propuesto ni cápsula: lo que decide solo."""
+    for programa, paso, abiertas, motivo in (
+            (sys.executable, "el Escudo no enseña una herramienta de trabajo", False, "Trabajo"),
+            (con_nombre_de_juego(a), "el Escudo enseña el juego sin que nadie se lo pida", True, "Programa")):
+        juego = correr_juego(a, "anfitrion", para_servir(a, c), PLAZOS["orden"] * c.plazo, programa)
+        se_ven(c, informe, paso, abiertas, (motivo,))
+        cerrar_juego(c, juego)
+
+
 def servir_partida(a, c, informe, ids, vez=""):
     """Tiene la partida abierta hasta que todos los de `ids` digan que terminaron."""
     juego = correr_juego(a, "anfitrion", para_servir(a, c), PLAZOS["orden"] * c.plazo, con_nombre_de_juego(a))
     try:
-        se_ven(c, informe, "el Escudo enseña el juego sin que nadie se lo pida" + vez, True, ("Programa", "Sala"))
-        try:
-            c.esperar("que los invitados terminen", lambda: ids <= {de for de, t in c.dichos if t == "terminado"} or None,
-                      PLAZOS["juego"], cada=(5, lambda: c.enviar({"Decir": "empieza"})))
-            informe.paso("los invitados terminan" + vez, True)
-        except Fallo as e:
-            informe.paso("los invitados terminan" + vez, False, str(e))
-        juego.stdin.close()
-        juego.stdin = None
-        r = resultado_del_juego(c, juego, PLAZOS["orden"])
+        se_ven(c, informe, "el Escudo enseña el juego de la sala" + vez, True, ("Sala",))
+        with informe.intento("los invitados terminan" + vez, c):
+            c.esperar("que los invitados terminen", lambda: ids <= dicen(c, "terminado"), PLAZOS["juego"],
+                      cada=(5, lambda: c.enviar({"Decir": "empieza"})))
+        # Antes de cerrar: quien dijo «Ahora no» la acepta al acabar esta partida.
+        la_tienen(c, informe, "tienen la cápsula los que la aceptaron" + vez, ids - dicen(c, "ahora no"))
+        r = cerrar_juego(c, juego)
     finally:
         if juego.poll() is None:
             juego.kill()
@@ -186,23 +269,15 @@ def anfitrion(a, c, informe):
     cuantos = len(c.sala()["gente"])
     oyeron = c.mandar("ProbarRed").get("Oyeron", [])
     informe.paso("el saludo de la red llega a todos", len(oyeron) == cuantos, {"oyeron": len(oyeron), "de": cuantos})
-    try:
-        juego = agregar_juego(a, c)
+    revisar_el_escudo(a, c, informe)
+    with informe.intento("proponer el juego y compartir su cápsula", c):
+        agregar_juego(a, c)
         instalar_capsula(a, c)
-        c.mandar({"ElegirJuego": juego})
-        c.esperar("que la cápsula se ponga sola", lambda: c.sala().get("capsula"), PLAZOS["orden"])
-        informe.paso("proponer el juego con su cápsula", True)
-    except Fallo as e:
-        informe.paso("proponer el juego con su cápsula", False, str(e))
-
-    trabajo = correr_juego(a, "anfitrion", para_servir(a, c), PLAZOS["orden"] * c.plazo, sys.executable)
-    try:
-        se_ven(c, informe, "el Escudo no enseña una herramienta de trabajo", False, ("Trabajo",))
-    finally:
-        trabajo.kill()
-        trabajo.wait(10)
+        compartir_la_capsula(c)
     ids = {m.get("id") for m in c.sala()["gente"]}
     servir_partida(a, c, informe, ids)
+    por_turnos(a, c, informe)
+    la_tienen(c, informe, "al final la cápsula la tienen todos", ids)
 
     amigos = lambda: {x["id"] for x in c.estado.get("amigos", [])}
     ids &= {m.get("id") for m in c.sala()["gente"]}
@@ -214,7 +289,7 @@ def anfitrion(a, c, informe):
 
     try:
         c.esperar("las solicitudes de amistad", lambda: ids <= amigos(), PLAZOS["amigos"], cada=(2, aceptar))
-        c.esperar("que se vean amigos", lambda: ids <= {de for de, t in c.dichos if t == "amigos"}, PLAZOS["amigos"])
+        c.esperar("que se vean amigos", lambda: ids <= dicen(c, "amigos"), PLAZOS["amigos"])
     except Fallo as e:
         informe.paso("los invitados me agregan por mi número", False, str(e))
         c.mandar("Salir")
@@ -223,6 +298,40 @@ def anfitrion(a, c, informe):
         c.mandar("Salir")
         return
     volver_del_corte(a, c, informe, ids)
+
+
+def por_turnos(a, c, informe):
+    """Cada invitado aloja una vez, y los demás entran con esa persona: también quien abrió la burbuja."""
+    yo, sala = c.estado["yo"]["id"], c.sala()
+    ips = {m["id"]: m["ip"] for m in sala["gente"]} | {yo: sala["mi_ip"]}
+    # Todos ven las mismas direcciones: con eso acuerdan el orden.
+    for quien in sorted(ips.keys() - {sala["anfitrion"]}, key=ips.get):
+        dentro = "ya entré con " + ips[quien]
+        if quien == yo:
+            alojar(a, c, informe, yo, lambda: ips.keys() - {yo} <= dicen(c, dentro))
+        else:
+            nombre = c.miembro(quien)["nombre"]
+            entrar_con(a, c, informe, quien)
+            with informe.intento(f"{nombre} cierra su juego y ya no aloja", c):
+                c.esperar("que deje de alojar", lambda: quien_aloja(c) != quien, PLAZOS["juego"], cada=(3, lambda: c.enviar({"Decir": dentro})))
+    with informe.intento("al terminar puede alojar cualquiera", c):
+        c.esperar("poder alojar", lambda: c.sala().get("puedo_alojar"), PLAZOS["orden"])
+
+
+def alojar(a, c, informe, yo, entraron):
+    """La partida es mía hasta que los demás ya entraron: entonces el juego se cierra."""
+    cierra = junto_al_juego(a, "cerrar")
+    cierra.unlink(missing_ok=True)
+    with informe.intento("alojar la partida", c) as d:
+        c.esperar("poder alojar", lambda: c.sala().get("puedo_alojar") and not abierto(c), PLAZOS["juego"])
+        desde = time.monotonic()
+        c.mandar("Alojar")
+        c.esperar("que mi juego conteste", lambda: se_puede_entrar(c, yo), PLAZOS["toque"])
+        d["segundos"] = round(time.monotonic() - desde, 1)
+        c.esperar("que entren los demás", entraron, PLAZOS["juego"])
+    cierra.touch()
+    with informe.intento("al cerrar mi juego ya no alojo", c):
+        c.esperar("dejar de alojar", lambda: quien_aloja(c) != yo, PLAZOS["orden"])
 
 
 def volver_del_corte(a, c, informe, ids):
@@ -239,6 +348,8 @@ def volver_del_corte(a, c, informe, ids):
     c.esperar("que abra la sala otra vez", lambda: c.sala().get("fase") in FUERA, PLAZOS["sala"])
     informe.paso("abrir otra vez después de un corte", c.sala()["fase"] == "Abierta" and not c.estado.get("restos"),
                  {"fase": c.sala()["fase"], "restos": c.estado.get("restos"), "problema": c.estado.get("problema")})
+    with informe.intento("compartir la cápsula antes de que entre alguien", c):
+        compartir_la_capsula(c)
 
     def dejar_pasar():
         for x in c.sala().get("tocando", []):
@@ -252,7 +363,7 @@ def volver_del_corte(a, c, informe, ids):
     except Fallo as e:
         informe.paso("vuelven todos los invitados", False, {"porque": str(e), "gente": gente(c)})
     servir_partida(a, c, informe, ids, " otra vez")
-    ocultos = {de for de, t in c.dichos if t == "oculto"}
+    ocultos = dicen(c, "oculto")
     if ocultos:
         # Los otros caminos llevarían su IP.
         vistos = [c.caminos[x] for x in ocultos]
@@ -272,39 +383,70 @@ def invitado(a, c, informe):
     try:
         c.oir("la señal del anfitrión", jefe, "empieza", PLAZOS["invitados"])
         if fase == "Abierta":
-            entrar_de_un_toque(a, c, informe)
+            agregar_juego(a, c)
+            me_la_comparten(c, informe)
+            if a.ahora_no:
+                decir_ahora_no(c, informe)
+            else:
+                aceptar_la_capsula(c, informe)
+                entrar_con(a, c, informe, jefe)
             jugar(a, c, informe)
     finally:
         # Aunque algo saliera mal, el anfitrión no tiene que quedarse esperando.
         insistir(c, "terminado")
+    if fase == "Abierta":
+        if a.ahora_no:
+            c.esperar("que acabe la partida del anfitrión", lambda: quien_aloja(c) != jefe, PLAZOS["juego"])
+            aceptar_la_capsula(c, informe, " después de decirle que no")
+        por_turnos(a, c, informe)
     volver_a_entrar(a, c, informe, jefe)
 
 
-def entrar_de_un_toque(a, c, informe):
-    """Sin la cápsula, Burbuja avisa que falta. Con ella, abrir el juego lo deja en la partida del anfitrión."""
-    paso, archivo, abierto = "entrar a la partida de un toque", Path(con_nombre_de_juego(a)).with_name("entro.json"), []
-    entrada = lambda: (c.sala().get("capsula") or {}).get("entrada")
-    mio = lambda: c.sala().get("juego") or {}
+def me_la_comparten(c, informe, vez=""):
+    """Sin la cápsula, Burbuja avisa que falta. La que comparte el anfitrión llega como una invitación."""
+    with informe.intento("me comparten la cápsula que me falta" + vez, c):
+        c.esperar("que avise que falta la cápsula", lambda: capsula(c).get("entrada") == "FaltaCapsula", PLAZOS["orden"])
+        c.esperar("la que comparte el anfitrión", lambda: oferta(c).get("id") == ID_CAPSULA, PLAZOS["orden"])
+
+
+def decir_ahora_no(c, informe):
+    with informe.intento("decirle «Ahora no» a la cápsula", c):
+        c.mandar("RechazarOferta")
+        c.esperar("que quede a la mano, sin preguntar", lambda: oferta(c).get("apartada"), PLAZOS["orden"])
+        insistir(c, "ahora no")
+
+
+def aceptar_la_capsula(c, informe, vez=""):
+    """Verla no la instala. Con ella, el juego se abre ya en la partida."""
+    tengo = lambda: ID_CAPSULA in {x["id"] for x in c.estado["capsulas"]}
+    with informe.intento("instalar la cápsula que me comparten" + vez, c) as d:
+        vista = c.mandar("MirarOferta")["Capsula"]
+        d["bien"] = vista["capsula"]["nombre"] == JUEGO and not vista["ya_la_tengo"] and not tengo()
+        c.mandar("InstalarOferta")
+        c.esperar("entrar directo", lambda: tengo() and capsula(c).get("entrada") == "Directa", PLAZOS["orden"])
+
+
+def entrar_con(a, c, informe, quien):
+    """Abrir el juego lo deja en la partida de quien la aloja. Mientras, nadie más la puede alojar."""
+    persona, archivo, visto = c.miembro(quien), junto_al_juego(a, "entro.json"), []
+    archivo.unlink(missing_ok=True)
 
     def entro():
-        if mio().get("abierto") and not abierto:
-            abierto.append(True)
+        if abierto(c):
+            visto.append(True)
         return json.loads(archivo.read_text(encoding="utf-8")) if archivo.exists() else None
 
-    try:
-        agregar_juego(a, c)
-        c.esperar("que avise que falta la cápsula", lambda: entrada() == "FaltaCapsula" and mio().get("mio"), PLAZOS["orden"])
-        instalar_capsula(a, c)
-        c.esperar("que se pueda entrar directo", lambda: entrada() == "Directa", PLAZOS["orden"])
+    with informe.intento(f"entrar a la partida de {persona['nombre']} de un toque", c) as d:
+        c.esperar("que ya se pueda entrar", lambda: se_puede_entrar(c, quien) and not abierto(c), PLAZOS["juego"])
+        d["si_toco_alojar"] = c.pedir("Alojar").get("Err")
         desde = time.monotonic()
         c.mandar("Jugar")
         r = c.esperar("que el juego entre a la partida", entro, PLAZOS["toque"])
-        tardo = round(time.monotonic() - desde, 1)
-        c.esperar("ver el juego abierto", lambda: abierto or mio().get("abierto"), PLAZOS["orden"])
-        informe.paso(paso, r.get("bien") is True, {"segundos": tardo, **r})
-        c.esperar("que el juego se cierre", lambda: not mio().get("abierto"), PLAZOS["orden"])
-    except (Fallo, ValueError) as e:
-        informe.paso(paso, False, {"porque": str(e), "entrada": entrada(), "juego": mio(), "problema": c.estado.get("problema")})
+        d.update(segundos=round(time.monotonic() - desde, 1), **r)
+        c.esperar("ver el juego abierto", lambda: bool(visto) or abierto(c), PLAZOS["orden"])
+        c.esperar("que el juego se cierre", lambda: not abierto(c), PLAZOS["orden"])
+        con_esa_persona = r["directo"].get("de") == persona["ip"]
+        d["bien"] = r["bien"] and con_esa_persona and d["si_toco_alojar"] == {"codigo": "YaAlojan", "dato": persona["nombre"]}
 
 
 def insistir(c, texto):
@@ -333,6 +475,8 @@ def volver_a_entrar(a, c, informe, jefe):
     notar_el_corte(a, c, informe, jefe)
     if a.ocultar_ip:
         c.mandar({"Ajustar": {**c.estado["ajustes"], "ocultar_ip": True}})
+    # Sin ella, le tiene que llegar otra vez al entrar.
+    c.pedir({"QuitarCapsula": ID_CAPSULA})
 
     c.esperar("que el anfitrión vuelva a abrir", lambda: "Anfitrion" in ((amigo() or {}).get("presencia") or {}), PLAZOS["volver"])
     c.dichos.clear()
@@ -343,6 +487,8 @@ def volver_a_entrar(a, c, informe, jefe):
     c.esperar("que esté la tarjeta del anfitrión", lambda: (c.miembro(jefe) or {}).get("con_tarjeta"), PLAZOS["orden"])
     oyeron = c.mandar("ProbarRed").get("Oyeron", [])
     informe.paso("la red de la burbuja nueva funciona", jefe in oyeron, {"oyeron": len(oyeron)})
+    me_la_comparten(c, informe, " al entrar")
+    aceptar_la_capsula(c, informe, " al entrar")
     try:
         c.oir("la señal del anfitrión", jefe, "empieza", PLAZOS["volver"])
         jugar(a, c, informe, " otra vez")
@@ -466,6 +612,7 @@ def main():
         s.add_argument("--juego", default=str(Path(__file__).with_name("juego_lan.py")))
         s.add_argument("--plazo", type=float, default=1.0, help="multiplica todos los límites de tiempo")
     papeles.choices["invitado"].add_argument("--ocultar-ip", action="store_true", help="la segunda vez entra con la conexión en Oculta")
+    papeles.choices["invitado"].add_argument("--ahora-no", action="store_true", help="a la cápsula que le comparten le dice primero que no")
     papeles.choices["anfitrion"].add_argument("--invitados", type=int, default=2)
     papeles.choices["anfitrion"].add_argument("--segundos-juego", type=int, default=240)
     s = papeles.add_parser("juntar")

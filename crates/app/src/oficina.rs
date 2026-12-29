@@ -185,8 +185,9 @@ impl Servicios for Oficina {
     fn buscar_version(&self, pregunta: bool) -> Receiver<()> {
         #[cfg(feature = "completa")]
         return self.con_novedades(move |n, dice| {
-            // Ya se está usando desde el menú Inicio: lo que se bajó para llegar aquí sobra.
+            // Ya se está usando desde el menú Inicio: lo que se bajó para llegar aquí sobra, y la copia anterior también.
             n.limpiar(&std::env::current_exe()?);
+            registro::limpiar();
             if pregunta && n.buscar(ahora())?.is_some() {
                 dice(());
             }

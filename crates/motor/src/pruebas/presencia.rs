@@ -11,7 +11,7 @@ use comun::api::Codigo;
 use red::Enlace;
 
 /// Lo que llegue por el enlace durante ese rato y dé algo.
-fn llega<T>(e: &Enlace, rato: Duration, busca: impl Fn(MsjSala) -> Option<T>) -> Vec<T> {
+pub(super) fn llega<T>(e: &Enlace, rato: Duration, busca: impl Fn(MsjSala) -> Option<T>) -> Vec<T> {
     let mut v = vec![];
     let hasta = Instant::now() + rato;
     while let Some(queda) = hasta.checked_duration_since(Instant::now()) {
@@ -24,8 +24,37 @@ fn llega<T>(e: &Enlace, rato: Duration, busca: impl Fn(MsjSala) -> Option<T>) ->
     v
 }
 
+pub(super) const UN_RATO: Duration = Duration::from_millis(700);
+
+/// Llega todo eso, tarde lo que tarde, y en un rato nada más.
+#[track_caller]
+pub(super) fn llegan<T: PartialEq + std::fmt::Debug>(
+    e: &Enlace,
+    espero: &[T],
+    busca: impl Fn(MsjSala) -> Option<T>,
+) {
+    let hasta = Instant::now() + PACIENCIA;
+    let mut v = vec![];
+    while v.len() < espero.len() {
+        let queda = hasta.saturating_duration_since(Instant::now());
+        match a_tiempo(queda, e.control().recibir()) {
+            Some(Ok(m)) => v.extend(busca(m)),
+            Some(Err(red::ErrorHilo::Cerrado(c))) => panic!("se cerró: {c}"),
+            Some(Err(_)) => {}
+            None => break,
+        }
+    }
+    v.extend(llega(e, UN_RATO, busca));
+    assert_eq!(v, espero);
+}
+
 /// Beto entra a la burbuja del intruso, donde también están los `demas`. El enlace, y la ficha de cada uno de los dos.
-fn entra_beto(x: &Intruso, s: &SalaFalsa, beto: &Nodo, demas: &[Ficha]) -> (Enlace, Ficha, Ficha) {
+pub(super) fn entra_beto(
+    x: &Intruso,
+    s: &SalaFalsa,
+    beto: &Nodo,
+    demas: &[Ficha],
+) -> (Enlace, Ficha, Ficha) {
     let yo = x.ficha(&x.llave, x.id(), 1, &s.clave, s.senas.clone());
     let con = |v: &[&Ficha]| -> Vec<Ficha> { v.iter().copied().chain(demas).cloned().collect() };
     manda(&s.hilo, &s.pasa(con(&[&yo])));

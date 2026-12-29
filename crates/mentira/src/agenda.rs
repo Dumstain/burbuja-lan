@@ -23,6 +23,8 @@ pub(crate) enum Accion {
     },
     BuscarJuegos(mpsc::Sender<Resultado>),
     ProbarRed(mpsc::Sender<Resultado>),
+    /// Llega la cápsula que me ofrecen.
+    MirarOferta(mpsc::Sender<Resultado>),
     /// Lo que haría la persona al pulsar; la usan los guiones.
     Mandar(Orden),
     Despierta(Id),
@@ -38,6 +40,8 @@ pub(crate) enum Accion {
     /// Dice algo, en español o en inglés.
     Dice(Id, &'static str, &'static str),
     ServidorListo,
+    /// Dice que sí a la cápsula que comparto.
+    Instala(Id),
     /// Soy invitado y quien abrió la burbuja elige juego.
     ElegirAnfitrion,
 
@@ -45,8 +49,10 @@ pub(crate) enum Accion {
     Listo(Id),
     Jugando(Id),
     AbrirJuego,
-    /// Soy invitado y quien abrió la burbuja dice «a jugar».
+    /// Soy invitado y quien abrió la burbuja empieza a alojar.
     EmpiezaAnfitrion,
+    /// Se puede entrar a la partida de quien aloja.
+    Contesta,
 }
 
 impl Accion {
@@ -58,6 +64,7 @@ impl Accion {
                 | Accion::Aceptan { .. }
                 | Accion::BuscarJuegos(_)
                 | Accion::ProbarRed(_)
+                | Accion::MirarOferta(_)
                 | Accion::Mandar(_)
                 | Accion::Despierta(_)
         )
@@ -66,8 +73,16 @@ impl Accion {
     pub(crate) fn de_partida(&self) -> bool {
         matches!(
             self,
-            Accion::Listo(_) | Accion::Jugando(_) | Accion::AbrirJuego | Accion::EmpiezaAnfitrion
+            Accion::Listo(_)
+                | Accion::Jugando(_)
+                | Accion::AbrirJuego
+                | Accion::EmpiezaAnfitrion
+                | Accion::Contesta
         )
+    }
+
+    pub(crate) fn de_capsula(&self) -> bool {
+        matches!(self, Accion::ServidorListo | Accion::Instala(_))
     }
 }
 
@@ -103,7 +118,7 @@ impl Mundo {
             }
             Accion::Aceptan { clave } => self.aceptan(&clave),
             Accion::BuscarJuegos(responde) => {
-                let hallado = datos::juego("Torneo de Canicas", Origen::Steam);
+                let hallado = datos::juego(datos::JUEGO_DE_TODOS, Origen::Steam);
                 if !self.estado.juegos.iter().any(|j| j.id == hallado.id) {
                     self.estado.juegos.push(hallado);
                 }
@@ -111,6 +126,9 @@ impl Mundo {
             }
             Accion::ProbarRed(responde) => {
                 let _ = responde.send(self.quienes_oyen());
+            }
+            Accion::MirarOferta(responde) => {
+                let _ = responde.send(self.mirar_oferta());
             }
             Accion::Mandar(orden) => {
                 // En un guion nadie espera la respuesta.
@@ -165,6 +183,14 @@ impl Mundo {
                     capsula.servidor = Some(EstadoServidor::Listo);
                 }
             }
+            Accion::Instala(id) => {
+                if let Some(r) = self.reparto()
+                    && !r.tienen.contains(&id)
+                    && !r.no_pueden.contains(&id)
+                {
+                    r.tienen.push(id);
+                }
+            }
             Accion::ElegirAnfitrion => {
                 if self.estado.sala.as_ref().is_some_and(|s| s.juego.is_none()) {
                     self.juego_de_sala(datos::JUEGO_DE_VALENTINA);
@@ -182,7 +208,12 @@ impl Mundo {
                 }
             }
             Accion::AbrirJuego => self.abrir_juego(),
-            Accion::EmpiezaAnfitrion => self.a_jugar(),
+            Accion::EmpiezaAnfitrion => {
+                if let Some(anfitrion) = self.estado.sala.as_ref().map(|s| s.anfitrion) {
+                    self.aloja(anfitrion);
+                }
+            }
+            Accion::Contesta => self.contesta(),
         }
     }
 

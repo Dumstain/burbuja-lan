@@ -31,9 +31,12 @@ use windows_sys::Win32::{
 
 mod controlador;
 mod cortes;
+mod lento;
 mod otras;
 mod oyente;
+mod quitada;
 mod reglas;
+mod repetir;
 
 const YO: Ipv4Addr = Ipv4Addr::new(192, 168, 213, 2);
 const OTRO: Ipv4Addr = Ipv4Addr::new(192, 168, 213, 9);
@@ -492,6 +495,8 @@ async fn todo() {
 
     oyente::probar(&mut i, &t).await;
     otras::probar(&mut i, &t).await;
+    // Lo que sigue se prueba ya con la tarjeta reinstalada.
+    quitada::con_la_burbuja_abierta(&mut i, &t, &mut oye).await;
 
     let (libre, todos, red) = (
         Ipv4Addr::UNSPECIFIED,
@@ -526,8 +531,9 @@ async fn todo() {
                 "aviso al final de la otra red",
                 aviso_sale(&t, ip, fin, red, b"aviso de casa").await,
             );
-            // Un juego que avisa por todas las tarjetas a la vez.
-            let (a, b) = (enchufe(ip, 50123).await, enchufe(YO, 50123).await);
+            // Un juego que avisa por todas las tarjetas a la vez. Cada máquina tiene puertos apartados: que Windows elija uno libre.
+            let a = enchufe(ip, 0).await;
+            let b = enchufe(YO, a.local_addr().unwrap().port()).await;
             let _ = (
                 a.send_to(b"por todas", (todos, 50001)).await,
                 b.send_to(b"por todas", (todos, 50001)).await,
@@ -599,6 +605,7 @@ async fn todo() {
     );
     let _ = (app.kill(), app.wait());
     i.paso("si matan la app no queda nada", limpio().await);
+    quitada::mientras_se_abre(&mut i).await;
     cortes::probar(&mut i).await;
     controlador::probar(&mut i).await;
     i.acabar()
@@ -649,5 +656,10 @@ pub fn main() {
         }
         return;
     }
-    r.block_on(todo());
+    match &args[..] {
+        [_, modo, veces] if modo == repetir::MODO => {
+            r.block_on(repetir::probar(veces.parse().unwrap()))
+        }
+        _ => r.block_on(todo()),
+    }
 }

@@ -1,24 +1,33 @@
 //! Mis juegos, y el que se propone en la sala.
 use super::{
     Cerebro, HECHO, falla, hora, interno,
-    reconocer::{PARA_TODO, con_imagen, ficha_de, reconocer},
+    reconocer::{
+        Indicio, PARA_TODO, con_imagen, el_de_la_capsula, ficha_de, ficha_de_la_capsula, indicio,
+        reconocer,
+    },
     sala::SalaViva,
 };
 use crate::{
     avisos::{Aviso, DeSala, Responde},
     guardado::JuegoGuardado,
     mensajes::{FichaJuego, MsjSala},
-    texto::{NOMBRE_JUEGO, esencia, limpiar},
+    texto::{esencia, se_parecen},
 };
+use ::capsulas::Manifiesto;
 use ::juegos::{ErrorAbrir, ErrorAgregar, Juego, Origen};
-use comun::api::{Codigo, Hora, Problema, Respuesta, Resultado, Suceso};
+use comun::api::{Codigo, Hora, Problema, Respuesta, Resultado};
 use escudo::Marca;
 use std::{
     cmp::Reverse,
     collections::HashSet,
-    path::PathBuf,
+    path::{Path, PathBuf},
     time::{Duration, Instant},
 };
+
+/// Un juego que se reinicia, o cuyo lanzador le deja su lugar, vuelve enseguida.
+const SE_REINICIA: Duration = Duration::from_secs(15);
+/// El que tarda más que la paciencia: se está actualizando, o la PC va lenta.
+const TARDA: Duration = Duration::from_secs(300);
 
 /// El juego de la sala.
 pub(super) struct JuegoPuesto {
@@ -34,6 +43,8 @@ pub(super) struct JuegoPuesto {
     abriendo: Option<Instant>,
     /// Ya se cerró: hasta que se abra otra vez, el Escudo no tiene nada que dejar pasar.
     termino: bool,
+    /// Alojaba la partida con él. Si aparece antes de esta hora, es la misma.
+    esperado: Option<Instant>,
     mirado: Option<Instant>,
 }
 impl JuegoPuesto {
@@ -46,11 +57,20 @@ impl JuegoPuesto {
             proceso: None,
             abriendo: None,
             termino: false,
+            esperado: None,
             mirado: None,
         }
     }
     pub fn abriendo(&self) -> bool {
         self.abriendo.is_some()
+    }
+    /// Abierto, o en eso.
+    pub fn en_curso(&self) -> bool {
+        self.abierto || self.abriendo()
+    }
+    /// Era el que se esperaba para seguir alojando.
+    pub fn sigue(&mut self) -> bool {
+        self.esperado.take().is_some_and(|t| Instant::now() < t)
     }
 }
 
@@ -168,6 +188,7 @@ impl Cerebro {
         if let Some(j) = self.puesto_mio(id) {
             (j.mio, j.abierto, j.abriendo) = (None, false, None);
         }
+        self.revisar_si_alojo();
         self.contar_como_estoy();
         HECHO
     }
@@ -192,16 +213,22 @@ impl Cerebro {
 
     // --- En la sala ---
 
+    /// En mi burbuja, el que se va a jugar. En otra, cuál de los míos es el que ya proponen; y también en la mía, si lo puso una cápsula y
+    /// aquí no se supo cuál era.
     pub(super) fn elegir_juego(&mut self, id: &str) -> Resultado {
         let Some(juego) = self.mi_juego(id) else {
             return falla(Codigo::JuegoNoEsta);
         };
         let ficha = ficha_de(juego);
         let (programa, steam) = (juego.programa.clone(), juego.steam);
+        // El que tiene su propia cápsula es otro juego.
+        let tiene_otra = self.tienda.para_juego(programa.as_deref(), steam).is_some();
         let Some(s) = &mut self.sala else {
             return falla(Codigo::SalaCerrada);
         };
-        if s.soy_anfitrion {
+        let sin_saber = |j: &JuegoPuesto| j.de_la_capsula && j.mio.is_none();
+        let lo_busca = !tiene_otra && s.juego.as_ref().is_some_and(sin_saber);
+        if s.soy_anfitrion && !lo_busca {
             // Elegir el que ya está no le quita a nadie su «listo».
             let ya = s
                 .juego
@@ -213,16 +240,21 @@ impl Cerebro {
                 s.juego = Some(JuegoPuesto::nuevo(ficha, Some(id.into())));
                 self.cambio_el_juego();
             }
-            self.capsula_sola(programa.as_deref(), steam);
+            self.capsula_sola(id);
         } else {
             let Some(j) = &mut s.juego else {
                 return interno("todavía no hay juego en la sala");
             };
-            (j.mio, j.abierto, j.proceso) = (Some(id.into()), false, None);
-            (j.abriendo, j.termino) = (None, false);
             let cual = esencia(&j.ficha.nombre);
+            if j.mio.as_deref() != Some(id) {
+                *j = JuegoPuesto {
+                    de_la_capsula: j.de_la_capsula,
+                    ..JuegoPuesto::nuevo(j.ficha.clone(), Some(id.into()))
+                };
+            }
             self.juegos.elegir(cual, id.into());
             self.guardar_juegos();
+            self.revisar_si_alojo();
         }
         self.contar_como_estoy();
         self.trabajar_escudo();
@@ -230,17 +262,36 @@ impl Cerebro {
         HECHO
     }
 
-    /// El de una cápsula, solo con su nombre: puede no estar en mi lista. No quita el que eligió la persona.
-    pub(super) fn poner_juego_de_capsula(&mut self, nombre: &str) {
-        let ficha = FichaJuego {
-            nombre: limpiar(nombre, NOMBRE_JUEGO),
-            ..FichaJuego::default()
+    /// Cuál de los míos dijo la persona que es el que se llama así.
+    fn dicho(&self, nombre: &str) -> Option<&String> {
+        self.juegos.elegidos.get(&esencia(nombre))
+    }
+    /// Por qué ese juego mío sería el de esa cápsula.
+    pub(super) fn indicio(&self, juego: &Juego, m: &Manifiesto) -> Option<Indicio> {
+        indicio(juego, m, self.dicho(&m.nombre))
+    }
+    fn el_de_la_capsula(&self, m: &Manifiesto) -> Option<(Indicio, &Juego)> {
+        el_de_la_capsula(&self.juegos.juegos, m, self.dicho(&m.nombre))
+    }
+
+    /// El de una cápsula, aunque no esté en mi lista. El que ya hay se queda si también es de ella, o si lo eligió la persona y la cápsula
+    /// no dice cuál es el suyo.
+    pub(super) fn poner_juego_de_capsula(&mut self, m: &Manifiesto) {
+        let suyo = self.el_de_la_capsula(m);
+        let ficha = match suyo {
+            Some((i, mio)) if i.seguro() => ficha_de(mio),
+            // Cómo se llama el mío no les sirve a los demás para encontrar el suyo.
+            _ => ficha_de_la_capsula(m),
         };
-        let puesto = self.sala.as_ref().and_then(|s| s.juego.as_ref());
-        if puesto.is_some_and(|j| !j.de_la_capsula || j.ficha.es_el_mismo(&ficha)) {
-            return;
+        if let Some(j) = self.sala.as_ref().and_then(|s| s.juego.as_ref()) {
+            let elegido = !j.de_la_capsula && !m.dice_su_juego();
+            let este = self.mio_en_sala().and_then(|mio| self.indicio(mio, m));
+            let es_suyo = este.is_some() && este == suyo.map(|(i, _)| i);
+            if elegido || es_suyo || j.ficha.es_el_mismo(&ficha) {
+                return;
+            }
         }
-        let mio = reconocer(&self.juegos.juegos, &ficha).map(|j| j.id.clone());
+        let mio = suyo.map(|(_, mio)| mio.id.clone());
         if let Some(s) = &mut self.sala {
             s.juego = Some(JuegoPuesto {
                 de_la_capsula: true,
@@ -272,8 +323,9 @@ impl Cerebro {
         HECHO
     }
 
-    /// Anfitrión: con otro juego nadie está listo todavía.
+    /// Anfitrión: con otro juego nadie está listo todavía, ni aloja nada.
     fn cambio_el_juego(&mut self) {
+        self.queda_libre();
         if let Some(s) = &mut self.sala {
             (s.como.listo, s.como.jugando) = (false, false);
             for p in &mut s.gente {
@@ -290,23 +342,25 @@ impl Cerebro {
     }
 
     pub(super) fn juego_para_contar(&self) -> Option<FichaJuego> {
-        self.sala.as_ref()?.juego.as_ref().map(|j| j.ficha.clone())
+        let s = self.sala.as_ref()?;
+        Some(FichaJuego {
+            en_marcha: s.aloja().is_some(),
+            ..s.juego.as_ref()?.ficha.clone()
+        })
     }
 
     /// Invitado: el anfitrión puso, cambió o quitó el juego.
     pub(super) fn proponen_juego(&mut self, f: Option<FichaJuego>) {
+        self.dicen_en_marcha(f.as_ref().is_some_and(|f| f.en_marcha));
         let Some(s) = &mut self.sala else { return };
-        let Some(f) = f else {
-            s.juego = None;
-            let _ = self.listo(false);
-            self.contar_como_estoy();
-            return self.trabajar_escudo();
-        };
-        if let Some(j) = s.juego.as_mut().filter(|j| j.ficha.es_el_mismo(&f)) {
-            j.ficha.en_marcha = f.en_marcha;
+        let puesto = s.juego.as_ref().map(|j| &j.ficha);
+        if let (Some(f), Some(puesto)) = (&f, puesto)
+            && puesto.es_el_mismo(f)
+        {
             return;
         }
-        s.juego = Some(JuegoPuesto::nuevo(f, None));
+        s.juego = f.map(|f| JuegoPuesto::nuevo(f, None));
+        self.dejar_de_pedir(Problema::con(Codigo::Interno, "se cambió de juego"));
         let _ = self.listo(false);
         self.reconocer_el_de_la_sala();
         self.contar_como_estoy();
@@ -314,7 +368,7 @@ impl Cerebro {
         self.vigilar_juego();
     }
 
-    fn reconocer_el_de_la_sala(&mut self) {
+    pub(super) fn reconocer_el_de_la_sala(&mut self) {
         let Some(j) = self
             .sala
             .as_ref()
@@ -323,56 +377,52 @@ impl Cerebro {
         else {
             return;
         };
-        let elegido = self
-            .juegos
-            .elegidos
-            .get(&esencia(&j.ficha.nombre))
-            .filter(|id| self.mi_juego(id).is_some())
-            .cloned();
-        let mio =
-            elegido.or_else(|| reconocer(&self.juegos.juegos, &j.ficha).map(|j| j.id.clone()));
+        let elegido = self.dicho(&j.ficha.nombre).and_then(|id| self.mi_juego(id));
+        let mio = elegido
+            .or_else(|| reconocer(&self.juegos.juegos, &j.ficha))
+            .or_else(|| self.por_la_capsula(&j.ficha))
+            .map(|j| j.id.clone());
         if let Some(j) = self.sala.as_mut().and_then(|s| s.juego.as_mut()) {
             j.mio = mio;
         }
     }
 
-    pub(super) fn a_jugar(&mut self) {
-        if let Some(j) = self.sala.as_mut().and_then(|s| s.juego.as_mut()) {
-            j.ficha.en_marcha = true;
-            self.suceder(Suceso::AJugar);
-        }
+    /// El mío, si el que proponen y él son el de la cápsula de la sala: un mismo juego no se llama igual en Windows que en Linux.
+    fn por_la_capsula(&self, f: &FichaJuego) -> Option<&Juego> {
+        let puesta = self.sala.as_ref()?.capsula.as_ref()?;
+        let m = &self.tienda.dar(puesta.id())?.manifiesto;
+        let programa = f.ejecutable.as_deref().map(Path::new);
+        let es_suyo = m.es_su_numero(f.steam)
+            || m.es_su_programa(programa)
+            || se_parecen(&f.nombre, &m.nombre);
+        let (_, mio) = self.el_de_la_capsula(m).filter(|_| es_suyo)?;
+        Some(mio)
     }
 
-    /// Anfitrión: a jugar todos, si no se había dicho ya.
-    fn anunciar_la_partida(&mut self) {
-        let puesto = self.sala.as_ref().filter(|s| s.soy_anfitrion);
-        let puesto = puesto.and_then(|s| s.juego.as_ref());
-        if puesto.is_some_and(|j| !j.ficha.en_marcha) {
-            self.a_jugar();
-            self.a_todos(&MsjSala::AJugar, None);
+    /// El juego de la sala en mi PC, o por qué no se puede abrir.
+    pub(super) fn el_mio(&self) -> Result<Juego, Problema> {
+        let Some(s) = &self.sala else {
+            return Err(Problema::nuevo(Codigo::SalaCerrada));
+        };
+        if s.juego.is_none() {
+            return Err(Problema::con(Codigo::Interno, "no hay juego elegido"));
         }
-    }
-
-    pub(super) fn jugar(&mut self, responde: Responde) {
         let mio = self.mio_en_sala().cloned();
-        let Some(s) = &mut self.sala else {
-            return self.contestar(responde, falla(Codigo::SalaCerrada));
+        mio.ok_or_else(|| Problema::nuevo(Codigo::JuegoNoEsta))
+    }
+
+    /// Con lo que diga la cápsula, según me toque alojar la partida o entrar a ella.
+    pub(super) fn abrir_el_mio(&mut self, responde: Responde) {
+        let juego = match self.el_mio() {
+            Ok(j) => j,
+            Err(p) => return self.contestar(responde, Err(p)),
         };
-        let Some(puesto) = &mut s.juego else {
-            return self.contestar(responde, interno("no hay juego elegido"));
-        };
-        let Some(juego) = mio else {
-            return self.contestar(responde, falla(Codigo::JuegoNoEsta));
-        };
-        let ya = puesto.abierto || puesto.abriendo();
-        if !ya {
-            puesto.abriendo = Some(Instant::now());
-        }
-        let n = s.n;
-        self.anunciar_la_partida();
-        if ya {
+        let Some(s) = &mut self.sala else { return };
+        let Some(puesto) = s.juego.as_mut().filter(|j| !j.en_curso()) else {
             return self.contestar(responde, HECHO);
-        }
+        };
+        (puesto.abriendo, puesto.esperado) = (Some(Instant::now()), None);
+        let n = s.n;
         let (extra, l) = (self.argumentos_de_la_capsula(), self.o.ludoteca.clone());
         self.lanzar_pesado(move || {
             let mut r = l.abrir(&juego, &extra);
@@ -402,12 +452,10 @@ impl Cerebro {
             Ok(p) => p,
             Err(e) => {
                 tracing::warn!("el juego no abrió: {e}");
+                // Pudo abrirlo por fuera mientras Windows preguntaba: entonces la partida sigue.
                 if let Some(j) = self.puesto_mio(id) {
                     j.abriendo = None;
-                    // Pudo abrirlo por fuera mientras Windows preguntaba.
-                    if !j.abierto {
-                        self.se_acabo_la_partida(id);
-                    }
+                    self.revisar_si_alojo();
                 }
                 let nombre = self.mi_juego(id).map(|j| j.nombre.clone());
                 let codigo = match e {
@@ -435,23 +483,6 @@ impl Cerebro {
         self.trabajar_escudo();
         self.vigilar_juego();
         HECHO
-    }
-
-    /// El juego de quien abrió la burbuja se cerró o no llegó a abrir: se puede volver a decir «a jugar».
-    fn se_acabo_la_partida(&mut self, id: &str) {
-        let Some(j) = self
-            .sala
-            .as_mut()
-            .filter(|s| s.soy_anfitrion)
-            .and_then(|s| s.juego.as_mut())
-            .filter(|j| j.mio.as_deref() == Some(id))
-        else {
-            return;
-        };
-        if std::mem::take(&mut j.ficha.en_marcha) {
-            let j = self.juego_para_contar();
-            self.a_todos(&MsjSala::Juego(j), None);
-        }
     }
 
     pub(super) fn vigilar_juego(&mut self) {
@@ -525,23 +556,33 @@ impl Cerebro {
 
     pub(super) fn juego_abierto(&mut self, id: &str, abierto: bool) {
         let paciencia = self.o.tiempos.arranque;
+        let alojo = self.sala.as_ref().is_some_and(SalaViva::alojo);
+        let hasta = |rato| alojo.then(|| Instant::now() + rato);
         let Some(j) = self.puesto_mio(id) else { return };
         if j.abierto == abierto {
             // Se murió antes de que nadie lo viera, o le falta mucho.
             if !abierto && j.abriendo.is_some_and(|t| t.elapsed() >= paciencia) {
                 (j.proceso, j.abriendo, j.termino) = (None, None, true);
-                self.se_acabo_la_partida(id);
+                j.esperado = hasta(TARDA);
+                if alojo {
+                    let dato = self.mi_juego(id).map(|j| j.nombre.clone());
+                    self.poner_problema(Problema {
+                        codigo: Codigo::JuegoTarda,
+                        dato,
+                    });
+                }
+                self.revisar_si_alojo();
                 self.trabajar_escudo();
             }
             return;
         }
         (j.abierto, j.abriendo, j.termino) = (abierto, None, !abierto);
         if abierto {
-            // Lo haya abierto Burbuja, la tienda o la persona.
-            self.anunciar_la_partida();
+            self.resuelto(&[Codigo::JuegoTarda]);
+            self.se_vio_abierto();
         } else {
-            j.proceso = None;
-            self.se_acabo_la_partida(id);
+            (j.proceso, j.esperado) = (None, hasta(SE_REINICIA));
+            self.revisar_si_alojo();
         }
         self.contar_como_estoy();
         self.trabajar_escudo();

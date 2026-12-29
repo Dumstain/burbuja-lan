@@ -56,11 +56,13 @@ def pasear(a, que, todas=True):
     if todas:
         a.abre("elegir_juego", "juegos")
         a.toca("capsulas", "radio")
-        a.nodos("usar_capsula")
+        suya = max(a.capsulas(), key=len)
         mira("capsulas")
-        # La segunda, que es la de nombre más largo.
-        capsula = [x for x in a.mirar().dentro if x.papel == "row"][1].nombre.split(",")[0]
-        a.toca("usar_capsula", cual=1)
+        # La de nombre más largo.
+        capsula = suya.split(",")[0]
+        a.abre(suya, capsula)
+        mira("una-capsula")
+        a.usa_capsula()
         a.sin_hoja()
         a.abre(capsula, "como_jugar", juego=capsula)
         mira("como-jugar")

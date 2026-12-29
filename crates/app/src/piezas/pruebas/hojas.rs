@@ -36,9 +36,9 @@ impl Sala {
             |_| Pagina {
                 titulo: "Invitar".into(),
                 cerrar: "Cerrar".into(),
-                sin_techo: false,
+                ..Pagina::default()
             },
-            |ui, _| {
+            |ui, _, _| {
                 for i in 0..n {
                     entrada(ui, i, |ui| {
                         Renglon::persona(Cara::default(), "Lucía")

@@ -72,6 +72,40 @@ fn un_doble_clic_cierra_un_solo_puerto() {
     }
 }
 
+/// La pastilla del juego sale donde estaba el botón de una hoja que se cerró: el segundo toque no abre la suya.
+#[test]
+fn un_doble_clic_no_abre_la_pastilla_que_queda_debajo() {
+    let un_juego = |m: &mut Mesa| {
+        let suyo = m.motor.estado().juegos[0].id.clone();
+        m.i.memoria.juegos.elegido = Some(suyo);
+        m.i.abrir(&m.ctx.clone(), Hoja::UnJuego);
+    };
+    let una_de_un_amigo = |m: &mut Mesa| {
+        let i = &mut m.i;
+        i.mandados
+            .mandar(&*i.motor, Orden::MirarOferta, Asunto::MirarOferta);
+    };
+    for medida in [MEDIDAS[0], MEDIDAS[1], vec2(1920., 1040.)] {
+        for (n, cuadros) in (0..15).step_by(3).enumerate() {
+            for (escena, abre, boton) in [
+                ("casa", &un_juego as &dyn Fn(&mut Mesa), "Abrir mi burbuja"),
+                ("oferta-servidor", &una_de_un_amigo, "Ahora no"),
+            ] {
+                let mut m = Mesa::nueva(escena);
+                m.medida = medida;
+                abre(&mut m);
+                m.pasar(1.5);
+                let caja = m.caja(boton);
+                let p = caja.center() + vec2(caja.width() * [-0.38, 0.38][n % 2], 0.);
+                doble(&mut m, p, cuadros);
+                let que = format!("«{boton}» {medida:?}, {cuadros} cuadros");
+                assert!(m.motor.estado().sala.is_some(), "{que}");
+                assert_eq!(m.hoja(), None, "{que}");
+            }
+        }
+    }
+}
+
 /// Con `Enter` sostenido se va una; al soltarlo, el foco sigue ahí para la que sigue.
 #[test]
 fn enter_sostenido_quita_una_y_no_pierde_el_foco() {
@@ -235,6 +269,9 @@ fn un_doble_clic_en_cambiar_de_juego_no_elige_el_que_quedo_debajo() {
             let id = "isla-de-cubos".into();
             m.motor.mandar(Orden::UsarCapsula { id, programa: None });
             m.i.abrir(&m.ctx.clone(), Hoja::ComoJugar);
+            m.pasar(1.);
+            // En la ventana chica hay que bajar para verlo.
+            m.rueda(-600.);
             m.pasar(1.);
             let p = m.caja("Cambiar de juego").center();
             doble(&mut m, p, cuadros);

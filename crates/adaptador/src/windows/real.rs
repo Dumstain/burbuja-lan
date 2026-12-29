@@ -7,7 +7,7 @@ use super::{
     cortafuegos::{self, Reglas},
     nucleo::{Codigo, Evento, Permisos, ancho, esperar, sistema},
     red, registro,
-    wintun::{Dll, Sesion},
+    wintun::{Adaptador, Dll, Sesion},
 };
 use crate::{
     Config, Fallo, MAX_PAQUETE,
@@ -19,7 +19,8 @@ use comun::paquete::es_difusion;
 use std::{
     net::Ipv4Addr,
     os::windows::io::{AsHandle, AsRawHandle, FromRawHandle, OwnedHandle},
-    sync::{Mutex, PoisonError, RwLock},
+    sync::{Arc, Mutex, PoisonError, RwLock},
+    thread::sleep,
     time::{Duration, Instant},
 };
 use windows_sys::Win32::Foundation::{ERROR_ACCESS_DENIED, GetLastError};
@@ -35,6 +36,8 @@ use windows_sys::Win32::System::{
 
 /// Lo que se espera a que un ayudante anterior termine de limpiar, por si se sale de una sala y se entra a otra.
 const RELEVO: Duration = Duration::from_secs(8);
+/// Lo que se espera a que Windows devuelva una tarjeta que quitó para reinstalarla. Casi siempre son unas centésimas de segundo.
+pub const VOLVER: Duration = Duration::from_secs(10);
 
 /// Lo primero que hace el proceso con permisos.
 pub fn al_empezar() {
@@ -112,14 +115,41 @@ impl Drop for Unico {
     }
 }
 
+/// Enciende la tarjeta y le pone su dirección. Si Windows la quita a la mitad para reinstalarla, espera a que vuelva y empieza otra vez.
+/// Devuelve también lo que falló sin ser grave.
+fn encender(
+    tarjeta: &Arc<Adaptador>,
+    ip: Ipv4Addr,
+    mtu: u16,
+    sigue: impl Fn() -> bool,
+) -> Result<(Sesion, Option<String>), Fallo> {
+    let limite = Instant::now() + VOLVER;
+    loop {
+        tarjeta.asentar();
+        let r = tarjeta.empezar().and_then(|sesion| {
+            let sirve = || sesion.recibir(|_| {}).map(drop);
+            let nota = red::configurar(tarjeta.luid(), ip, mtu, sirve)?;
+            Ok((sesion, nota))
+        });
+        match r {
+            Err(Fallo::Sistema(_)) if sigue() && Instant::now() < limite => {
+                sleep(Duration::from_millis(20));
+            }
+            r => return r,
+        }
+    }
+}
+
 /// El orden de los campos es el orden en que se deshace.
 pub struct Real {
     _reglas: Reglas,
-    sesion: Sesion,
+    /// `None` mientras se vuelve a encender.
+    sesion: RwLock<Option<Sesion>>,
+    tarjeta: Arc<Adaptador>,
     _carpeta: Carpeta,
     _unico: Unico,
-    luid: u64,
     ip: Ipv4Addr,
+    mtu: u16,
     grupos: RwLock<Vec<Ipv4Addr>>,
     /// La última lista que pidió la app, si todavía no se atiende.
     otras: Mutex<Option<Vec<Ipv4Addr>>>,
@@ -138,9 +168,9 @@ impl Real {
         let ip = c.ip;
         let hay_otras = Evento::suelto().map_err(|e| sistema("preparar las esperas", e))?;
         let marca = registro::marcar_controlador();
-        let sesion = dll.crear_adaptador()?.empezar()?;
-        let luid = sesion.luid();
-        let nota = red::configurar(luid, ip, c.mtu)?;
+        let tarjeta = dll.crear_adaptador()?;
+        let (sesion, nota) = encender(&tarjeta, ip, c.mtu, || true)?;
+        let luid = tarjeta.luid();
         let (reglas, mut notas) = Reglas::poner(luid, ip);
         notas.extend(nota);
         if let Err(e) = marca {
@@ -155,11 +185,12 @@ impl Real {
         }
         Ok(Real {
             _reglas: reglas,
-            sesion,
+            sesion: RwLock::new(Some(sesion)),
+            tarjeta,
             _carpeta: carpeta,
             _unico: unico,
-            luid,
             ip,
+            mtu: c.mtu,
             grupos: RwLock::new(c.grupos.clone()),
             otras: Mutex::default(),
             hay_otras,
@@ -178,10 +209,14 @@ impl Real {
 
 impl Aparato for Real {
     fn leer(&self, fin: &Evento, lote: &mut Vec<u8>) -> Result<(), Fallo> {
-        let esperas = [fin.asa(), self.sesion.hay_algo()];
+        let sesion = self.sesion.read().unwrap_or_else(PoisonError::into_inner);
+        let Some(sesion) = &*sesion else {
+            return Err(Fallo::Sistema("la tarjeta está apagada".into()));
+        };
+        let esperas = [fin.asa(), sesion.hay_algo()];
         while !fin.puesto() {
             while lote.len() + MAX_PAQUETE + 3 <= LOTE
-                && self.sesion.recibir(|p| {
+                && sesion.recibir(|p| {
                     // IPv6 y lo que no salga con mi dirección no es de la burbuja. `poner_paquete` revisa lo demás.
                     let (Some(de), Some(para)) = (p.get(12..16), p.get(16..20)) else {
                         return;
@@ -201,8 +236,21 @@ impl Aparato for Real {
         }
         Ok(())
     }
+    fn reponer(&self, fin: &Evento) -> Result<(), Fallo> {
+        let mut sesion = self.sesion.write().unwrap_or_else(PoisonError::into_inner);
+        *sesion = None; // Wintun solo admite una a la vez
+        let (nueva, _) = encender(&self.tarjeta, self.ip, self.mtu, || !fin.puesto())?;
+        *sesion = Some(nueva);
+        // Las rutas se fueron con la tarjeta; las reglas del firewall no.
+        self.puestas.olvidar();
+        self.hay_otras.poner();
+        Ok(())
+    }
     fn escribir(&self, paquete: &[u8]) {
-        self.sesion.enviar(paquete);
+        // Mientras se vuelve a encender no se espera.
+        if let Ok(Some(sesion)) = self.sesion.try_read().as_deref() {
+            sesion.enviar(paquete);
+        }
     }
     fn poner_grupos(&self, grupos: Vec<Ipv4Addr>) {
         *self.grupos.write().unwrap_or_else(PoisonError::into_inner) = grupos;
@@ -215,7 +263,9 @@ impl Aparato for Real {
         self.puestas.tiene(ip)
     }
     fn cuidar_otras(&self, fin: &Evento, nota: &mut dyn FnMut(String)) {
-        let caminos = DeLaPc { luid: self.luid };
+        let caminos = DeLaPc {
+            luid: self.tarjeta.luid(),
+        };
         let mut otras = Otras::nuevas(caminos, self.ip, self.puestas.clone());
         loop {
             let tope = otras.hay().then_some(REPASO);
@@ -235,7 +285,7 @@ impl Aparato for Real {
     }
     fn vigilar(&self, fin: &Evento, sale: &mut dyn FnMut(&[u8])) {
         let mut trama = Vec::with_capacity(MAX_PAQUETE + 3);
-        captura::vigilar(self.luid, fin, &mut |p, por| {
+        captura::vigilar(self.tarjeta.luid(), fin, &mut |p, por| {
             let nuevo = reescribir(
                 p,
                 por,

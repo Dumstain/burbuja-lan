@@ -158,9 +158,13 @@ impl Puerta {
 /// cadena de llamadas: una recursión llenaría el registro.
 fn queja(e: &JsError) -> String {
     let e = e.to_string();
-    let ajeno = |r: &&str| r.starts_with("    at ") && r.contains("(burbuja:");
-    let suyos = e.lines().filter(|r| !ajeno(r)).take(3);
-    suyos.collect::<Vec<_>>().join("\n")
+    let suyos = e.lines().filter_map(|r| match r.split_once(" (burbuja:") {
+        Some((paso, _)) if paso.starts_with("    at ") => None,
+        // El mensaje nombra el renglón del preludio que llamó a la función; el del guion viene en el que sigue.
+        Some((mensaje, _)) => Some(mensaje),
+        None => Some(r),
+    });
+    suyos.take(3).collect::<Vec<_>>().join("\n")
 }
 fn corto(s: &str) -> String {
     s.chars().take(TOPE_REGISTRO).collect()

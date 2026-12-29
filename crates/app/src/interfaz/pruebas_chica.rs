@@ -14,14 +14,17 @@ fn abierta(escena: &str, hoja: Hoja) -> Mesa {
 }
 
 impl Mesa {
-    fn rueda(&mut self, y: f32) {
+    pub fn rueda(&mut self, y: f32) {
+        self.rueda_de(MouseWheelSource::Trackpad, y);
+    }
+    pub fn rueda_de(&mut self, source: MouseWheelSource, y: f32) {
         self.cuadro(vec![
-            Event::PointerMoved((CHICA / 2.).to_pos2()),
+            Event::PointerMoved((self.medida / 2.).to_pos2()),
             Event::MouseWheel {
                 unit: MouseWheelUnit::Point,
                 delta: vec2(0., y),
                 phase: TouchPhase::Move,
-                source: MouseWheelSource::Trackpad,
+                source,
                 modifiers: Modifiers::NONE,
             },
         ]);
@@ -162,48 +165,67 @@ fn en_tu_se_asoma_el_primer_ajuste() {
     assert!(ajuste.center().y < ORILLA, "{ajuste:?}");
 }
 
+/// Primero baja la letra; si ni así cabe, el gel se queda sin el nombre. El lector de pantalla siempre dice todo.
 #[test]
-fn un_nombre_de_juego_largo_no_corta_el_boton() {
-    let largo = "El Último Tren a Ninguna Parte: Edición Completa";
+fn un_nombre_largo_no_corta_el_boton() {
+    let juego = "El Último Tren a Ninguna Parte: Edición Completa";
+    let quien = "Maximiliano Alejandro R";
     let casos = [
-        (true, true, "Jugar"),
-        (false, true, "Abrir"),
-        (false, false, "¿Dónde está?"),
+        ("juego", "¿Dónde está?", juego, ""),
+        ("creada-por-pasos", "Abrir", juego, "La partida es de "),
+        ("creada", "Entrar a la partida", quien, "La partida es de "),
+        ("creando", "Creando la partida…", quien, "La partida es de "),
+        ("alojo", "Jugando", juego, ""),
     ];
-    for (anfitrion, lo_tengo, corto) in casos {
-        let mut m = Mesa::nueva("juego");
+    for (escena, corto, largo, nota) in casos {
+        let mut m = Mesa::nueva(escena);
         m.medida = CHICA;
         let mut e = (*m.motor.estado()).clone();
         let s = e.sala.as_mut().unwrap();
-        s.soy_anfitrion = anfitrion;
         let j = s.juego.as_mut().unwrap();
-        (j.nombre, j.abierto) = (largo.into(), false);
-        j.en_marcha = !anfitrion;
-        if !lo_tengo {
-            j.mio = None;
+        j.nombre = juego.into();
+        match s.aloja {
+            None => j.mio = None,
+            Some(a) => {
+                let suyos = s.gente.iter_mut().filter(|m| m.id == a.quien);
+                suyos.for_each(|m| m.nombre = format!("{quien}."));
+                let amigos = e.amigos.iter_mut().filter(|m| m.id == a.quien);
+                amigos.for_each(|m| m.nombre = format!("{quien}."));
+            }
         }
         m.con_estado(e);
         m.pasar(0.5);
-        let entero = m
-            .leido
-            .iter()
-            .find(|n| n.1.contains(largo) && n.0 == accesskit::Role::Button);
+        let entero = (m.leido.iter()).find(|n| {
+            n.1.contains(largo) && n.1.len() > largo.len() && n.0 == accesskit::Role::Button
+        });
         assert!(entero.is_some(), "{corto}: {:?}", m.nombres());
         assert!(
             m.pintado.contains(&(corto.into(), false)),
             "{:?}",
             m.pintado
         );
+        let nota = m.pintado.iter().any(|p| p.0.starts_with(nota) && !p.1);
+        assert!(nota, "{:?}", m.pintado);
     }
-    let mut m = Mesa::nueva("juego");
+    // El de Marisol cabe, aunque sea en letra más chica: no hace falta decirlo aparte.
+    let mut m = Mesa::nueva("creando");
+    m.medida = CHICA;
     m.pasar(0.5);
-    assert!(m.pintado.iter().any(|p| p.0.starts_with("Jugar ") && !p.1));
+    let dice = "Marisol está creando la partida…";
+    assert!(m.pintado.contains(&(dice.into(), false)), "{:?}", m.pintado);
+    assert!(!m.dice("La partida es de"));
 }
 
-/// Cuántas imágenes con las esquinas redondas hay pintadas: así van las portadas, y no los iconos.
+/// Cuántas imágenes con las esquinas redondas hay pintadas, que así van las portadas y no los iconos; y, dentro de las cápsulas,
+/// cuántas distintas.
 fn imagenes(m: &Mesa) -> usize {
     let con_imagen = |s: &&Shape| matches!(s, Shape::Rect(r) if r.brush.is_some());
-    m.formas.iter().filter(con_imagen).count()
+    let en_malla = m.formas.iter().filter_map(|s| match s {
+        Shape::Mesh(m) => Some(m.texture_id),
+        _ => None,
+    });
+    let en_malla: std::collections::HashSet<_> = en_malla.collect();
+    m.formas.iter().filter(con_imagen).count() + en_malla.len()
 }
 
 #[test]

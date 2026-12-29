@@ -39,6 +39,7 @@ struct Dentro {
     /// Lo que tarda la persona en contestar la ventana de permiso.
     permiso: Mutex<Duration>,
     pedidas: Mutex<Vec<Config>>,
+    muere_al_nacer: Mutex<bool>,
     /// Un corte dejó algo puesto.
     restos: Mutex<bool>,
     /// Lo que contesta la persona, en orden, cuando se le pide permiso para quitarlo. Sin nada, dice que sí.
@@ -46,6 +47,17 @@ struct Dentro {
     quitados: Mutex<u32>,
     /// Lo que se mira en cuanto se quita la tarjeta.
     al_irse: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+}
+
+/// Avisa que la tarjeta se quitó. También si el motor se apaga antes de que la tarea que la mira alcance a verlo.
+struct SeFue(Arc<Dentro>);
+impl Drop for SeFue {
+    fn drop(&mut self) {
+        let mira = self.0.al_irse.lock().ok().and_then(|mut m| m.take());
+        if let Some(mira) = mira {
+            mira();
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -65,6 +77,7 @@ impl Default for Pc {
             direcciones: Mutex::default(),
             permiso: Mutex::default(),
             pedidas: Mutex::default(),
+            muere_al_nacer: Mutex::default(),
             restos: Mutex::default(),
             al_quitar: Mutex::default(),
             quitados: Mutex::default(),
@@ -125,6 +138,10 @@ impl Pc {
     }
     pub fn fallara(&self, f: Fallo) {
         self.0.fallos.lock().unwrap().push_back(f);
+    }
+    /// La siguiente tarjeta avisa que se murió antes de que el motor sepa que ya estaba puesta.
+    pub fn muere_al_nacer(&self) {
+        *self.0.muere_al_nacer.lock().unwrap() = true;
     }
     pub fn con_restos(&self) {
         *self.0.restos.lock().unwrap() = true;
@@ -209,8 +226,15 @@ impl Equipo for Pc {
             t.poner_grupos(config.grupos)?;
             let programas = Arc::new(programas);
             *self.0.programas.lock().unwrap() = Some(programas.clone());
+            let murio = || adaptador::Aviso::Murio(Fallo::Sistema("se fue".into()));
+            let ya_murio = std::mem::take(&mut *self.0.muere_al_nacer.lock().unwrap());
+            if ya_murio {
+                programas.matar();
+                let _ = avisos.send(murio());
+            }
             let pc = self.0.clone();
             tokio::spawn(async move {
+                let se_fue = SeFue(pc.clone());
                 while let Some(p) = programas.recibir().await {
                     let v = Vista::leer(&p).unwrap();
                     let saludo = v.datos_udp().filter(|_| v.puerto_para == PUERTO_SALUDO);
@@ -219,11 +243,11 @@ impl Equipo for Pc {
                         _ => drop(pc.llegando.send((Instant::now(), p.clone()))),
                     }
                 }
-                if let Some(mira) = pc.al_irse.lock().unwrap().take() {
-                    mira();
-                }
+                drop(se_fue);
                 *pc.programas.lock().unwrap() = None;
-                let _ = avisos.send(adaptador::Aviso::Murio(Fallo::Sistema("se fue".into())));
+                if !ya_murio {
+                    let _ = avisos.send(murio());
+                }
             });
             Ok(t)
         })

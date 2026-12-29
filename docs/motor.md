@@ -57,9 +57,12 @@ Un enlace que llega **desde fuera** (el sistema abrió `burbuja://…`) no hace 
 
 ## Sala
 
+En esta guía, **anfitrión** es quien abrió la burbuja: reparte la lista y deja entrar. Quien **aloja la partida** puede ser cualquiera (abajo, en Juegos).
+
 **Orden para abrirla.** Elegir red → pedir la tarjeta (`Permiso` mientras el sistema pregunta) → crear el cable → `Abierta`. La tarjeta va primero
 porque su ayudante también le abre paso a Burbuja en el firewall, y así Windows no enseña su propia pregunta. Si dicen que no, la sala sigue en
-`SinTarjeta`: se puede entrar, hablar y reintentar.
+`SinTarjeta`: se puede entrar, hablar y reintentar. También queda ahí si la tarjeta se muere: pedir otra enseña otra vez la pregunta de permiso, así que
+solo se hace cuando la persona lo pide.
 
 **Orden para salir.** Las despedidas, el cable y al final la tarjeta, con 1.5 s como mucho para las primeras y 3.5 s para el cable: con alguien
 caído se le está llamando, y cerrar una llamada que nadie contesta tarda unos 3 s. Con la tarjeta se va el permiso del firewall: un cable todavía abierto lo
@@ -107,10 +110,12 @@ entre. La red lo da por muerto a los 20 s.
 **Cortes.** Si se pierde el enlace con el anfitrión: `Reconectando`, sin quitar la tarjeta ni los demás enlaces, y se vuelve a llamar a su puerta diciendo de
 qué sala vengo; él guarda mi lugar 3 minutos. Si yo tengo internet y él no vuelve en 90 s, `SalaCerrada`. Si quien no tiene internet soy yo, se insiste esos
 3 minutos y al rendirse es `SinInternet`; si vuelve antes, los 90 s empiezan de nuevo. Si el anfitrión se despide, la sala termina para todos.
+Ninguna de esas cuentas corre mientras se juegue sin él: la partida la aloja otro invitado al que veo, o la alojo yo y veo a alguien. Y si es el anfitrión quien se queda
+sin internet, tampoco corren los 3 minutos de los demás: no fueron ellos los que se perdieron.
 
-**Otra IP.** Si a alguien le cambia sin que se corte nada (una VPN, el módem), el faro cercano no le abre hasta que los demás la sepan. El anfitrión reparte la
-lista otra vez. Un invitado le dice al anfitrión que vuelve y le manda sus señas nuevas, con los mismos mensajes: conserva su lugar y nadie lo ve salir ni
-entrar. No lo hace con la conexión en Oculta ni con un puente propio, que no usan ese faro.
+**Otra IP u otro puente.** Si a alguien le cambia la IP sin que se corte nada (una VPN, el módem), el faro cercano no le abre hasta que los demás la sepan; y si se
+muda de puente, porque el suyo se apagó, no se le puede volver a llamar. El anfitrión reparte la lista otra vez. Un invitado le dice al anfitrión que vuelve y le manda sus señas nuevas, con los mismos mensajes: conserva su lugar y nadie lo ve salir ni
+entrar. No lo hace con la conexión en Oculta (si su puente se apaga se corta, y al volver ya manda las nuevas) ni con un puente propio, que es el único suyo.
 
 **Sacar.** Se renueva el enlace, se bloquea esa llave en esta sala, y la lista nueva hace que todos corten con esa persona.
 
@@ -144,19 +149,43 @@ como antes.
 ## Juegos
 
 El anfitrión propone uno de los suyos. A los demás solo les llegan **datos para reconocerlo**: nombre, número de Steam y nombre del ejecutable. Cada quien lo
-busca en sus propios juegos (Steam, luego ejecutable, luego nombre parecido). Nada de lo que llega de otra persona se usa como ruta, orden o argumento.
-`Jugar` del anfitrión avisa a todos (`AJugar`) y abre solo el suyo; cada invitado abre el propio con su botón. El programa del juego se marca «de la sala» en el
-Escudo mientras esté elegido.
+busca en sus propios juegos (Steam, luego ejecutable, luego nombre parecido) y, si no aparece y tiene la cápsula de la sala, por lo que diga ella: un mismo
+juego no se llama igual en Windows que en Linux. Nada de lo que llega de otra persona se usa como ruta, orden o argumento.
+Cada quien abre solo el suyo, con su botón. El programa del juego se marca «de la sala» en el Escudo mientras esté elegido.
 
-Cada 2 s se mira si está abierto, lo haya abierto Burbuja o no. En cuanto se ve en la PC del anfitrión, la partida se anuncia sola; al cerrarse, deja de anunciarse.
+Cada 2 s se mira si está abierto, lo haya abierto Burbuja o no. En cuanto se ve en la PC del anfitrión, y si nadie más la aloja, la partida se anuncia sola; al cerrarse, deja de anunciarse.
+
+**Quién aloja la partida.** Cualquiera de la burbuja, de uno en uno: el primero que lo pide (`Alojar`). Lo decide la PC del anfitrión, para que nunca haya dos. El invitado dice
+`Alojo(Quiero)`, el anfitrión les dice a todos `Aloja(Some(lugar))`, y hasta entonces no se abre nada. Si alguien llegó antes, `Alojar` contesta `YaAlojan` con su nombre. Que me toque solo
+vale si yo lo había pedido: nadie abre mi juego desde otra PC. Si el anfitrión no contesta en 12.5 s es `NoHayCamino`, y si el turno llega después, se devuelve. `Jugar` abre el mío para entrar con quien
+la aloja; si nadie la aloja, el `Jugar` del anfitrión es `Alojar`.
+
+- **Queda libre** cuando el juego de quien aloja se cierra, no abre o ya no está en su lista; cuando esa persona sale, la sacan o se le acaban los 3 minutos que se le guarda el lugar; y cuando el anfitrión
+  cambia de juego o pone una cápsula con servidor. Un corte que vuelve no la suelta: en cada enlace nuevo el anfitrión dice quién aloja y el invitado contesta cómo está de verdad (`No`, `Quiero` o `Lista`).
+  Suelta el turno la PC de quien aloja; si no lo hace y en 145 s nadie le vio el juego abierto, lo libera el anfitrión. Es más de lo que tarda una Burbuja en soltarlo sola: los dos minutos que se
+  esperan al permiso y al juego, y lo que tarda en saberse.
+- **Ya se puede entrar** (`Aloja::lista`) cuando el juego de quien aloja escucha en algún puerto de la cápsula. Su PC lo sabe por lo que ya ve el Escudo; no se prueba conectándose, porque hay juegos que lo contarían como un
+  jugador. Los puertos solo se miran si la cápsula mete directo: en las demás pueden ser donde se buscan las partidas y no donde se atienden, como el 4445 de Minecraft. Con esas, sin cápsula o si no dice
+  puertos, basta con que el juego se vea abierto. Con una que trae servidor, cuando el servidor está listo, y deja de poderse si se cae. Si a quien aloja le falta la que mete directo a los demás, no se dice nunca:
+  no se sabe cuándo creó la partida.
+- **Con mi juego ya abierto** `Alojar` toma el turno sin abrir otro. Si la cápsula le pasa argumentos a quien aloja (`launch.host`) no se puede, porque se es anfitrión desde que se abre: `puedo_alojar` es
+  falso y `cierra_para_alojar` lo explica.
+- **Un servidor o un programa** corre siempre en la PC del anfitrión, que fue quien lo aprobó. Ahí nadie más puede alojar.
+- **Si un invitado abre su juego por fuera** no la aloja: puede estar practicando. Pero si la alojaba y su juego se reinicia en menos de 15 s, o tardó más de la cuenta en abrir (hasta 5 minutos), la vuelve a
+  pedir solo, si nadie más empezó.
+- **Versiones viejas** (0.1.0 a 0.1.2). Tiran `Aloja` sin contestarlo, y así se sabe quiénes son. Se les sigue diciendo `AJugar` y si el juego está en marcha. Mientras aloja un invitado, la cápsula que mete directo les
+  llega sin `id` y sin entrada directa: con ellos, su Burbuja le daría a su juego la dirección del anfitrión, que no es la de la partida. Los pasos sí llevan la buena, y antes va uno que dice que se entra a mano,
+  porque los demás hablan de un botón que no tienen. Las que no meten directo les llegan enteras: sin el `id`, su Escudo no abriría los puertos. En la burbuja de una versión vieja nadie manda
+  `Aloja`, y todo es como antes: aloja quien la abrió.
+- **Topes.** De cada quien se atiende un cambio por segundo, con ráfaga de 5: los de en medio se saltan y el último siempre llega.
 
 Mientras el anfitrión no tiene juego puesto se miran así todos los suyos, y el que pasa de cerrado a abierto se elige solo. Ante la duda no cuenta ninguno: de uno
 agregado a mano solo vale su ejecutable, no lo que haya en su carpeta; uno que corre en un intérprete («javaw.exe») no se distingue de otros programas; y lo que
 Steam vende sin ser un juego (Wallpaper Engine, OBS Studio…) ni siquiera está en la lista. Si se abren varios a la vez gana el último que se jugó desde Burbuja.
 A un invitado sin juego en la sala, y a quien no está en una, no se le mira nada.
 
-`abriendo` es verdadero desde que se manda abrir hasta que se ve abierto, falla o pasan 60 s; mientras tanto, otro `Jugar` no lo lanza de nuevo. Si a la PC del
-anfitrión se le acaba esa paciencia, la partida deja de anunciarse. Decir que no al permiso que pide el juego es `JuegoSinPermiso`.
+`abriendo` es verdadero desde que se manda abrir hasta que se ve abierto, falla o pasan 60 s; mientras tanto, otro `Jugar` no lo lanza de nuevo. Si a la PC de
+quien aloja se le acaba esa paciencia, la partida queda libre y se le dice (`JuegoTarda`, que se quita en cuanto se ve abierto). Decir que no al permiso que pide el juego es `JuegoSinPermiso`.
 
 Hay un Escudo por sala. Al abrirla, y cada vez que cambia mi lista, se le dice cuáles son mis juegos (`mis_juegos`): así pasan aunque ya estuvieran abiertos.
 `PasarPrograma` deja pasar a uno que ya corría y no es de la lista; tocar dos veces no es un error. Se pide con el nombre de la puerta, que no se repite: si dos
@@ -165,10 +194,13 @@ uno nunca pasa a otro mientras la persona contesta. Lo que se recuerda es la rut
 
 ## Cápsulas en la sala
 
-Al elegir un juego se usa sola la cápsula que le corresponda, si está instalada. Usar una sin juego en la sala pone el suyo, y se va con ella si la persona no lo
-eligió después. A los invitados se les mandan los pasos ya escritos (texto plano con tope, en
-español e inglés), nunca la cápsula: no tienen que instalar nada. `MirarCapsula` dice también si es, archivo por archivo, la que ya está instalada. `InstalarCapsula` exige haberla mirado antes con `MirarCapsula`, y guarda lo que se miró
-aunque el archivo haya cambiado. Una instalada que ya no se puede leer, como las del formato viejo en español, se salta al abrir: deja un renglón en el registro,
+Al elegir un juego se usa sola la cápsula que le corresponda, si está instalada; la que ya está puesta se queda si también es de ese juego. Usar una pone el suyo,
+que se va con ella si la persona no lo eligió después: el de mi lista con su número de Steam, con su programa, el que la persona ya dijo que era o el que se
+llame parecido, en ese orden. Si no lo tengo, a los demás se les cuenta con las señas de la cápsula; cuando la persona dice cuál es, la cápsula se queda y para
+la próxima se recuerda. El juego que ya había solo se queda si también es de esa cápsula, o si lo eligió la persona y la cápsula no dice cuál es el suyo. A los invitados se les mandan los pasos ya escritos (texto plano con tope, en
+español e inglés), nunca la cápsula: no tienen que instalar nada. `MirarCapsula` dice también si es, archivo por archivo, la que ya está instalada, y en cuáles de mis juegos se usaría sola, con la que hoy usa cada uno. `InstalarCapsula` exige haberla mirado antes con `MirarCapsula`, y guarda lo que se miró
+aunque el archivo haya cambiado. El nombre y la dirección que van en los pasos y en los argumentos son los de quien aloja la partida; si nadie la aloja, los del
+anfitrión. A quien aloja le tocan los de anfitrión de la cápsula (`who = "host"`); si no la tiene instalada, su juego abre sin nada de más. Una instalada que ya no se puede leer, como las del formato viejo en español, se salta al abrir: deja un renglón en el registro,
 no sale en la lista y no aparta su `id`. Si trae servidor, corre solo en la PC del anfitrión y sus puertos se abren en el
 Escudo como «de la sala».
 
@@ -176,9 +208,21 @@ Escudo como «de la sala».
 cápsula. Una versión nueva con el mismo programa no vuelve a preguntar; si algo de eso cambia, el permiso ya no vale: `Capsula::programa` sale vacío y
 `UsarCapsula` pide elegirlo otra vez, viendo la orden.
 
-**Entrar directo.** Si los argumentos del invitado llevan `{host_ip}`, al abrir el juego ya está en la partida. El anfitrión solo cuenta un sí o un no; los
-argumentos salen de la cápsula instalada en la PC del invitado, y solo si reconoce el juego que puso. Para cada invitado `entrada` es `Directa`, `FaltaCapsula`
-(la del anfitrión entra directo y aquí no está) o `PorPasos` (todo lo demás, como un juego de Epic, que no admite argumentos). El anfitrión siempre `PorPasos`.
+**Entrar directo.** Si los argumentos de quien entra llevan `{host_ip}`, al abrir el juego ya está en la partida. El anfitrión solo cuenta un sí o un no; los
+argumentos salen de la cápsula instalada en la PC de cada quien, y solo si reconoce el juego que puso. Si tiene varias para ese juego, vale la que puso el anfitrión. `entrada` es `Directa`, `FaltaCapsula`
+(la del anfitrión entra directo y aquí no está) o `PorPasos` (todo lo demás). A un juego que no admite argumentos, como los de Epic, nunca le falta: con ella sería igual. Quien aloja crea la partida, no entra a
+ninguna: `PorPasos`, o `FaltaCapsula` si no la tiene. El anfitrión entra directo como cualquiera cuando aloja otra persona.
+
+**Compartirla.** El anfitrión ofrece la que puso (`CompartirCapsula`), si no es de las que vienen con Burbuja. A cada quien le llega su ficha (`Ofrece`: id, nombre, versión, huella y peso), también a quien entra después.
+Quien ya tiene esa huella lo dice (`YaLaTengo`) y no ve nada. La huella es el blake3 de lo que trae, archivo por archivo, y no el del `.burbuja`: comprimida en otra PC sigue siendo la misma. Una versión vieja no la puede recibir;
+se cuenta como tal a quien no contesta `Aloja` en 5 s.
+
+- Los bytes van solo a quien los pide (`DameCapsula` → `Llevate`), hasta 3 veces seguidas y luego una cada 10 s. Van en un mensaje: si comprimida pasa de 250 KB no se comparte, y se dice por qué (`CapsulaPesada`).
+- De lo que llega solo se mira lo que se pidió, una vez. Se revisa en la memoria igual que un archivo ajeno, y además su huella y su `id` tienen que ser los de la oferta. Hasta que la persona acepta no se escribe nada en el
+  disco ni se abre ningún puerto, y se instala exactamente lo que vio. Desde ese momento su entrada y sus puertos son los de esa cápsula.
+- Solo cuenta la oferta del anfitrión y de la cápsula que tiene puesta. Hay una a la vez: la nueva ocupa el lugar de la anterior. Preguntan las 3 primeras y luego una por minuto; las demás llegan ya apartadas, como las que la
+  persona dejó con «Ahora no»: no vuelven a preguntar en esa burbuja y se pueden ver cuando quiera.
+- Si el anfitrión cambia de cápsula, aunque sea por otra versión de la misma, la oferta se retira hasta que la comparta otra vez.
 
 ## Probar la red
 

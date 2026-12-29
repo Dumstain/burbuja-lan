@@ -16,6 +16,8 @@ use tokio::{
     time::{sleep, timeout},
 };
 
+mod repetir;
+
 const YO: Ipv4Addr = Ipv4Addr::new(192, 168, 213, 2);
 const OTRO: Ipv4Addr = Ipv4Addr::new(192, 168, 213, 9);
 const FIN_DE_RED: Ipv4Addr = Ipv4Addr::new(192, 168, 213, 255);
@@ -23,7 +25,7 @@ const GRUPO: Ipv4Addr = Ipv4Addr::new(224, 0, 2, 60);
 const OTRO_GRUPO: Ipv4Addr = Ipv4Addr::new(239, 7, 7, 7);
 const MTU: u16 = 1400;
 /// La de otra persona en Radmin VPN, y la de su casa.
-const RADMIN: Ipv4Addr = Ipv4Addr::new(26, 224, 160, 59);
+const RADMIN: Ipv4Addr = Ipv4Addr::new(26, 10, 20, 30);
 const SU_CASA: Ipv4Addr = Ipv4Addr::new(192, 168, 77, 9);
 /// Modo del proceso que hace de app y se deja matar.
 const APP: &str = "--app-que-muere";
@@ -621,5 +623,10 @@ pub fn main() {
         }
         return;
     }
-    r.block_on(todo());
+    match &args[..] {
+        [_, modo, veces] if modo == repetir::MODO => {
+            r.block_on(repetir::probar(veces.parse().unwrap()))
+        }
+        _ => r.block_on(todo()),
+    }
 }

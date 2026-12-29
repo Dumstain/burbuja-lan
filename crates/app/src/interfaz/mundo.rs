@@ -208,7 +208,7 @@ impl Mundo {
     }
 
     /// Las burbujas que se tocan, se arrastran y reciben el foco. Va antes de todo lo que flota encima.
-    pub fn tocar(&mut self, ui: &Ui, fondo: &Fondo, tapado: bool) -> Option<Gesto> {
+    pub fn tocar(&mut self, ui: &Ui, fondo: &Fondo, t: &Frases, tapado: bool) -> Option<Gesto> {
         let mut gesto = None;
         let mut encima = None;
         let puntero = ui.input(|i| i.pointer.interact_pos());
@@ -224,9 +224,9 @@ impl Mundo {
                 (_, true) => Sense::click_and_drag(),
                 _ => Sense::click(),
             };
-            let id = id_de(p.quien);
+            let (id, dice) = (id_de(p.quien), nombre_entero(p, t));
             let t = Toque::con_sentido(ui, caja, id, true, sentido, || {
-                WidgetInfo::labeled(Role::Button, true, nombre_entero(p))
+                WidgetInfo::labeled(Role::Button, true, &dice)
             });
             // La zona es un cuadro y la burbuja un círculo: en las esquinas no hay nada que tocar.
             let atina = |q: Pos2| q.distance(caja.center()) < (l.r * k * 1.04).max(22.);
@@ -318,11 +318,10 @@ pub fn donde(ctx: &Context, fondo: &Fondo, p: &Puesto) -> Option<Donde> {
         .flatten()
 }
 
-fn nombre_entero(p: &Puesto) -> String {
-    match &p.detalle {
-        Some(d) => format!("{}, {d}", p.nombre),
-        None => p.nombre.clone(),
-    }
+fn nombre_entero(p: &Puesto, t: &Frases) -> String {
+    let insignia = p.insignia.map(|i| i.dice(t));
+    let partes = [Some(p.nombre.as_str()), p.detalle.as_deref(), insignia];
+    partes.into_iter().flatten().collect::<Vec<_>>().join(", ")
 }
 
 /// De dónde sale alguien que no estaba: si entra a la burbuja, de fuera de ella; si está fuera, de la orilla del mar.

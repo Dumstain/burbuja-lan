@@ -44,19 +44,16 @@ fn espera_a_que_tenga_nombre_y_a_que_conteste_la_pregunta_de_antes() {
     assert_eq!(m.hoja(), Some(Hoja::VersionNueva));
 
     let mut m = Mesa::nueva("casa");
-    m.i.enlace_de_fuera(comun::enlace::de_amistad(
-        &Persona([9; 32]),
-        "X",
-        &Default::default(),
-        comun::api::Idioma::Es,
-    ));
+    m.llega_un_enlace(9);
     m.pasar(1.);
+    // Mientras contesta llega otro: si antes pasara a la nueva, se perdería.
     m.i.llego_version_nueva();
-    m.pasar(1.);
-    assert_eq!(m.hoja(), Some(Hoja::EnlaceDeFuera));
-    m.tocar("Ahora no");
-    m.pasar(0.5);
-    assert_eq!(m.hoja(), Some(Hoja::VersionNueva));
+    m.llega_un_enlace(8);
+    for hoja in [Hoja::EnlaceDeFuera, Hoja::EnlaceDeFuera, Hoja::VersionNueva] {
+        m.pasar(1.);
+        assert_eq!(m.hoja(), Some(hoja));
+        m.tocar("Ahora no");
+    }
 }
 
 #[test]

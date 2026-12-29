@@ -12,7 +12,7 @@ sin cuentas; si dos no se alcanzan, lo suyo pasa cifrado por un puente. **Está 
 | Red | [iroh](https://iroh.computer) 1.7: QUIC cifrado, se llama por llave pública y atraviesa routers | Cifrado y paso de routers ya probados; no se inventa criptografía |
 | Interfaz | `eframe`/`egui` sobre OpenGL (`glow`) con sombreadores propios | Sin navegador dentro: arranca rápido y gasta poco mientras se juega |
 | Tarjeta de red | Wintun en Windows, TUN en Linux | Capa 3, sin emular Ethernet |
-| Quién hace de servidor | Quien abre la burbuja. Reparte direcciones y decide quién entra; el tráfico va directo entre todos | Alguien tiene que decidir; el juego suele crear la partida en esa misma PC |
+| Quién hace de servidor | Quien abre la burbuja; aquí se le dice «el anfitrión». Reparte direcciones y decide quién entra; el tráfico va directo entre todos | Alguien tiene que decidir. La partida es aparte: la aloja quien toca «Alojar» primero, haya abierto la burbuja o no |
 
 ## Piezas
 
@@ -46,9 +46,31 @@ se publica y se busca, con la conexión en Rápida o en Oculta; ocultar la IP no
 Con un puente propio, su nombre va en el directorio y en las señas: quien tenga la llave o el número lo puede leer, y si
 el puente está en casa de alguien, ese nombre lleva a su IP.
 
+## Los puentes y los directorios
+
+Burbuja usa a la vez los de n0 (los de siempre de iroh) y uno nuestro, una máquina en la Ciudad de México: puente en 443, qué dirección tiene cada quien por
+UDP 7842 y directorio pkarr en 8443. Los de n0 son gratis, pero sin garantía y con límites que no publican. El nuestro **puede no existir, estar apagado o
+fallar**, y entonces todo sigue con los de n0; y si fallan ellos, con el nuestro. Encenderlo es ponerle su nombre en internet: no hace falta otra versión. Las
+dos direcciones están en `red::puentes`. Con un puente propio no se usa ninguno de los nuestros.
+
+- **El cable** pregunta antes de abrirse si el nuestro contesta, 0.6 s como mucho. Si contesta, iroh los mide todos y se queda con el más cercano. Si no, ni
+  se entera: con uno muerto entre los suyos, iroh tardaría dos segundos más en decidirse.
+- **La puerta** espera en uno de n0 mientras haya alguno, y el nuestro es su repuesto. La 0.1.1 y la 0.1.2 solo se fían de los de n0: si esperara en el
+  nuestro, sus amigos con esas versiones no podrían llamarla. Los cables no tienen ese problema: si uno no se fía del puente del otro, el otro lo llama a él.
+- **Se cae el puente donde alguien espera.** iroh insiste con el mismo y tarda hasta un minuto en buscar otro. A los 5 s sin él, `cuidar_la_casa` hace que
+  los mida todos otra vez; y le pone además el nuestro si ninguno de los de n0 contesta, o si contestan y 10 s después siguen sin dejarlo entrar. A los de n0
+  se les pregunta otra vez justo antes de irse con el nuestro: si lo que volvió fue el internet de esa casa, la puerta se queda donde estaba. Las señas nuevas
+  se reparten a la sala como cuando a alguien le cambia la IP. Quien va directo no se entera. Quien iba por ese puente se corta unos 20 s, lo que un enlace
+  aguanta callado, y vuelve a enlazarse por el nuevo; si lo que se cayó es n0 entero, cerca de 40.
+- **El nuestro contesta y no deja entrar** (el tope de conexiones, un filtro que no quiere ese nombre). iroh elige por cercanía, no por si lo dejan entrar, y se
+  quedaría ahí. A los 15 s se le quita y espera en uno de n0.
+- **El directorio.** Cada quien se anuncia en los dos y pregunta a los dos a la vez. Vale lo último que firmó la persona. Si uno dice que no está y el otro no
+  contesta, no está. A quien no contesta no se le espera: un cuarto de segundo si lo que ya se sabe es de hace menos de 6 minutos (quien está conectado se
+  anuncia cada 5), y si no, 0.7 s al nuestro y lo de siempre al de n0, que es donde están todos. Solo si el de n0 falla se le da al nuestro más tiempo.
+
 ## El faro cercano
 
-Los puentes públicos quedan lejos de México y van por TCP. Cuando dos computadoras llevan unos segundos sin camino directo, la que contestó pide a Cloudflare una
+Los puentes de n0 quedan lejos de México y van por TCP. Cuando dos computadoras llevan unos segundos sin camino directo, la que contestó pide a Cloudflare una
 dirección prestada (TURN, `red::prestada`) y se la da a iroh como una dirección externa más. iroh se la avisa a la otra por la conexión que ya tienen, abre
 el camino y se queda con el que tarde menos; para cambiar después a uno directo hace falta que gane por 5 ms. Basta con que la que contesta tenga esta
 versión.
@@ -67,7 +89,7 @@ versión.
   permisos `0600`. Carpeta: `%APPDATA%\Burbuja LAN` o `$XDG_DATA_HOME/burbuja-lan`; `--datos <carpeta>` la cambia (pruebas).
 - **Número**: 16 cifras. 15 salen de `Argon2id(llave pública)` (sal fija del programa, 64 MiB, 3 vueltas, 1 hilo) reducido
   a 10^15, y la última es verificadora (Luhn). Sirve para dictarlo; el enlace lleva la llave completa.
-- **Del número a la llave**: cada PC publica, en el servicio pkarr de n0, un registro bajo una llave derivada del número y de la
+- **Del número a la llave**: cada PC publica, en los dos directorios, un registro bajo una llave derivada del número y de la
   semana (`blake3::derive_key` sobre Argon2id del número, más la semana UTC) cuyo dato de usuario es la llave pública real. Se publica
   en esta semana y la siguiente, al arrancar y cada 6 h; se busca en la anterior, esta y la siguiente. Quien busca lee el registro y
   **comprueba que esa llave pública produce ese número**. Alguien que sepa el número puede pisar los registros (estorbar), aun los de
@@ -106,7 +128,8 @@ azar que viajan en las señas: sin ellos el saludo no termina, y así nadie de f
 terminar tienen tope por persona y por IP, para que nadie tape la entrada.
 
 - **Control** (un flujo confiable por enlace): lista de gente (la manda el anfitrión, completa, con número de versión),
-  listo, juego, a jugar, dichos, saludo de prueba, «¿de verdad estás?» y su respuesta, sacar, adiós.
+  listo, juego, a jugar, quién aloja la partida, la cápsula que se comparte (a todos su ficha, y el archivo solo a quien lo pide), dichos,
+  saludo de prueba, «¿de verdad estás?» y su respuesta, sacar, adiós.
 - **Paquetes** (datagramas QUIC, nunca flujos). Cabecera de 2 bytes: `[tipo:4 bits | versión:4 bits][para]`, donde `para` es
   el último octeto del destinatario final (0 = tú). Tipos: entero, trozo (`+[id:u16][parte:u8][total:u8]`) y difusión.
 - **Quién es quién**: al sentarse, cada persona firma con su llave de identidad la sala, a quien la abrió y la llave de su cable. La firma va en su
@@ -142,7 +165,8 @@ llega a alguien por una de sus otras direcciones (la misma casa, la misma univer
 ### Puentes ajenos
 
 Conectarse a un puente le enseña nuestra IP a su dueño. El registro o las señas de otra persona podrían nombrar un «puente» suyo que solo
-sirva para eso, así que la puerta, y el cable con la IP oculta, solo se conectan a los puentes públicos o al propio configurado.
+sirva para eso, así que la puerta, y el cable con la IP oculta, solo se conectan a los puentes públicos (los de n0 y los que cuelguen de
+`.faros.burbujalan.com`) o al propio configurado.
 
 ## Tarjeta y ayudante
 
@@ -161,6 +185,11 @@ pieza más delicada: no abre red, no lee configuración, no acepta rutas de arch
   Windows pregunta, y busca sus DLL solo en `System32` (`/DEPENDENTLOADFLAG:0x800`; sin eso el adaptador se niega a pedir permiso). `wintun.dll` se escribe en una
   carpeta nueva que solo Administradores pueden tocar, se comprueba su SHA-256 y se carga por ruta absoluta. Adaptador con
   GUID fijo, métrica 0, sin DNS ni IPv6.
+- **Windows puede reinstalar la tarjeta recién creada**: pasa unos milisegundos marcada «por reinstalar», y si el servicio que instala aparatos
+  (`DeviceInstall`, despierto casi 3 minutos después de instalar cualquier cosa) la mira justo entonces, la quita y la vuelve a poner cuando ya se está
+  usando. Por eso, antes de usarla, el ayudante espera 5 s como mucho a que Windows no tenga nada pendiente (`CMP_WaitNoPendingInstallEvents`). Si aun
+  así se la quitan, espera a que vuelva y la enciende otra vez, con su dirección, sus rutas y las mismas reglas del firewall: sin otro permiso y sin
+  que la persona se entere. Después de cinco veces en la misma sala, ya lo dice.
 - **Sus dos reglas del Firewall de Windows**, mientras dura la sala, puestas por COM (`INetFwRules`) y sin abrir `netsh`. La de la sala
   deja entrar lo que venga de la /24 de la burbuja **por la tarjeta de Burbuja**: atada a mi dirección, Windows tiraba lo enviado a
   255.255.255.255, al .255 y a los grupos, y ningún juego veía las partidas; y atada a la tarjeta, alguien de la red física que falsifique un origen
@@ -225,12 +254,22 @@ donde se publica, ni a lo que quedó en el disco.
 - Se baja a `version-nueva/<versión>/` en la carpeta de datos. Tamaño y huella se comprueban al llegar y otra vez justo antes de abrirla; lo que no pasa se borra, y lo que sobra,
   la siguiente vez que Burbuja abre.
 - Lo peor que puede hacer quien estorbe la red es que el aviso no llegue.
+- La vieja y la nueva se ponen de acuerdo en `crates/app/src/unica`. Un archivo con cerrojo dice cuál está abierta, y por una tubería las demás le pasan sus enlaces o le
+  piden el lugar. Al cerrarse se suelta primero la tubería y al final el cerrojo. Hasta la 0.1.2 la tubería seguía ocupada hasta que moría el proceso: por eso la nueva
+  insiste en ponerla, y quien llega mientras tanto espera.
+- «Recibido» quiere decir que ya abrió y se va a quedar. Mientras abre, o mientras pregunta si se pasa a la nueva, a la que trae algo o podría quedarse en su lugar le dice
+  que espere. Las que esperan se forman en el cerrojo, que se da en orden: el lugar es de la nueva, y lo que traigan las otras, de la que se quede.
+- Una copia más vieja que la del menú Inicio le pasa el turno a esa, y no se va hasta que una Burbuja conteste «recibido» o esa termine sin error. Si termina con uno, sigue la
+  vieja. Al revés nunca, así que no se pueden llamar sin fin. Eso lo decide la vieja, que ya nadie puede corregir: lo que significa cada respuesta no puede cambiar.
+- El flujo «Actualizar en Windows» toca «Actualizar» de verdad, de la última publicada a la que va a salir y con un GitHub de mentira, y comprueba también lo que no
+  debe pasar. Se corre antes de publicar cada versión: lo que falle en ese clic ya no se puede corregir en la PC de nadie. Su sección `publicada` abre el archivo que ya
+  tiene la gente contra el GitHub de verdad: corrida después de publicar, es el mismo clic que va a dar la gente. Es un Windows Server: no dice nada de otros antivirus.
 
 ## Reglas para todo el código
 
 - Lo que llega de otra persona es basura hasta comprobarlo: largos acotados antes de reservar, sin `unwrap` sobre datos
   ajenos, nombres limpios antes de mostrarlos, y nada remoto abre programas ni archivos sin que la persona lo pida.
 - Nunca se escribe una IP en pantalla ni en los registros (los registros usan `Id::corta()`).
-- Nada de telemetría. Las únicas direcciones de internet a las que se llama son las de los puentes y el directorio; si con alguien no hay camino directo, el
+- Nada de telemetría. Las únicas direcciones de internet a las que se llama son las de los puentes y los directorios; si con alguien no hay camino directo, el
   servicio de pases y el faro de Cloudflare; y GitHub, para saber si hay una versión nueva.
 - Todo lo que se instala o cambia en el sistema se quita al cerrar o desde «Quitar de esta PC».

@@ -1,5 +1,5 @@
-//! Mis juegos, como una repisa de portadas, y la pestaña de cápsulas.
-use super::{Hoja, Memoria, capsulas};
+//! Mis juegos, como una repisa de portadas, y a su lado la pestaña de las cápsulas.
+use super::{Hoja, Memoria, capsulas, de_cerca};
 use crate::{
     iconos::Icono,
     interfaz::{
@@ -9,11 +9,11 @@ use crate::{
         vista::{ParaQue, Pedido, Vista, colores, fila, texto},
     },
     letra::Peso,
-    piezas::{Blanco, Campo, Gel, Opciones, entrada, parrafo},
+    piezas::{Blanco, Campo, Gel, Opciones, Pagina, Parte, capsula, enfocar, entrada, parrafo},
     tema::letra,
 };
 use comun::api::{Estado, Juego, Orden, Origen};
-use eframe::egui::{Align, Id, Key, Layout, Modifiers, Rect, Ui, pos2, vec2};
+use eframe::egui::{Align, Id, Key, Layout, Modifiers, Rect, Ui, UiBuilder, accesskit, pos2, vec2};
 use std::collections::HashMap;
 
 #[derive(Default)]
@@ -28,45 +28,120 @@ pub struct Memo {
 impl Memo {
     pub fn en_capsulas(&mut self, si: bool) {
         self.pestana = si as usize;
+        self.buscar.clear();
+    }
+    pub fn viendo_capsulas(&self) -> bool {
+        self.pestana == 1
     }
 }
 
 const COLUMNAS: usize = 4;
 const AIRE: f32 = 16.;
-/// Con menos juegos que estos se encuentran con la vista.
-const CON_BUSCADOR: usize = 9;
+/// Hasta tantos se encuentran con la vista.
+pub(super) const CON_BUSCADOR: usize = 9;
 
-pub fn hoja(ui: &mut Ui, v: &mut Vista, memoria: &mut Memoria) {
-    let t = v.t;
-    let m = &mut memoria.juegos;
+fn con_buscador(v: &Vista, m: &Memo) -> bool {
+    let cuantos = if m.viendo_capsulas() {
+        capsulas::mias(v).len()
+    } else {
+        v.e.juegos.len()
+    };
+    cuantos > CON_BUSCADOR
+}
+
+/// Lo que esta hoja pide de más: su propio renglón de arriba y, con una sola cápsula, los botones de ella.
+pub fn pagina(v: &Vista, m: &Memo) -> Pagina {
+    let sola = capsulas::sola(v).filter(|_| m.viendo_capsulas());
+    let buscador = con_buscador(v, m);
+    Pagina {
+        // Lo que se desplaza pasa por debajo del botón, que llega a 66.
+        cabeza: Some(if buscador { 138. } else { 70. }),
+        pie: sola.and_then(|c| de_cerca::alto_del_pie(v, c)),
+        entera: buscador,
+        ..Pagina::default()
+    }
+}
+
+pub fn hoja(ui: &mut Ui, parte: Parte, v: &mut Vista, m: &mut Memoria) {
+    match parte {
+        Parte::Cabeza => cabeza(ui, v, m),
+        Parte::Cuerpo if m.juegos.viendo_capsulas() => capsulas::cuerpo(ui, v, m),
+        Parte::Cuerpo => mis_juegos(ui, v, &mut m.juegos),
+        Parte::Pie { .. } => {
+            if let Some(c) = capsulas::sola(v) {
+                de_cerca::pie(ui, v, c);
+            }
+        }
+    }
+}
+
+/// Las dos pestañas, lo que se agrega en cada una y, si hay muchos, dónde buscar.
+fn cabeza(ui: &mut Ui, v: &mut Vista, memoria: &mut Memoria) {
+    let (t, m) = (v.t, &mut memoria.juegos);
     if !m.buscados {
         m.buscados = true;
+        capsula::preparar(ui.ctx());
         v.mandar_para(Orden::BuscarJuegos, Asunto::BuscarJuegos);
     }
-    entrada(ui, 0, |ui| {
-        ui.horizontal(|ui| {
-            ui.set_min_height(48.);
-            ui.add(
-                Opciones::nuevas(&mut m.pestana, &[t.tus_juegos, t.capsulas])
-                    .id(Id::unique("pestana-juegos")),
-            );
-            let derecha = Layout::right_to_left(Align::Center);
-            ui.with_layout(derecha, |ui| {
-                let (dice, que) = if m.pestana == 0 {
-                    (t.agregar_juego, ParaQue::Juego)
-                } else {
-                    (t.instalar_capsula, ParaQue::Capsula)
-                };
-                if ui.add(Blanco::nuevo(dice).icono(Icono::Mas)).clicked() {
-                    v.pedir(Pedido::Elegir(que));
-                }
-            });
-        });
-    });
-    ui.add_space(8.);
-    if m.pestana == 1 {
-        return capsulas::lista_de(ui, v, &mut memoria.por_quitar);
+    let caja = ui.max_rect();
+    let en = |ui: &mut Ui, arriba: f32, derecha: f32, layout: Layout| {
+        let esquina = pos2(caja.right() - derecha, caja.bottom());
+        let lugar = Rect::from_min_max(caja.min + vec2(0., arriba), esquina);
+        ui.new_child(UiBuilder::new().max_rect(lugar).layout(layout))
+    };
+    let (de_ida, de_vuelta) = (
+        Layout::left_to_right(Align::Min),
+        Layout::right_to_left(Align::Min),
+    );
+    let nombres = [t.tus_juegos, t.capsulas];
+    let pestanas = Opciones::nuevas(&mut m.pestana, &nombres).id(Id::unique("pestana-juegos"));
+    if en(ui, 20., 0., de_ida).add(pestanas).changed() {
+        // Lo que sigue mide otra cosa: el cuadro se repite antes de verse.
+        m.buscar.clear();
+        ui.ctx().request_discard("cambió de pestaña");
     }
+    let en_capsulas = m.viendo_capsulas();
+    // Sin ninguna cápsula, el botón de instalar está abajo, en grande.
+    if !en_capsulas || !capsulas::mias(v).is_empty() {
+        let (corto, dice, que) = if en_capsulas {
+            (t.instalar, t.instalar_capsula, ParaQue::Capsula)
+        } else {
+            (t.agregar, t.agregar_juego, ParaQue::Juego)
+        };
+        let boton = Blanco::nuevo(corto).dice(dice).icono(Icono::Mas);
+        let boton = boton.id(Id::unique("juegos-mas"));
+        let mut r = en(ui, 18., 40., de_vuelta).add(boton);
+        if en_capsulas {
+            let tinta = colores(ui).tinta;
+            r = r.on_hover_ui(|ui| {
+                parrafo(ui, t.o_suelta_aqui, Peso::Normal, letra::DETALLE, tinta);
+            });
+        }
+        if r.clicked() {
+            v.pedir(Pedido::Elegir(que));
+        }
+    }
+    if !con_buscador(v, m) {
+        return m.buscar.clear();
+    }
+    let ocupado = if en_capsulas {
+        capsulas::lugar_de_la_puesta(ui, v)
+    } else {
+        0.
+    };
+    let campo = Campo::nuevo(&mut m.buscar, t.buscar, t.buscar)
+        .talla(letra::NOMBRE)
+        .tope(60)
+        .ancho(caja.width() - ocupado);
+    en(ui, 74., 0., de_ida).add(campo.id(Id::unique("juegos-buscar")));
+    if ocupado > 0. {
+        capsulas::la_puesta(ui, v, memoria, caja.right_top() + vec2(0., 74.));
+    }
+}
+
+fn mis_juegos(ui: &mut Ui, v: &mut Vista, m: &mut Memo) {
+    let t = v.t;
+    ui.add_space(if con_buscador(v, m) { 4. } else { 8. });
     if v.e.juegos.is_empty() {
         entrada(ui, 1, |ui| {
             if v.mandados.esperan(&Asunto::BuscarJuegos) {
@@ -78,18 +153,12 @@ pub fn hoja(ui: &mut Ui, v: &mut Vista, memoria: &mut Memoria) {
         });
         return;
     }
-    if v.e.juegos.len() > CON_BUSCADOR {
-        entrada(ui, 1, |ui| {
-            let campo = Campo::nuevo(&mut m.buscar, t.buscar, t.buscar);
-            ui.add(campo.talla(letra::NOMBRE).tope(60));
-        });
-        ui.add_space(4.);
-    } else {
-        m.buscar.clear();
-    }
     let mut juegos = en_orden(v.e);
     let busca = llano(m.buscar.trim());
     juegos.retain(|j| llano(&j.nombre).contains(&busca));
+    if juegos.is_empty() {
+        return nada_con_ese_nombre(ui, v);
+    }
     if let Some(j) = repisa(ui, v, &juegos) {
         match &v.e.sala {
             Some(s) if s.soy_anfitrion || s.juego.is_some() => {
@@ -102,6 +171,13 @@ pub fn hoja(ui: &mut Ui, v: &mut Vista, memoria: &mut Memoria) {
             }
         }
     }
+}
+
+/// Lo que se escribió para buscar no está. Un lector de pantalla lo dice solo.
+pub(super) fn nada_con_ese_nombre(ui: &mut Ui, v: &Vista) {
+    let r = texto(ui, v.t.nada_con_ese_nombre);
+    ui.ctx()
+        .accesskit_node_builder(r.id, |n| n.set_live(accesskit::Live::Polite));
 }
 
 /// Lo último que se jugó, primero; lo demás, por nombre.
@@ -148,19 +224,19 @@ fn repisa<'a>(ui: &mut Ui, v: &mut Vista, juegos: &[&'a Juego]) -> Option<&'a Ju
                     tocado = Some(*j);
                 }
                 if r.has_focus() {
-                    pasa = flecha(ui, r.id, i, juegos.len());
+                    pasa = flecha(ui, r.id, i, juegos.len(), COLUMNAS);
                 }
             }
         });
     }
     if let Some(i) = pasa {
-        ui.memory_mut(|m| m.request_focus(id(i)));
+        enfocar(ui, id(i));
     }
     tocado
 }
 
-/// A qué ficha lleva la flecha que se apretó con la ficha `i` enfocada.
-fn flecha(ui: &Ui, id: Id, i: usize, cuantas: usize) -> Option<usize> {
+/// A qué ficha lleva la flecha que se apretó con la ficha `i` enfocada, en una repisa de tantas `columnas`.
+pub(super) fn flecha(ui: &Ui, id: Id, i: usize, cuantas: usize, columnas: usize) -> Option<usize> {
     ui.memory_mut(|m| {
         let flechas = eframe::egui::EventFilter {
             horizontal_arrows: true,
@@ -173,8 +249,8 @@ fn flecha(ui: &Ui, id: Id, i: usize, cuantas: usize) -> Option<usize> {
     let a = [
         (Key::ArrowRight, 1),
         (Key::ArrowLeft, -1),
-        (Key::ArrowDown, COLUMNAS as i64),
-        (Key::ArrowUp, -(COLUMNAS as i64)),
+        (Key::ArrowDown, columnas as i64),
+        (Key::ArrowUp, -(columnas as i64)),
     ]
     .into_iter()
     .find(|(k, _)| va(*k))
@@ -227,7 +303,7 @@ pub fn uno(ui: &mut Ui, v: &mut Vista, elegido: Option<&str>) {
 }
 
 /// Minúsculas y sin acentos, para buscar y ordenar.
-fn llano(s: &str) -> String {
+pub(super) fn llano(s: &str) -> String {
     s.chars()
         .flat_map(char::to_lowercase)
         .map(|c| match c {

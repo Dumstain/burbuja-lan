@@ -109,6 +109,7 @@ fn una_respuesta_que_abre_hoja_espera_a_que_se_conteste_la_pregunta() {
         let respuesta = Respuesta::Capsula {
             capsula,
             ya_la_tengo: false,
+            juegos: vec![],
         };
         m.i.contesto(&ctx, asunto, Ok(respuesta));
     }
@@ -126,7 +127,7 @@ fn una_respuesta_que_abre_hoja_espera_a_que_se_conteste_la_pregunta() {
     // Lo que se contesta a la pregunta puesta la releva, y la que sigue espera a que haya lugar.
     let ruta = "D:/1.burbuja".into();
     m.i.contesto(&ctx, Asunto::InstalarCapsula(ruta), Ok(Respuesta::Hecho));
-    assert_eq!(m.hoja(), Some(Hoja::Juegos));
+    assert_eq!(m.hoja(), Some(Hoja::UnaCapsula));
     m.pasar(1.);
     assert_eq!(m.hoja(), Some(Hoja::Atajo));
     // La respuesta de una cápsula que ya no está en la pantalla no se lleva a esta.
@@ -203,5 +204,5 @@ fn lo_mismo_soltado_dos_veces_se_pregunta_una() {
     }
     m.tocar("Instalar");
     m.pasar(1.);
-    assert_eq!(m.hoja(), Some(Hoja::Juegos));
+    assert_eq!(m.hoja(), Some(Hoja::UnaCapsula));
 }

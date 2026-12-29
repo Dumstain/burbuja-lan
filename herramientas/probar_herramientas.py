@@ -1,6 +1,7 @@
 """Pruebas de las herramientas de empaquetado y de pruebas/red_real.py.   python herramientas/probar_herramientas.py"""
 import hashlib, json, os, re, shutil, struct, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
+from xml.etree import ElementTree
 
 AQUI = Path(__file__).resolve().parent
 RAIZ = AQUI.parent
@@ -364,8 +365,10 @@ class Instalador(Carpeta):
         r = correr()
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(len(instalados()), 9, instalados())
-        politica = (raiz / "usr/share/polkit-1/actions/io.github.dumstain.burbuja.policy").read_text(encoding="utf-8")
-        self.assertIn(">/usr/local/bin/burbuja<", politica)
+        politica = raiz / "usr/share/polkit-1/actions/io.github.dumstain.burbuja.policy"
+        # Con un error de XML, polkit se salta el archivo entero sin decirlo.
+        programa = ElementTree.parse(politica).find("action/annotate[@key='org.freedesktop.policykit.exec.path']")
+        self.assertEqual(programa.text, "/usr/local/bin/burbuja")
         r = correr("--quitar")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(instalados(), [])
@@ -383,13 +386,14 @@ class RedReal(Carpeta):
                  str(self.d / "enlace.txt"), "--informe", str(self.d / f"informe-{quien}.json"), *extra]
         log = open(self.d / f"{quien}.log", "w+", encoding="utf-8")
         self.addCleanup(log.close)
-        p = subprocess.Popen(orden, stdout=log, stderr=subprocess.STDOUT, env={**os.environ, "FALSA_SALA": str(sala), "FALSA_FALLO": fallo})
+        entorno = {**os.environ, "FALSA_SALA": str(sala), "FALSA_PC": str(self.d / quien), "FALSA_FALLO": fallo}
+        p = subprocess.Popen(orden, stdout=log, stderr=subprocess.STDOUT, env=entorno)
         self.addCleanup(lambda: p.poll() is None and p.kill())
         p.log, p.informe = log, Path(orden[orden.index("--informe") + 1])
         return p
 
     def acabar(self, p):
-        codigo = p.wait(timeout=60)
+        codigo = p.wait(timeout=120)
         p.log.seek(0)
         return codigo, p.log.read(), json.loads(p.informe.read_text(encoding="utf-8"))
 
@@ -401,11 +405,15 @@ class RedReal(Carpeta):
                 break
             self.assertIsNone(jefe.poll(), "el anfitrión se fue antes")
             time.sleep(0.05)
-        a_la_vista = self.lanzar("invitado", extra=["--plazo", "0.3"])
-        oculto = self.lanzar("invitado", extra=["--plazo", "0.3", "--ocultar-ip"])
-        for p, ultimos in [(jefe, {"vuelven todos los invitados", "a quien oculta su IP solo se llega por el puente"}),
-                           (a_la_vista, {"entrar a la partida de un toque", "se nota que el anfitrión cerró"}),
-                           (oculto, {"con mi IP oculta todo va por el puente", "se nota que el anfitrión cerró"})]:
+        a_la_vista = self.lanzar("invitado", extra=["--plazo", "0.3", "--nombre", "Ana"])
+        oculto = self.lanzar("invitado", extra=["--plazo", "0.3", "--nombre", "Beto", "--ocultar-ip", "--ahora-no"])
+        todos = {"alojar la partida", "al terminar puede alojar cualquiera", "instalar la cápsula que me comparten al entrar",
+                 "se nota que el anfitrión cerró"}
+        for p, ultimos in [(jefe, {"entrar a la partida de Ana de un toque", "entrar a la partida de Beto de un toque", "al final la cápsula la tienen todos",
+                                   "vuelven todos los invitados", "a quien oculta su IP solo se llega por el puente"}),
+                           (a_la_vista, todos | {"entrar a la partida de Anfitrion de un toque", "entrar a la partida de Beto de un toque"}),
+                           (oculto, todos | {"decirle «Ahora no» a la cápsula", "entrar a la partida de Ana de un toque",
+                                             "con mi IP oculta todo va por el puente"})]:
             codigo, texto, informe = self.acabar(p)
             self.assertEqual(codigo, 0, texto)
             self.assertTrue(informe["bien"], texto)

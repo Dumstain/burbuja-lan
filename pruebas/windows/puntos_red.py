@@ -78,19 +78,27 @@ def un_juego():
     nombre, _ = foto("elegir-archivo", pantalla=True)
     if not juzgar("3", d, f"«Agregar un juego» abre el cuadro de archivos de Windows ({nombre})"):
         raise NoEsta("sin cuadro de archivos")
-    escribir(str(DEL_JUEGO))
-    time.sleep(0.3)
+    # Mientras el cuadro busca sugerencias se le puede ir una letra: se revisa lo escrito antes de Enter, y cada vez se escribe más despacio.
+    for vez in range(4):
+        escribir(str(DEL_JUEGO), 0.02 + 0.04 * vez)
+        time.sleep(0.3)
+        vaciar_portapapeles()
+        tecla("a", "control")
+        tecla("c", "control")
+        if esperar(lambda: portapapeles() == str(DEL_JUEGO), 1):
+            break
+        print("  (la ruta no quedó bien escrita; otra vez)")
     tecla("enter")
-    elegido = esperar(lambda: a.mirar().busca("jugar", juego=JUEGO), 15)
+    elegido = esperar(lambda: a.mirar().busca("alojar"), 15)
     time.sleep(1)
     nombre, _ = foto("juego-elegido", a)
-    juzgar("3", elegido and not a.mirar().hoja, f"escrita su ruta con teclado, el centro dice «Jugar {JUEGO}» y la hoja se cierra sola ({nombre})")
-    a.toca("jugar", juego=JUEGO)
+    juzgar("3", elegido and not a.mirar().hoja, f"escrita su ruta con teclado, el centro dice «Alojar» y la hoja se cierra sola ({nombre})")
+    a.toca("alojar")
     v = esperar(juego_abierto, 20, 0.05)
     tardo = Proceso(v[0].pid).nacio() - time.time() + time.perf_counter() - a.apreto if v else 0
     time.sleep(1.5)
     nombre, _ = foto("juego-abierto", pantalla=True)
-    juzgar("3", v, f"«Jugar» abre el juego en {tardo:.1f} s; al frente queda {Ventana(u32.GetForegroundWindow())} ({nombre})")
+    juzgar("3", v, f"«Alojar» abre el juego en {tardo:.1f} s; al frente queda {Ventana(u32.GetForegroundWindow())} ({nombre})")
     time.sleep(4)
     a.al_frente()
     time.sleep(1)
@@ -104,12 +112,12 @@ def un_juego():
     a.escapa()
     # Con el juego ya abierto: si el centro todavía se deja tocar, no debe abrir otro.
     m = a.mirar()
-    centro = m.busca("jugar", juego=JUEGO) or m.busca("jugando_a", juego=JUEGO)
+    centro = m.busca("alojar") or m.busca("jugando_a", juego=JUEGO)
     if centro and centro[0].activo:
-        a.toca("jugar", juego=JUEGO)
+        a.toca("alojar")
         time.sleep(4)
     cuantos = len([1 for _, n in procesos() if n == DEL_JUEGO.name])
-    nombre, _ = foto("jugar-otra-vez", pantalla=True)
+    nombre, _ = foto("alojar-otra-vez", pantalla=True)
     juzgar("3", centro and cuantos == 1, f"con el juego abierto el centro dice «{centro[0].nombre if centro else 'otra cosa'}» y no se abre otro "
            f"({cuantos} abierto); al frente queda «{Ventana(u32.GetForegroundWindow()).titulo}» ({nombre})")
     cerrar_juego()
@@ -121,7 +129,7 @@ def un_juego():
     a.escapa()
     # Lo que pasa si la persona dijo que no cuando Windows le preguntó por su juego.
     firewall_del_juego("block")
-    a.toca("jugar", juego=JUEGO)
+    a.toca("alojar")
     bien, vio = a.sigue(lambda m: any(DEL_JUEGO.name in x for x in m.avisos), 25)
     nombre, _ = foto("firewall-bloquea", a)
     juzgar("3", bien, f"con el juego bloqueado en el firewall lo avisa: {vio[-2:]} ({nombre})")
@@ -226,8 +234,19 @@ def vueltas():
 # --- A la fuerza ---
 
 def a_la_fuerza():
-    # El ayudante, con la sala abierta.
+    # Windows quita la tarjeta para reinstalarla y la devuelve: el ayudante la enciende otra vez, sin otro permiso, y la persona ni se entera.
     a = sala()
+    mundo.momento = "cuando Windows reinstala la tarjeta con la sala abierta"
+    ayudante, t0 = burbujas("ayudante")[0][1].pid, time.perf_counter()
+    salio, dijo = correr(["pnputil", "/restart-device", r"SWD\Wintun\{3F0F6F0E-7C1B-4B7A-9D1E-B0BB0B0A5A1A}"])
+    _, vio = a.sigue(lambda m: False, 6)
+    calla = not any(x in T["no_se_ven"] for _, dice in vio for x in dice)
+    sigue = puesto() == COMPLETA and direccion() and [p.pid for _, p in burbujas("ayudante")] == [ayudante]
+    pregunto = pregunta_en(1, t0)
+    juzgar("8", salio == 0 and calla and sigue and not pregunto, f"Windows reinstala la tarjeta ({salio}: {' '.join(dijo.split())}): la ventana dice {vio}; "
+           f"{'sigue' if sigue else 'NO sigue'} el mismo ayudante, con {puesto()}; Windows {'pregunta' if pregunto else 'no pregunta'} por el firewall")
+    atender()
+    # El ayudante, con la sala abierta.
     mundo.momento = "al matar al ayudante con la sala abierta"
     burbujas("ayudante")[0][1].matar()
     time.sleep(0.3)

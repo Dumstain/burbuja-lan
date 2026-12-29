@@ -215,23 +215,47 @@ fn tocar_la_burbuja_de_otro_me_deja_en_casa() {
 }
 
 #[test]
-fn listo_se_dice_con_palabra_y_solo_si_hay_juego() {
+fn se_ve_quien_esta_listo_y_quien_aloja() {
+    use Insignia::{Aloja, Listo};
     let mut e = estado("juego");
-    let r = armar(&e);
-    assert!(de(&r, "Marisol").listo && !de(&r, "Bruno").listo);
-    assert_eq!(de(&r, "Marisol").detalle.as_deref(), Some("Listo"));
+    let insignia = |e: &Estado, quien: &str| de(&armar(e), quien).insignia;
+    assert_eq!(insignia(&e, "Marisol"), Some(Listo));
+    assert_eq!(insignia(&e, "Bruno"), None);
+    // Quien ya lo abrió también.
     let s = e.sala.as_mut().unwrap();
-    // Quien ya lo abrió también, y de quien abrió la burbuja no se dice.
     s.gente.iter_mut().for_each(|m| m.jugando = true);
-    assert!(de(&armar(&e), "Bruno").listo);
+    assert_eq!(insignia(&e, "Bruno"), Some(Listo));
+    // Alojar dice más que estar listo, y solo aloja uno: puedo ser yo, y puede no ser quien abrió la burbuja.
+    let (yo, marisol) = (e.yo.id, e.amigos[0].id);
+    for quien in [marisol, yo] {
+        e.sala.as_mut().unwrap().aloja = Some(comun::api::Aloja { quien, lista: true });
+        let r = armar(&e);
+        let alojan = r.puestos.iter().filter(|p| p.insignia == Some(Aloja));
+        let alojan: Vec<_> = alojan.map(|p| p.quien).collect();
+        let suyo = if quien == yo {
+            Quien::Yo
+        } else {
+            Quien::Persona(quien)
+        };
+        assert_eq!(alojan, [suyo]);
+        assert_eq!(insignia(&e, "Bruno"), Some(Listo));
+    }
     let s = e.sala.as_mut().unwrap();
-    s.gente
-        .iter_mut()
-        .for_each(|m| m.anfitrion = m.nombre == "Bruno");
-    assert!(!de(&armar(&e), "Bruno").listo);
-    let s = e.sala.as_mut().unwrap();
-    s.juego = None::<JuegoEnSala>;
-    assert!(!de(&armar(&e), "Marisol").listo);
+    (s.juego, s.aloja) = (None::<JuegoEnSala>, None);
+    assert_eq!(insignia(&e, "Marisol"), None);
+}
+
+/// La tarjeta de quien comparte cuelga de su burbuja, dentro de la mía, y con «Ahora no» ya no sale.
+#[test]
+fn quien_comparte_una_capsula_llama_desde_adentro() {
+    let mut e = estado("oferta");
+    let r = armar(&e);
+    let suyo = de(&r, "Valentina");
+    assert_eq!(suyo.llama, Some(Llamada::Comparte));
+    assert_eq!(suyo.capsula.as_deref(), Some("Torneo de Canicas"));
+    assert_eq!(r.puestos.iter().filter(|p| p.llama.is_some()).count(), 1);
+    e.sala.as_mut().unwrap().oferta.as_mut().unwrap().apartada = true;
+    assert!(armar(&e).puestos.iter().all(|p| p.llama.is_none()));
 }
 
 #[test]

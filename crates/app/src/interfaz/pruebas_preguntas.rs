@@ -152,12 +152,13 @@ fn una_capsula_dice_a_cual_reemplaza_y_la_misma_no_se_instala() {
     assert!(!m.dice("Reemplaza") && !m.dice("Ya la tienes."));
     m.tocar("Instalar");
 
-    // La misma, otra vez.
+    // La misma, otra vez: se abre la mía.
     m.i.soltar(&ctx, ruta.clone());
     m.pasar(0.5);
+    assert_eq!(m.hoja(), Some(Hoja::UnaCapsula));
     assert!(m.dice("Ya la tienes.") && m.dice("Rally de Arena"));
     assert!(!m.nombres().contains(&"Instalar") && !m.dice("¿Instalar"));
-    m.tocar("Entendido");
+    m.tocar("Cerrar");
     assert_eq!(m.hoja(), None);
 
     // Tenía otra con el mismo identificador.

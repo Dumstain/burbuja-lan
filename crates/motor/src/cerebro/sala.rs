@@ -1,9 +1,11 @@
 //! La sala en la que estoy, sea mía o de otra persona: qué se sabe de ella, cómo empieza y cómo termina.
 use super::{
     Cerebro, HECHO,
+    alojar::Partida,
     aparatos::Puesta,
     azar,
     capsulas::CapsulaPuesta,
+    compartir::Compartida,
     direcciones::Direcciones,
     gente::{EnlaceVivo, Persona, ULTIMAS_PALABRAS},
     juegos::{JuegoPuesto, SinElegir},
@@ -77,7 +79,9 @@ pub(super) struct SalaViva {
     pub como: Como,
     pub juego: Option<JuegoPuesto>,
     pub sin_elegir: SinElegir,
+    pub partida: Partida,
     pub capsula: Option<CapsulaPuesta>,
+    pub compartida: Compartida,
 
     pub puesta: Puesta,
     pub intento: u64,
@@ -162,7 +166,9 @@ impl SalaViva {
             como: Como::default(),
             juego: None,
             sin_elegir: SinElegir::default(),
+            partida: Partida::nueva(soy_anfitrion),
             capsula: None,
+            compartida: Compartida::default(),
             puesta: Puesta::Falta,
             intento: 0,
             descartadas: vec![],
@@ -269,7 +275,7 @@ impl SalaViva {
 }
 
 /// Lo pone al final, sin repetirlo y sin pasar de `tope`: salen los más viejos.
-fn al_final<T>(v: &mut Vec<T>, nuevo: T, tope: usize, es_el: impl Fn(&T) -> bool) {
+pub(super) fn al_final<T>(v: &mut Vec<T>, nuevo: T, tope: usize, es_el: impl Fn(&T) -> bool) {
     v.retain(|x| !es_el(x));
     v.push(nuevo);
     let sobran = v.len().saturating_sub(tope);
@@ -314,8 +320,10 @@ impl Cerebro {
         if !s.soy_anfitrion && !(s.etapa == Etapa::Dentro && s.veo_al_anfitrion()) {
             self.decir(s.anfitrion, MsjPuerta::YaNoQuiero);
         }
-        if let Some(saludo) = s.saludo.take() {
-            self.contestar(saludo.responde, super::falla(Codigo::SalaCerrada));
+        let saludo = s.saludo.take().map(|x| x.responde);
+        let esperan = s.partida.esperan().into_iter();
+        for responde in esperan.chain(s.compartida.esperan()).chain(saludo) {
+            self.contestar(responde, super::falla(Codigo::SalaCerrada));
         }
         self.problema = por.map(|c| match c {
             Codigo::SalaCerrada
@@ -389,6 +397,11 @@ impl Cerebro {
                 estado,
                 registro,
             } => self.servidor_dijo(n, estado, registro),
+            DeSala::ParaCompartir(h, zip, responde) => {
+                let r = self.lista_para_compartir(h, zip);
+                self.contestar(responde, r);
+            }
+            DeSala::CompartidaRevisada(h, r) => self.compartida_revisada(h, r),
         }
     }
 }

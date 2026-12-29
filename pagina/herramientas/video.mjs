@@ -12,13 +12,13 @@ import { fileURLToPath } from 'node:url';
 const PAGINA = fileURLToPath(new URL('..', import.meta.url));
 const [, , nombre, idioma, pedido, segundo, audio] = process.argv;
 // Lo que mide cada uno y en qué segundo empieza su archivo. Los cortos no empiezan en el cero de la grabación, donde acaba el
-// fundido, sino un momento después, antes de que algo se mueva.
+// fundido, sino un momento después, antes de que algo se mueva. El del Escudo se graba de media vuelta a media vuelta.
 const VIDEOS = {
   trailer: { mide: [1920, 1080], gira: 0 },
   casa: { mide: [1770, 1140], gira: 0.3 },
   'casa-telefono': { mide: [1080, 1080], gira: 0.3 },
-  escudo: { mide: [1770, 1140], gira: 0.1 },
-  capsula: { mide: [1770, 1140], gira: 0.3 },
+  escudo: { mide: [1770, 1140], gira: 1.7, nitido: 0.6 },
+  capsula: { mide: [1770, 1140], gira: 0.1 },
 };
 // Lo que dura el fundido del final de cada corto (`bucle`, en crates/app/examples/video/cortos.rs) y lo más que puede pesar un archivo.
 const FUNDIDO = 0.5, PESO = 1.47e6;
@@ -26,7 +26,10 @@ if (!Object.hasOwn(VIDEOS, nombre ?? '') || !['es', 'en'].includes(idioma) || !p
   console.error('Uso: node herramientas/video.mjs <casa|casa-telefono|escudo|capsula|trailer> <es|en> <grabación|provisional> [segundo] [audio.wav]');
   process.exit(1);
 }
-const trailer = nombre === 'trailer', HILOS = '6', { mide, gira } = VIDEOS[nombre];
+// El bucle vuelve a empezar en un cuadro completo y nítido: si el último llega borroso, toda la imagen se enfoca de golpe al dar la
+// vuelta. Por eso lo que va antes de `gira` pasa al final, y los últimos segundos llevan más calidad (`nitido`): desde la mitad del
+// fundido, que tapa el cambio, o en el Escudo desde que se cierra la hoja.
+const trailer = nombre === 'trailer', HILOS = '6', { mide, gira, nitido = gira + FUNDIDO / 2 } = VIDEOS[nombre];
 // Va como filtro: las opciones de salida no alcanzan a marcar las primarias ni la curva.
 const BT709 = 'setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv';
 // La computadora también la usa una persona. ffmpeg hereda la prioridad.
@@ -85,9 +88,7 @@ if (trailer) {
   ffmpeg(...entradas, ...sonido('-c:a', 'aac', '-b:a', '192k'), '-vf', cuadro, ...H264, '-crf', '21', ...salida, `${destino}.mp4`);
   ffmpeg(...entradas, ...sonido('-c:a', 'libopus', '-b:a', '128k'), '-vf', cuadro, ...AV1, '-crf', '34', '-g', '300', ...salida, `${destino}.av1.mp4`);
 } else {
-  // El bucle vuelve a empezar en un cuadro completo y nítido: si el último llega borroso, toda la imagen se enfoca de golpe al dar la
-  // vuelta. Por eso lo que va antes de `gira` pasa al final, y desde la mitad del fundido, que tapa el cambio, la cola lleva más calidad.
-  const total = Math.round(dura * cuadros), cola = total - Math.round((gira + FUNDIDO / 2) * cuadros);
+  const total = Math.round(dura * cuadros), cola = total - Math.round(nitido * cuadros);
   const girar = `split[a][b];[a]trim=start=${gira},setpts=PTS-STARTPTS[c];[b]trim=end=${gira},setpts=PTS-STARTPTS[d];[c][d]concat,${cuadro}`;
   const aparte = mkdtempSync(join(os.tmpdir(), 'burbuja-video-')), [cuerpo, final, junta] = ['cuerpo.mp4', 'final.mp4', 'junta.txt'].map(n => join(aparte, n));
   const grabar = (filtro, ...a) => ffmpeg('-threads', HILOS, '-i', original, '-an', '-vf', girar + filtro, '-g', String(total), '-maxrate', '6M', '-bufsize', '6M', ...a);

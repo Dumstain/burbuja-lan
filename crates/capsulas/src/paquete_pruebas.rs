@@ -88,6 +88,38 @@ fn la_huella_es_de_lo_que_se_enciende() {
     assert_eq!(receta.huella_del_programa(), None);
 }
 
+/// Con ella se nombran entre Burbujas de distinta versión: si la cuenta cambia, dejan de reconocerse.
+#[test]
+fn la_huella_es_de_todo_lo_que_trae() {
+    let leida = |v: &[(&str, &[u8])]| leer_comprimida("x", &zip_con(v)).unwrap();
+    let toml = TOML.as_bytes();
+    let una = leida(&[("capsule.toml", toml), ("a.txt", b"uno"), ("b.txt", b"dos")]);
+    assert_eq!(
+        blake3::Hash::from(una.huella()).to_hex().as_str(),
+        "78b343fc25664ff98c45ccf4de78597c856b79887305b8ea31e8059af0f05ab5"
+    );
+    // Comprimida por otro programa, en otro orden y dentro de su carpeta.
+    let otra_vez = [
+        una.comprimir().unwrap(),
+        zip_con(&[
+            ("uno/b.txt", b"dos"),
+            ("uno/a.txt", b"uno"),
+            ("uno/capsule.toml", toml),
+        ]),
+    ];
+    for zip in otra_vez {
+        assert_eq!(leer_comprimida("x", &zip).unwrap().huella(), una.huella());
+    }
+    for (a, b) in [
+        (("a.txt", &b"unodos"[..]), ("b.txt", &b""[..])),
+        (("a.txt", b"uno"), ("c.txt", b"dos")),
+        (("a.txt", b"dos"), ("b.txt", b"uno")),
+    ] {
+        let otra = leida(&[("capsule.toml", toml), a, b]);
+        assert_ne!(otra.huella(), una.huella(), "{a:?} {b:?}");
+    }
+}
+
 #[test]
 fn rutas_hostiles() {
     let toml = ("capsule.toml", TOML.as_bytes());

@@ -295,6 +295,18 @@ fn permiso_negado_y_otra_vez() {
     });
 }
 
+/// Si se muere al abrirse, el aviso puede llegar antes que ella: la burbuja no se queda como abierta, y no se vuelve a preguntar sin que la
+/// persona toque nada.
+#[test]
+fn la_tarjeta_que_se_muere_al_nacer_se_dice() {
+    let ana = Nodo::nuevo("Ana");
+    ana.pc.muere_al_nacer();
+    ana.bien(Orden::AbrirSala);
+    ana.espera("sin tarjeta", |_| ana.fase() == Some(Fase::SinTarjeta));
+    assert_eq!(problema(&ana), Codigo::TarjetaFallo);
+    assert_eq!(ana.pc.pedidas().len(), 1);
+}
+
 #[test]
 fn redes_que_chocan() {
     let (ana, beto) = (Nodo::nuevo("Ana"), Nodo::nuevo("Beto"));

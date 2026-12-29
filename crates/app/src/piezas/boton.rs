@@ -1,5 +1,8 @@
-//! Botones de texto: el gel (la acción principal) y el blanco (las secundarias).
-use super::{Toque, poner, renglon_de};
+//! Botones de texto: el gel (la acción principal), el blanco (las secundarias) y el suelto (lo que casi nunca hace falta).
+use super::{
+    Toque, poner, renglon_de,
+    respiro::{recien_cambio, sin_contestar},
+};
 use crate::{
     iconos::{self, Icono, TRAZO},
     letra::Peso,
@@ -7,7 +10,10 @@ use crate::{
     tema::{Colores, Estilo, con, letra, mezclar, otro_cuadro},
     vidrio::{Sombra, Vidrio},
 };
-use eframe::egui::{Align2, Color32, Id, Response, Role, Sense, Ui, Widget, pos2, vec2};
+use eframe::egui::{
+    Align2, Color32, Galley, Id, Rect, Response, Role, Sense, Ui, Widget, WidgetInfo, pos2, vec2,
+};
+use std::sync::Arc;
 
 const fn azul(r: u8, g: u8, b: u8) -> Color32 {
     Color32::from_rgb(r, g, b)
@@ -70,7 +76,7 @@ fn vidrios(radio: f32, alto: f32, c: &Colores) -> [Vidrio; 3] {
 
 /// La acción principal. Una por pantalla.
 pub struct Gel<'a> {
-    texto: &'a str,
+    pub(super) texto: &'a str,
     corto: Option<&'a str>,
     chico: bool,
     activo: bool,
@@ -80,6 +86,7 @@ pub struct Gel<'a> {
     relleno: f32,
     icono: Option<Icono>,
     id: Option<Id>,
+    lugar: Option<Id>,
 }
 /// Lo que ocupa el icono de un gel con su aire.
 const ICONO_GEL: f32 = 36.;
@@ -97,6 +104,7 @@ impl<'a> Gel<'a> {
             relleno: 38.,
             icono: None,
             id: None,
+            lugar: None,
         }
     }
     /// La versión de 50 de alto para tarjetas y hojas.
@@ -143,35 +151,57 @@ impl<'a> Gel<'a> {
             ..self
         }
     }
-
-    fn talla(&self) -> f32 {
-        if self.chico {
-            letra::NOMBRE
-        } else {
-            letra::TITULO
+    /// Cambia de oficio sin moverse de ese `lugar`: al cambiar de texto no contesta por un respiro, porque quien ya iba a tocarlo
+    /// quería lo de antes.
+    pub fn cambiante(self, lugar: Id) -> Self {
+        Gel {
+            lugar: Some(lugar),
+            ..self
         }
     }
+
+    fn tallas(&self) -> &'static [f32] {
+        if self.chico {
+            &[letra::NOMBRE]
+        } else {
+            &[letra::TITULO, letra::NOMBRE]
+        }
+    }
+    fn extra(&self) -> f32 {
+        self.icono.map_or(0., |_| ICONO_GEL)
+    }
+
+    /// El texto entero, en la letra más grande con que cabe en ese ancho. Nada si no cabe en ninguna.
+    pub(super) fn entero(&self, ui: &Ui, ancho: f32) -> Option<(Arc<Galley>, f32)> {
+        let sitio = ancho - 2. * self.relleno - self.extra();
+        let mut armados = (self.tallas().iter()).map(|&n| (renglon(ui, self.texto, n, sitio), n));
+        armados.find(|(g, _)| !g.elided)
+    }
+}
+
+fn renglon(ui: &Ui, texto: &str, talla: f32, ancho: f32) -> Arc<Galley> {
+    let tinta = Color32::PLACEHOLDER;
+    renglon_de(ui.painter(), texto, Peso::Normal, talla, tinta, ancho)
 }
 
 impl Widget for Gel<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let (talla, relleno) = (self.talla(), self.relleno);
-        let extra = self.icono.map_or(0., |_| ICONO_GEL);
+        let (relleno, extra) = (self.relleno, self.extra());
         let tope = self.ancho.1.min(ui.available_width()).max(self.alto);
-        let armar = |texto| {
-            let sitio = tope - 2. * relleno - extra;
-            let tinta = Color32::PLACEHOLDER;
-            renglon_de(ui.painter(), texto, Peso::Normal, talla, tinta, sitio)
-        };
-        let g = armar(self.texto);
-        let g = match self.corto {
-            Some(corto) if g.elided => armar(corto),
-            _ => g,
-        };
+        let (g, talla) = self.entero(ui, tope).unwrap_or_else(|| {
+            let (texto, talla) = (self.corto.unwrap_or(self.texto), self.tallas()[0]);
+            (
+                renglon(ui, texto, talla, tope - 2. * relleno - extra),
+                talla,
+            )
+        });
         let ancho = (g.size().x + 2. * relleno + extra).max(self.ancho.0.min(tope));
         let (caja, base) = ui.allocate_exact_size(vec2(ancho.round(), self.alto), Sense::hover());
         let id = self.id.unwrap_or(base.id.with("gel"));
-        let t = Toque::nuevo(ui, caja, id, self.activo, self.texto, Role::Button);
+        let cambio = (self.lugar).is_some_and(|l| recien_cambio(ui.ctx(), l, self.texto));
+        let t = sin_contestar(ui.ctx(), cambio, || {
+            Toque::nuevo(ui, caja, id, self.activo, self.texto, Role::Button)
+        });
         let e = Estilo::de(ui.ctx());
         let radio = self.alto / 2.;
         let [normal, encima, apagado] = vidrios(radio, self.alto, &e.c);
@@ -202,23 +232,49 @@ impl Widget for Gel<'_> {
     }
 }
 
+/// Un botón en su caja. `zona`: cuánto se pasa de ella lo que se toca, por arriba y por abajo, si tiene otro pegado.
+fn toque(ui: &Ui, caja: Rect, zona: Option<(f32, f32)>, id: Id, activo: bool, dice: &str) -> Toque {
+    let Some((arriba, abajo)) = zona else {
+        return Toque::nuevo(ui, caja, id, activo, dice, Role::Button);
+    };
+    let zona = Rect::from_min_max(caja.min - vec2(0., arriba), caja.max + vec2(0., abajo));
+    Toque::en_zona(ui, zona, id, activo, Sense::click(), || {
+        WidgetInfo::labeled(Role::Button, activo && ui.is_enabled(), dice)
+    })
+}
+
 /// El botón secundario: bruma, 48 de alto.
 pub struct Blanco<'a> {
     texto: &'a str,
+    dice: &'a str,
+    chico: bool,
     activo: bool,
     peligro: bool,
+    flota: bool,
     icono: Option<Icono>,
     id: Option<Id>,
+    zona: Option<(f32, f32)>,
 }
 
 impl<'a> Blanco<'a> {
     pub fn nuevo(texto: &'a str) -> Self {
         Blanco {
             texto,
+            dice: texto,
+            chico: false,
             activo: true,
             peligro: false,
+            flota: false,
             icono: None,
             id: None,
+            zona: None,
+        }
+    }
+    /// El de 28 de alto, para ir en el mismo renglón que una nota.
+    pub fn chico(texto: &'a str) -> Self {
+        Blanco {
+            chico: true,
+            ..Self::nuevo(texto)
         }
     }
     pub fn activo(self, activo: bool) -> Self {
@@ -228,6 +284,13 @@ impl<'a> Blanco<'a> {
     pub fn peligro(self) -> Self {
         Blanco {
             peligro: true,
+            ..self
+        }
+    }
+    /// Va encima de lo que se desplaza: lleva sombra.
+    pub(super) fn flota(self) -> Self {
+        Blanco {
+            flota: true,
             ..self
         }
     }
@@ -243,23 +306,51 @@ impl<'a> Blanco<'a> {
             ..self
         }
     }
+    /// Su nombre completo, para quien no ve lo que tiene alrededor: «Instalar una cápsula» donde se lee «Instalar».
+    pub fn dice(self, dice: &'a str) -> Self {
+        Blanco { dice, ..self }
+    }
+    /// Cuánto se pasa de su caja lo que se toca, por arriba y por abajo. Con otro botón pegado, va hasta la mitad del hueco que los
+    /// separa, y lo que pierde de ese lado lo toma del otro para seguir midiendo 44.
+    pub fn zona(self, arriba: f32, abajo: f32) -> Self {
+        Blanco {
+            zona: Some((arriba, abajo)),
+            ..self
+        }
+    }
 
-    const ICONO: f32 = 22.;
+    pub(super) fn alto(&self) -> f32 {
+        if self.chico { 28. } else { 48. }
+    }
+    fn talla(&self) -> f32 {
+        if self.chico {
+            letra::DETALLE
+        } else {
+            letra::TEXTO
+        }
+    }
+    /// El aire de cada lado, y lo que mide el icono.
+    fn aire(&self) -> f32 {
+        if self.chico { 14. } else { 22. }
+    }
+    fn lado(&self) -> f32 {
+        if self.chico { 18. } else { 22. }
+    }
     fn extra(&self) -> f32 {
-        self.icono.map_or(0., |_| Self::ICONO + 8.)
+        self.icono.map_or(0., |_| self.lado() + 8.)
     }
     /// Lo que va a medir a lo ancho si cabe entero.
     pub fn ancho(&self, ui: &Ui) -> f32 {
-        let fuente = Peso::Media.id(letra::TEXTO);
+        let fuente = Peso::Media.id(self.talla());
         let g = ui
             .painter()
             .layout_no_wrap(self.texto.into(), fuente, Color32::PLACEHOLDER);
-        (g.size().x + 44. + self.extra()).round()
+        (g.size().x + 2. * self.aire() + self.extra()).round()
     }
 }
 
 /// Bruma con su línea; con el ratón encima, agua clara. Se usa en blancos, campos y opciones.
-pub(super) fn bruma(c: &Colores, radio: f32, encima: f32) -> Vidrio {
+pub(crate) fn bruma(c: &Colores, radio: f32, encima: f32) -> Vidrio {
     let normal = Vidrio {
         filo: (1., c.linea),
         ..Vidrio::liso(radio, c.bruma)
@@ -273,33 +364,35 @@ pub(super) fn bruma(c: &Colores, radio: f32, encima: f32) -> Vidrio {
 
 impl Widget for Blanco<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        const ALTO: f32 = 48.;
-        const ICONO: f32 = Blanco::ICONO;
-        let extra = self.extra();
-        let tope = ui.available_width().max(ALTO);
+        let (alto, talla, aire, extra) = (self.alto(), self.talla(), self.aire(), self.extra());
+        let tope = ui.available_width().max(alto);
         let g = renglon_de(
             ui.painter(),
             self.texto,
             Peso::Media,
-            letra::TEXTO,
+            talla,
             Color32::PLACEHOLDER,
-            tope - 44. - extra,
+            tope - 2. * aire - extra,
         );
         let (caja, base) = ui.allocate_exact_size(
-            vec2((g.size().x + 44. + extra).round(), ALTO),
+            vec2((g.size().x + 2. * aire + extra).round(), alto),
             Sense::hover(),
         );
         let id = self.id.unwrap_or(base.id.with("blanco"));
-        let t = Toque::nuevo(ui, caja, id, self.activo, self.texto, Role::Button);
+        let t = toque(ui, caja, self.zona, id, self.activo, self.dice);
         let e = Estilo::de(ui.ctx());
-        let v = if t.activo {
-            bruma(&e.c, ALTO / 2., t.encima)
+        let radio = alto / 2.;
+        let mut v = if t.activo {
+            bruma(&e.c, radio, t.encima)
         } else {
             Vidrio {
                 filo: (1., con(e.c.linea, 0.7)),
-                ..Vidrio::liso(ALTO / 2., Color32::TRANSPARENT)
+                ..Vidrio::liso(radio, Color32::TRANSPARENT)
             }
         };
+        if self.flota {
+            v.sombras[0] = Sombra::nueva(e.c.sombra.gamma_multiply(0.5), 3., 10.);
+        }
         let color = match (t.activo, self.peligro) {
             (false, _) => e.c.suave,
             (_, true) => e.c.mal,
@@ -307,16 +400,84 @@ impl Widget for Blanco<'_> {
         };
         let p = ui.painter();
         v.pintar(p, &e.vidriera, t.encogida(caja, 0.97));
-        let mut x = caja.left() + 22.;
+        let mut x = caja.left() + aire;
         if let Some(i) = self.icono {
             // El icono tiene aire propio en su cuadro: se corre un poco para que el borde se vea parejo.
-            let centro = pos2(x - 2. + ICONO / 2., caja.center().y);
-            iconos::pintar(p, i, centro, ICONO, TRAZO, color);
+            let centro = pos2(x - 2. + self.lado() / 2., caja.center().y);
+            iconos::pintar(p, i, centro, self.lado(), TRAZO, color);
             x += extra - 2.;
         }
         let sitio = pos2(x, caja.center().y);
-        poner(p, sitio, Align2::LEFT_CENTER, g, letra::TEXTO, color);
-        t.anillo(ui.painter(), &e, caja, ALTO / 2.);
+        poner(p, sitio, Align2::LEFT_CENTER, g, talla, color);
+        t.anillo(ui.painter(), &e, caja, radio);
+        t.r
+    }
+}
+
+/// Un botón sin fondo, de 28 de alto: para lo que casi nunca hace falta y no tiene por qué llamar.
+pub struct Suelto<'a> {
+    texto: &'a str,
+    icono: Icono,
+    id: Option<Id>,
+    zona: Option<(f32, f32)>,
+}
+
+impl<'a> Suelto<'a> {
+    pub fn nuevo(texto: &'a str, icono: Icono) -> Self {
+        Suelto {
+            texto,
+            icono,
+            id: None,
+            zona: None,
+        }
+    }
+    pub fn id(self, id: Id) -> Self {
+        Suelto {
+            id: Some(id),
+            ..self
+        }
+    }
+    /// Como la de [`Blanco::zona`].
+    pub fn zona(self, arriba: f32, abajo: f32) -> Self {
+        Suelto {
+            zona: Some((arriba, abajo)),
+            ..self
+        }
+    }
+}
+
+impl Widget for Suelto<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        const ALTO: f32 = 28.;
+        const AIRE: f32 = 10.;
+        const LADO: f32 = 17.;
+        let antes = AIRE + LADO + 6.;
+        let g = renglon_de(
+            ui.painter(),
+            self.texto,
+            Peso::Normal,
+            letra::DETALLE,
+            Color32::PLACEHOLDER,
+            ui.available_width() - antes - AIRE,
+        );
+        let medida = vec2((antes + g.size().x + AIRE).round(), ALTO);
+        let (caja, base) = ui.allocate_exact_size(medida, Sense::hover());
+        let id = self.id.unwrap_or(base.id.with("suelto"));
+        let t = toque(ui, caja, self.zona, id, true, self.texto);
+        let e = Estilo::de(ui.ctx());
+        let p = ui.painter();
+        Vidrio::liso(ALTO / 2., e.c.bruma.gamma_multiply(t.encima)).pintar(
+            p,
+            &e.vidriera,
+            t.encogida(caja, 0.97),
+        );
+        let color = mezclar(e.c.suave, e.c.tinta, t.encima);
+        let y = caja.center().y;
+        let icono = pos2(caja.left() + AIRE + LADO / 2., y);
+        iconos::pintar(p, self.icono, icono, LADO, TRAZO, color);
+        let sitio = pos2(caja.left() + antes, y);
+        poner(p, sitio, Align2::LEFT_CENTER, g, letra::DETALLE, color);
+        t.anillo(p, &e, caja, ALTO / 2.);
         t.r
     }
 }

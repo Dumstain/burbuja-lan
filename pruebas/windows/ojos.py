@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw, ImageGrab
 from ventana_comun import medir_foto
 
 from windows.manos import raton, rueda
-from windows.sistema import T, dichos, tapar
+from windows.sistema import T, dichos, tapar, u32
 
 TIPOS = {50020: "texto", 50026: "grupo", 50032: "ventana", 50033: "panel", 50025: "otro", 50029: "renglón"}
 TOCABLES = {"button", "switch", "radio", "textbox"}
@@ -159,6 +159,11 @@ class Mirada:
         return (l + r) // 2, round((arriba + abajo) / 2)
 
 
+def boton_de_la_barra():
+    """El botón de Burbuja en la barra de tareas, si está."""
+    return next((n for n in ojos.leer(u32.FindWindowW("Shell_TrayWnd", None)) if n.nombre.startswith("Burbuja") and n.caja[2] > n.caja[0]), None)
+
+
 # --- Fotos ---
 
 def medir(im):
@@ -218,6 +223,18 @@ def cuadros(a, segundos=4):
         cambios += antes is not None and ahora != antes
         antes = ahora
     return round(cambios / paso, 1)
+
+
+def quieta(a, hasta):
+    """Lo más que ese pedazo de agua estuvo sin moverse, en segundos, mientras `hasta()` no diga que ya."""
+    l, _, _, b = a.caja()
+    antes, desde, mayor = None, time.perf_counter(), 0
+    while not hasta():
+        ahora, t = hash(ImageGrab.grab((l + 40, b - 190, l + 200, b - 150)).tobytes()), time.perf_counter()
+        mayor = max(mayor, t - desde)
+        if ahora != antes:
+            antes, desde = ahora, t
+    return round(mayor, 1)
 
 
 def encimados(app):

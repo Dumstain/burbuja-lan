@@ -27,8 +27,8 @@ es = "Abre el multijugador, entra a Iniciar servidor nuevo, elige mapa y ponlo a
 
 [[steps]]
 who = "guest"
-en = "Once {host} is playing, press Join the match: the game opens and connects you. If Steam asks, choose Multiplayer."
-es = "Cuando {host} ya esté jugando, toca Entrar a la partida: el juego se abre y te conecta. Si Steam pregunta, elige Multijugador."
+en = "Once {host} is playing, press Join {host}'s match: the game opens and connects you. If Steam asks, choose Multiplayer."
+es = "Cuando {host} ya esté jugando, toca Entrar a la partida de {host}: el juego se abre y te conecta. Si Steam pregunta, elige Multijugador."
 
 [[steps]]
 who = "guest"

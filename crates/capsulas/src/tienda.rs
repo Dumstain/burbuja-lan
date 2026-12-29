@@ -2,7 +2,7 @@
 //!
 //! Cada instalada es un solo archivo, `<id>.burbuja`. Así instalar o actualizar es cambiar un archivo por otro:
 //! un corte de luz deja la versión de antes o la nueva, nunca media cápsula.
-use crate::{Falla, Paquete, Resultado, leer};
+use crate::{Falla, Paquete, Resultado, leer, paquete::leer_comprimida};
 use comun::api::{Capsula, Idioma};
 use std::{
     collections::BTreeMap,
@@ -23,6 +23,7 @@ const EXTENSION: &str = "burbuja";
 /// Más que suficiente para una persona, y evita que una carpeta enorme trabe el arranque.
 const TOPE_INSTALADAS: usize = 200;
 
+#[derive(Clone)]
 pub struct Tienda {
     carpeta: PathBuf,
     incluidas: BTreeMap<String, Arc<Paquete>>,
@@ -118,8 +119,20 @@ impl Tienda {
         Ok(p)
     }
 
+    /// Lo mismo con una que mandó otra persona y solo está en la memoria. No toca el disco.
+    pub fn revisar_recibida(&self, zip: &[u8]) -> Resultado<Paquete> {
+        let p = leer_comprimida("…", zip)?;
+        self.no_es_incluida(&p)?;
+        Ok(p)
+    }
+
+    /// Viene con Burbuja: la tienen todos.
+    pub fn es_incluida(&self, id: &str) -> bool {
+        self.incluidas.contains_key(id)
+    }
+
     fn no_es_incluida(&self, p: &Paquete) -> Resultado<()> {
-        if self.incluidas.contains_key(&p.manifiesto.id) {
+        if self.es_incluida(&p.manifiesto.id) {
             return Err(Falla::nueva(
                 "id",
                 format!("«{}» ya viene con Burbuja; usa otro id", p.manifiesto.id),
@@ -170,8 +183,16 @@ impl Tienda {
         Ok(ficha)
     }
 
+    /// Como quedaría con ella instalada. No toca el disco.
+    pub fn con(&self, p: &Paquete) -> Tienda {
+        let mut t = self.clone();
+        let id = p.manifiesto.id.clone();
+        t.instaladas.insert(id, Arc::new(p.clone()));
+        t
+    }
+
     pub fn quitar(&mut self, id: &str) -> Resultado<()> {
-        if self.incluidas.contains_key(id) {
+        if self.es_incluida(id) {
             return Err(Falla::nueva(
                 "id",
                 "viene con Burbuja y no se puede quitar",
@@ -203,26 +224,24 @@ impl Tienda {
         self.carpeta.join(format!("{id}.{EXTENSION}"))
     }
 
-    /// Qué cápsula es la de un juego, por su número de Steam o por el nombre de su ejecutable. El número manda: dos
-    /// juegos pueden llamar igual a su programa. Las que instaló la persona ganan a las incluidas.
+    /// Las cápsulas de un juego, por su número de Steam o por el nombre de su ejecutable. El número manda: dos juegos
+    /// pueden llamar igual a su programa. Primero las que instaló la persona.
+    pub fn de_juego(&self, ejecutable: Option<&Path>, steam: Option<u32>) -> Vec<&Arc<Paquete>> {
+        let todas = || self.todas().map(|(p, _)| p);
+        let v: Vec<_> = todas()
+            .filter(|p| p.manifiesto.es_su_numero(steam))
+            .collect();
+        if v.is_empty() {
+            return todas()
+                .filter(|p| p.manifiesto.es_su_programa(ejecutable))
+                .collect();
+        }
+        v
+    }
+    /// La que se usa sola con ese juego.
     pub fn para_juego(&self, ejecutable: Option<&Path>, steam: Option<u32>) -> Option<&str> {
-        let archivo = ejecutable
-            .and_then(Path::file_name)
-            .map(|n| n.to_string_lossy().to_lowercase());
-        let por_steam = |p: &Paquete| steam.is_some_and(|n| p.manifiesto.steam.contains(&n));
-        let por_archivo = |p: &Paquete| {
-            archivo.as_ref().is_some_and(|a| {
-                p.manifiesto
-                    .ejecutables
-                    .iter()
-                    .any(|e| e.to_lowercase() == *a)
-            })
-        };
-        let encontrada = self
-            .todas()
-            .find(|(p, _)| por_steam(p))
-            .or_else(|| self.todas().find(|(p, _)| por_archivo(p)));
-        encontrada.map(|(p, _)| p.manifiesto.id.as_str())
+        let v = self.de_juego(ejecutable, steam);
+        v.first().map(|p| p.manifiesto.id.as_str())
     }
 }
 

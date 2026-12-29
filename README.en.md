@@ -15,7 +15,8 @@ Guides: [play LAN games online](https://burbujalan.com/en/play-lan-games-online)
 1. **Open your bubble.** It's one button. Your computer becomes the meeting point.
 2. **Send the link.** Friends who already have Burbuja open it and they're in; the same link tells everyone else how to get it. Anyone with the link gets in
    without knocking while your bubble is open: send it privately. Friends you've already added can be dragged inside.
-3. **Start the game.** If it has a LAN or local network mode, the match shows up by itself.
+3. **Start the game.** Pick one in your bubble: whoever presses **Host** first creates the match, whether or not they opened the bubble. If the game has a LAN
+   or local network mode, the match shows up by itself for everyone else.
 
 <p align="center"><img src="docs/imagenes/casa-en.webp" width="820" alt="Someone clicks “Open my bubble”, the bubble grows and three friends come in: one is dragged inside, another arrives on her own, and the last one is let in when she knocks"></p>
 
@@ -53,8 +54,8 @@ Computers connect directly to each other. That's why it's fast, and why you shou
   tools Burbuja knows, such as the most common databases; Java, Python, Node, .NET and Mono do get opened, because games run on them. Only install capsules
   from people you trust.
 
-There are no accounts and no analytics. The only thing of ours on the internet, besides the website, is a service that hands out temporary passes for Cloudflare's lighthouse:
-Burbuja uses it only when two computers can't connect directly, never on Hidden, and it doesn't keep who asked. So that friends can find you by your number, a public directory keeps your key and the lighthouse you use;
+There are no accounts and no analytics. The only things of ours on the internet, besides the website, are a service that hands out temporary passes for Cloudflare's lighthouse
+(Burbuja uses it only when two computers can't connect directly, and never on Hidden) and, when it's switched on, a lighthouse with its directory, used alongside the public ones. Neither keeps your IP. So that friends can find you by your number, a public directory keeps your key and the lighthouse you use;
 never your name or your IP. Like any internet service, the lighthouse and the directory see the IP you connect from, even with your connection on Hidden. Who gets your name,
 your avatar and your photo, and what else can be known about you: [privacy](docs/privacidad.md#in-english).
 
@@ -64,7 +65,8 @@ It works with games that have a LAN mode, a local network mode or direct IP conn
 work with their company's servers. Burbuja isn't affiliated with the companies behind the games; their names belong to their owners.
 
 Does the game need something else? That's what **capsules** are for. The community makes them: a file with the instructions, a small server that runs sealed off
-on the host's PC, or a way to start a server the host already has, if they approve it. Some take you straight into your friend's match with one tap.
+on the PC of whoever opened the bubble, or a way to start a server that person already has, if they approve it. Some take you straight into your friend's match
+with one tap. Whoever opened the bubble can share the one in use with everyone at once, and each person decides whether to install it.
 [How to make one](docs/capsules.md).
 
 It's a young program. Blur, Digimon Rumble Arena 2 (in Dolphin) and God of War: Ascension (in Ascension-R) have already been played between two homes; many other

@@ -12,6 +12,7 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
     ptr::{null, null_mut},
+    time::Duration,
 };
 use windows_sys::Win32::{
     Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS},
@@ -25,7 +26,10 @@ use windows_sys::Win32::{
         },
         Threading::CREATE_NO_WINDOW,
     },
-    UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify},
+    UI::{
+        Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify},
+        WindowsAndMessaging::AllowSetForegroundWindow,
+    },
 };
 
 const CLASE: &str = r"Software\Classes\burbuja";
@@ -170,6 +174,13 @@ impl Lugares {
         }
     }
 
+    /// La instalada, si es más nueva que la que está abierta. Ella nunca pasa a nadie: no se pueden llamar sin fin.
+    fn mas_nueva(&self, mia: Version, corriendo: &Path) -> Option<PathBuf> {
+        let suya = self.programa();
+        let sirve = self.instalada() && version_de(&suya)? > mia && !mismo(corriendo, &suya);
+        sirve.then_some(suya)
+    }
+
     /// Copia `origen` a su carpeta, le pone acceso en el menú y le da los enlaces. Se puede repetir.
     fn instalar(&self, origen: &Path) -> anyhow::Result<()> {
         let programa = self.programa();
@@ -182,13 +193,13 @@ impl Lugares {
             // Primero completa a un lado: un corte a medias no deja un programa roto.
             let nueva = self.carpeta.join("burbuja.nuevo");
             std::fs::copy(origen, &nueva).context("no se pudo copiar el programa")?;
-            let viejo = self.carpeta.join(VIEJO);
-            let _ = std::fs::remove_file(&viejo);
+            self.limpiar();
             if programa.exists() {
-                std::fs::rename(&programa, &viejo).context("no se pudo apartar la anterior")?;
+                std::fs::rename(&programa, self.carpeta.join(VIEJO))
+                    .context("no se pudo apartar la anterior")?;
             }
             std::fs::rename(&nueva, &programa).context("no se pudo dejar el programa")?;
-            let _ = std::fs::remove_file(&viejo);
+            self.limpiar();
         }
         for (clave, nombre, valor) in valores(&programa) {
             self.escribir(&clave, nombre, &valor)?;
@@ -200,6 +211,11 @@ impl Lugares {
             std::fs::create_dir_all(menu)?;
         }
         crear_acceso(&programa, &self.menu)
+    }
+
+    /// Borra la copia anterior, si ya nadie la usa.
+    fn limpiar(&self) {
+        let _ = std::fs::remove_file(self.carpeta.join(VIEJO));
     }
 
     /// Deshace [`Lugares::instalar`]. Devuelve la carpeta si hay que borrarla cuando el programa termine, porque es el que
@@ -214,7 +230,7 @@ impl Lugares {
             self.borrar_clave(CLASE)?;
         }
         borrar(&self.menu).context("no se pudo quitar el acceso del menú")?;
-        let _ = borrar(&self.carpeta.join(VIEJO));
+        self.limpiar();
         let abierto = mismo(corriendo, &programa);
         if !abierto {
             borrar(&programa).context("no se pudo borrar el programa")?;
@@ -373,6 +389,32 @@ pub fn borrar_al_terminar(carpeta: &Path, arriba: &[&Path]) -> anyhow::Result<()
     Ok(())
 }
 
+/// Abre `programa` como lo haría Windows, y espera a saber si abrió: porque `ya_abrio`, o porque terminó sin error, que es que
+/// le dejó el recado a otra. Sin plazo: la que falla enseña su aviso, y no termina hasta que la persona lo cierra.
+fn abrir(
+    programa: &Path,
+    enlace: Option<&str>,
+    ya_abrio: impl Fn() -> bool,
+) -> std::io::Result<bool> {
+    let mut orden = Command::new(programa);
+    if let Some(e) = enlace {
+        orden.args([crate::arranque::ABRIR, e]);
+    }
+    let mut suya = orden.spawn()?;
+    // Esta es la que abrió la persona: el turno de ponerse al frente se lo pasa a la otra.
+    // SAFETY: no recibe punteros.
+    unsafe { AllowSetForegroundWindow(suya.id()) };
+    loop {
+        if let Some(como) = suya.try_wait()? {
+            return Ok(como.success());
+        }
+        if ya_abrio() {
+            return Ok(true);
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
 fn avisar() {
     // SAFETY: con SHCNF_IDLIST y sin objetos, los punteros nulos son lo esperado.
     unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED as i32, SHCNF_IDLIST, null(), null()) };
@@ -387,6 +429,29 @@ pub fn instalar() -> anyhow::Result<()> {
     Lugares::de_esta_pc()?.instalar(&std::env::current_exe()?)?;
     avisar();
     Ok(())
+}
+/// Quien abre una copia vieja, como la de Descargas, teniendo instalada una más nueva, quiere esa: la abre con su enlace.
+/// Dice si quedó abierta. `ya_abrio`: si ya hay una Burbuja que contesta.
+pub fn pasar_a_la_instalada(enlace: Option<&str>, ya_abrio: impl Fn() -> bool) -> bool {
+    let suya = || {
+        let corriendo = std::env::current_exe().ok()?;
+        Lugares::de_esta_pc()
+            .ok()?
+            .mas_nueva(mi_version(), &corriendo)
+    };
+    suya().is_some_and(|suya| match abrir(&suya, enlace, ya_abrio) {
+        Ok(true) => true,
+        no => {
+            tracing::warn!("la instalada es más nueva, y no abrió: {no:?}");
+            false
+        }
+    })
+}
+/// Lo que se quedó al cambiar la copia por una nueva mientras la anterior seguía abierta.
+pub fn limpiar() {
+    if let Ok(l) = Lugares::de_esta_pc() {
+        l.limpiar();
+    }
 }
 pub fn se_puede_quitar() -> bool {
     Lugares::de_esta_pc()

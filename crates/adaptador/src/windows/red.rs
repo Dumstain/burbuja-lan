@@ -29,16 +29,23 @@ use windows_sys::Win32::{
 /// Lo que se espera a que Windows termine de reconocer una tarjeta recién creada.
 const PACIENCIA: Duration = Duration::from_secs(10);
 
-/// Pone IP, tamaño y prioridad, y espera a que la dirección se pueda usar. Devuelve lo que falló sin ser grave.
-pub fn configurar(luid: u64, ip: Ipv4Addr, mtu: u16) -> Result<Option<String>, Fallo> {
+/// Pone IP, tamaño y prioridad, y espera a que la dirección se pueda usar, mientras `sirve` no diga que ya no tiene caso. Devuelve lo que
+/// falló sin ser grave.
+pub fn configurar(
+    luid: u64,
+    ip: Ipv4Addr,
+    mtu: u16,
+    sirve: impl Fn() -> Result<(), Fallo>,
+) -> Result<Option<String>, Fallo> {
     let limite = Instant::now() + PACIENCIA;
     // Windows tarda un instante en ponerle IPv4 a una tarjeta nueva.
     let insistir = |que: &str, f: &dyn Fn() -> io::Result<()>| loop {
         match f() {
             Ok(()) => return Ok(()),
             Err(e) if Instant::now() > limite => return Err(sistema(que, e)),
-            Err(_) => sleep(Duration::from_millis(20)),
+            Err(_) => sirve()?,
         }
+        sleep(Duration::from_millis(20));
     };
     insistir("ajustar la tarjeta", &|| {
         ajustar(luid, AF_INET, |r| {

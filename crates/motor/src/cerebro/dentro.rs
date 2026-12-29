@@ -43,14 +43,20 @@ impl Cerebro {
         let Some(s) = &mut self.sala else { return };
         if s.soy_anfitrion {
             self.repartir_lista();
+            // Antes que lo demás: con esto sabe si en esta burbuja puede alojar cualquiera.
+            let aloja = self.sala.as_ref().and_then(SalaViva::aloja);
+            self.decir_en_sala(id, MsjSala::Aloja(aloja));
             let juego = self.juego_para_contar();
             self.decir_en_sala(id, MsjSala::Juego(juego));
             let capsula = self.capsula_para(id);
             self.decir_en_sala(id, MsjSala::Capsula(capsula));
+            self.ofrecer_a(id);
             self.contar_tramos();
             self.contar_direcciones(Some(id));
         } else if s.anfitrion == id {
             s.espero_desde = None;
+            s.partida.otro_enlace();
+            s.compartida.otro_enlace();
             let como = s.como;
             self.decir_en_sala(id, MsjSala::Yo(como));
             self.retar_a_los_que_faltan();
@@ -88,7 +94,14 @@ impl Cerebro {
             MsjSala::Capsula(c) if del_anfitrion => {
                 self.cuentan_capsula(c.and_then(CapsulaContada::comprobar))
             }
-            MsjSala::AJugar if del_anfitrion => self.a_jugar(),
+            MsjSala::AJugar if del_anfitrion => self.dicen_a_jugar(),
+            MsjSala::Aloja(a) if del_anfitrion => self.dicen_quien_aloja(a),
+            MsjSala::Ofrece(o) if del_anfitrion => {
+                if let Some(o) = o.comprobar() {
+                    self.me_ofrecen(o);
+                }
+            }
+            MsjSala::Llevate(h, zip) if del_anfitrion => self.llego_la_compartida(h, zip),
             MsjSala::Tramos(v) if del_anfitrion => {
                 if let Some(s) = &mut self.sala {
                     s.tramos = v.into_iter().take(16).map(|t| (t.lugar, t)).collect();
@@ -141,6 +154,9 @@ impl Cerebro {
                 }
             }
             MsjSala::Adios if soy => self.quitar_de_la_sala(de, true),
+            MsjSala::Alojo(dice) if soy => self.dice_de_alojar(de, dice),
+            MsjSala::DameCapsula(h) if soy => self.dar_capsula(de, h),
+            MsjSala::YaLaTengo(h) if soy => self.dice_que_la_tiene(de, h),
             MsjSala::Oi {
                 de: quien,
                 para,
@@ -409,6 +425,8 @@ impl Cerebro {
         }
         self.pulso_de_anfitrion();
         self.pulso_de_invitado();
+        self.pulso_de_partida();
+        self.pulso_de_la_compartida();
         let Some(s) = &mut self.sala else { return };
         let paso = s.ultimo_pulso.elapsed();
         s.ultimo_pulso = Instant::now();

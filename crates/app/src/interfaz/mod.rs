@@ -7,38 +7,44 @@ pub mod caras;
 mod escenario;
 mod figuras;
 mod hojas;
-mod horizonte;
+pub(crate) mod horizonte;
 mod identidad;
 mod mandados;
+mod momento;
 mod mundo;
 mod nacer;
 mod noticias;
 mod novedad;
 pub(crate) mod palabras;
 mod pantalla;
-mod portada;
+pub(crate) mod portada;
 mod quitar;
 mod rotulos;
 mod sala;
 pub mod servicios;
 mod sitios;
 mod soltados;
+mod soltando;
 mod version;
 mod vista;
 
 pub use hojas::Hoja;
 
-use crate::piezas::{Avisos, Clase, Hojas};
+use crate::piezas::{Avisos, Clase, Hojas, capsula};
 use caras::Caras;
 use comun::{
     Id as Persona,
-    api::{Ajustes, Codigo, Estado, Motor, Orden, Permiso, Problema, Respuesta, Resultado, Suceso},
+    api::{
+        Ajustes, CapsulaEnSala, ClaseCapsula, Codigo, Estado, Fase, Motor, Orden, Permiso,
+        Problema, Respuesta, Resultado, Suceso,
+    },
     enlace::Enlace,
 };
 use eframe::egui::{Context, Rect, Vec2, ViewportCommand};
 use escenario::adentro;
-use hojas::{Memoria, PorAgregar, PorEncender, PorInstalar, PorPreguntar};
+use hojas::{Memoria, Origen, PorAgregar, PorEncender, PorInstalar, PorPreguntar};
 use mandados::{Asunto, Mandados};
+use momento::Vuelo;
 use mundo::Mundo;
 use nacer::Nacer;
 use noticias::{Pregunta, Recientes};
@@ -47,6 +53,7 @@ use quitar::Quitando;
 use sala::Decir;
 use servicios::{AlCerrar, Copia, Servicios};
 use soltados::Fila;
+use soltando::Soltando;
 use sonido::Sonido;
 use std::{
     path::PathBuf,
@@ -73,12 +80,14 @@ pub struct Interfaz {
     por_abrir: Vec<(Asunto, Respuesta)>,
     /// Los archivos que todavía no se miran.
     fila: Fila,
+    /// Las cápsulas que alguien trae arrastrando.
+    soltando: Soltando,
     mundo: Mundo,
     nacer: Option<Nacer>,
     decir: Decir,
     eligiendo: Option<(ParaQue, Receiver<PathBuf>)>,
     /// Lo que se hará cuando lea el aviso de confianza.
-    por_confianza: Vec<Orden>,
+    por_confianza: Vec<Pedido>,
     /// Un enlace de fuera que todavía no se pregunta. Si llegan varios, espera el último.
     enlace: Option<String>,
     /// El número de quien mandó el enlace, que se está calculando.
@@ -90,10 +99,18 @@ pub struct Interfaz {
     /// Qué suena y de qué lado: -1 izquierda, 1 derecha.
     sonidos: Vec<(Sonido, f32)>,
     recientes: Recientes,
+    /// Quién aloja sin que su juego conteste todavía, y desde cuándo.
+    creando: Option<(Persona, f64)>,
+    /// Podía alojar la última vez que la burbuja estuvo entera.
+    podia: bool,
+    /// La cápsula que se acaba de usar, camino a la pastilla.
+    vuelo: Option<Vuelo>,
     atencion: bool,
     /// Lo que pregunta el aviso que está puesto, y lo que ya contestó.
     pregunta: Option<Pregunta>,
     contestadas: Vec<Pregunta>,
+    /// Quienes me pidieron la cápsula de mi burbuja.
+    piden: Vec<Pregunta>,
     /// Cómo está la copia del menú Inicio.
     copia: Copia,
     quitando: Quitando,
@@ -127,6 +144,7 @@ impl Interfaz {
             mandados: Mandados::default(),
             por_abrir: vec![],
             fila: Fila::default(),
+            soltando: Soltando::default(),
             mundo: Mundo::default(),
             decir: Decir::default(),
             eligiendo: None,
@@ -138,9 +156,13 @@ impl Interfaz {
             golpes: vec![],
             sonidos: vec![],
             recientes: Recientes::default(),
+            creando: None,
+            podia: false,
+            vuelo: None,
             atencion: false,
             pregunta: None,
             contestadas: vec![],
+            piden: vec![],
             quitando: Quitando::default(),
             por_quitarse: false,
             visto,
@@ -229,7 +251,8 @@ impl Interfaz {
     pub fn logica(&mut self, ctx: &Context, ahora: f64) {
         // Quien aprieta despacio también toca. Aquí nada se hace dejando el dedo puesto.
         ctx.options_mut(|o| o.input_options.max_click_duration = f64::INFINITY);
-        // El motor publica la foto y luego los sucesos: pedidos al revés, la foto nunca es más vieja que ellos.
+        // El motor publica la foto y luego los sucesos y lo que contesta: pedidos al revés, la foto nunca es más vieja que ellos.
+        let respuestas = self.mandados.recoger();
         let sucesos = self.motor.sucesos();
         let e = self.motor.estado();
         let t = textos::para(e.ajustes.idioma);
@@ -242,7 +265,17 @@ impl Interfaz {
         }
         self.cambio(ctx, ahora, &e, t);
         self.visto = e;
-        for (asunto, r) in self.mandados.recoger() {
+        let aloja = self.visto.sala.as_ref().and_then(|s| s.aloja);
+        let espero = aloja.filter(|a| !a.lista).map(|a| a.quien);
+        self.creando = espero.map(|quien| match self.creando {
+            Some(ya) if ya.0 == quien => ya,
+            _ => (quien, ahora),
+        });
+        self.podia = match &self.visto.sala {
+            Some(s) if s.fase == Fase::Reconectando => self.podia,
+            s => s.as_ref().is_some_and(|s| s.puedo_alojar),
+        };
+        for (asunto, r) in respuestas {
             self.contesto(ctx, asunto, r);
         }
         while !self.por_abrir.is_empty() && self.puede_preguntar() {
@@ -263,9 +296,15 @@ impl Interfaz {
                 Err(TryRecvError::Empty) => {}
             }
         }
+        // Mientras el motor la mira se abre el vidrio: la hoja de una cápsula sale con todo.
+        let mira = |a: &Asunto| matches!(a, Asunto::MirarCapsula(_) | Asunto::MirarOferta);
+        if self.mandados.alguno(mira) {
+            capsula::preparar(ctx);
+        }
         self.atender_novedad(ahora);
-        self.preguntar_version(ctx);
+        // Antes que pasar a la nueva: un enlace sin contestar se iría con esta.
         self.preguntar_enlace(ctx);
+        self.preguntar_version(ctx);
         self.atender_fila(ctx);
         self.preguntar_quitar(ctx);
         self.atender_quitar(ctx, ahora);
@@ -285,7 +324,14 @@ impl Interfaz {
                 self.sonidos.push((Sonido::Error, 0.));
                 return;
             }
+            // No falló nada: alguien llegó antes, y mi botón ya entra con esa persona.
+            Err(p) if p.codigo == Codigo::YaAlojan => {
+                return self.avisos.decir(ctx, t.problema(&p), Clase::Normal);
+            }
             Err(p) => {
+                if let (Asunto::UsarCapsula, Some(v)) = (&asunto, &mut self.vuelo) {
+                    v.falla(ctx.time());
+                }
                 if let Asunto::Decir(texto) = asunto {
                     self.decir.devolver(texto);
                 }
@@ -306,17 +352,14 @@ impl Interfaz {
     fn pisa_una_pregunta(&self, asunto: &Asunto, r: &Respuesta) -> bool {
         let (cual, m) = (self.hojas.cual(), &self.memoria);
         let suya = match (asunto, r) {
-            (Asunto::InstalarCapsula(ruta), _) => {
-                let puesta = m.por_instalar.as_ref().map(|p| &p.ruta);
+            (Asunto::InstalarCapsula(ruta) | Asunto::MirarCapsula(ruta), _) => {
+                let puesta = m.por_instalar.as_ref().and_then(|p| p.ruta());
                 cual == Some(&Hoja::InstalarCapsula) && puesta == Some(ruta)
             }
+            (Asunto::MirarOferta, _) => false,
             (Asunto::MirarPrograma { id, .. }, _) => {
                 let puesta = m.por_encender.as_ref().map(|p| &p.id);
                 cual == Some(&Hoja::ProgramaCapsula) && puesta == Some(id)
-            }
-            (Asunto::MirarCapsula(ruta), _) => {
-                let puesta = m.por_instalar.as_ref().map(|p| &p.ruta);
-                cual == Some(&Hoja::InstalarCapsula) && puesta == Some(ruta)
             }
             (Asunto::AgregarJuego(ruta), Respuesta::Argumentos { .. }) => {
                 let puesta = m.por_agregar.as_ref().map(|p| &p.ruta);
@@ -334,26 +377,41 @@ impl Interfaz {
                 self.memoria.agregar.queja = None;
             }
             (
-                Asunto::MirarCapsula(ruta),
+                asunto @ (Asunto::MirarCapsula(_) | Asunto::MirarOferta),
                 Respuesta::Capsula {
                     capsula,
                     ya_la_tengo,
+                    juegos,
                 },
             ) => {
+                if ya_la_tengo {
+                    return self.ver_de_cerca(ctx, capsula.id, true);
+                }
+                let oferta = self.visto.sala.as_ref().and_then(|s| s.oferta.as_ref());
+                let de = match (asunto, oferta) {
+                    (Asunto::MirarCapsula(ruta), _) => Origen::Archivo(ruta),
+                    (_, Some(o)) => Origen::Amigo(o.de),
+                    // Ya no la comparte: no hay por qué preguntar.
+                    _ => return,
+                };
                 let mut mias = self.visto.capsulas.iter();
-                let reemplaza = mias.find(|c| !ya_la_tengo && c.id == capsula.id);
+                let reemplaza = mias.find(|c| c.id == capsula.id);
                 self.memoria.por_instalar = Some(PorInstalar {
-                    ruta,
+                    de,
                     reemplaza: reemplaza.cloned(),
                     capsula,
-                    ya_la_tengo,
+                    juegos,
                 });
                 self.abrir(ctx, Hoja::InstalarCapsula);
             }
-            (Asunto::InstalarCapsula(_), _) => {
-                self.memoria.juegos.en_capsulas(true);
-                self.abrir(ctx, Hoja::Juegos);
+            (Asunto::InstalarCapsula(ruta), _) => {
+                let suya = self.memoria.por_instalar.as_ref();
+                match suya.filter(|p| p.ruta() == Some(&ruta)) {
+                    Some(p) => self.ver_de_cerca(ctx, p.capsula.id.clone(), false),
+                    None => self.ver_capsulas(ctx),
+                }
             }
+            (Asunto::InstalarOferta, _) => self.volar_la_de_un_amigo(ctx),
             (Asunto::MirarPrograma { id, ruta }, Respuesta::Programa { orden }) => {
                 let nombre = self.nombre_del_programa(&id);
                 self.memoria.por_encender = Some(PorEncender {
@@ -381,6 +439,21 @@ impl Interfaz {
         }
     }
 
+    fn ver_capsulas(&mut self, ctx: &Context) {
+        self.memoria.juegos.en_capsulas(true);
+        self.abrir(ctx, Hoja::Juegos);
+    }
+    /// Una mía, con las demás debajo. `ya_la_tenia`: se quiso instalar otra vez.
+    fn ver_de_cerca(&mut self, ctx: &Context, id: String, ya_la_tenia: bool) {
+        self.ver_capsulas(ctx);
+        // Si es la única, la pestaña ya es su hoja.
+        let hay_otras = self.visto.capsulas.iter().any(|c| c.id != id);
+        (self.memoria.de_cerca, self.memoria.ya_la_tenia) = (Some(id), ya_la_tenia);
+        if hay_otras {
+            self.preguntar(ctx, Hoja::UnaCapsula);
+        }
+    }
+
     fn nombre_del_programa(&self, id: &str) -> String {
         let Some(c) = self.visto.capsulas.iter().find(|c| c.id == id) else {
             return String::new();
@@ -397,7 +470,9 @@ impl Interfaz {
         let sala = self.visto.sala.as_ref();
         if sala.is_some_and(|s| s.soy_anfitrion || s.juego.is_some()) {
             self.mandar(Orden::ElegirJuego(id), Asunto::Nada);
-            if self.hojas.cual() == Some(&Hoja::Juegos) {
+            // Quien lo agregó desde una cápsula se queda viéndola: pasa sola a «En tu burbuja».
+            let en_capsulas = self.memoria.juegos.viendo_capsulas();
+            if self.hojas.cual() == Some(&Hoja::Juegos) && !en_capsulas {
                 self.hojas.cerrar(ctx);
             }
         }
@@ -483,6 +558,12 @@ impl Interfaz {
         self.hojas.pasar(ctx, hoja);
     }
 
+    /// Igual, pero desde ella se regresa a la que estaba.
+    fn preguntar(&mut self, ctx: &Context, hoja: Hoja) {
+        self.memoria.desde = None;
+        self.hojas.preguntar(ctx, hoja);
+    }
+
     fn desplegar(&mut self, ctx: &Context, hoja: Hoja, desde: Rect) {
         let antes = self.hojas.cual().copied();
         self.hojas.abrir(ctx, hoja, desde);
@@ -497,10 +578,42 @@ impl Interfaz {
         self.mandados.mandar(&*self.motor, orden, asunto);
     }
 
+    /// La que voy a usar en mi burbuja sale volando de su hoja a la pastilla. La que ya está puesta no va a ningún lado.
+    fn volar(&mut self, ctx: &Context, id: &str) {
+        let sala = self.visto.sala.as_ref().filter(|s| adentro(s));
+        let otra = |c: &CapsulaEnSala| c.id != id;
+        if sala.is_some_and(|s| s.capsula.as_ref().is_none_or(otra)) {
+            let enciende = self.hojas.cual() == Some(&Hoja::ProgramaCapsula);
+            let ensena = enciende.then_some(ClaseCapsula::Programa);
+            let (vidrio, antes) = (self.memoria.vidrio.as_ref(), self.visto.clone());
+            self.vuelo = Some(Vuelo::nuevo(ctx, id, vidrio, ensena, antes));
+        }
+    }
+
+    /// La que acepté: la hoja se cierra, porque ya no hay nada que preguntar, y su vidrio va a la pastilla del juego, que ya está puesta.
+    fn volar_la_de_un_amigo(&mut self, ctx: &Context) {
+        let suya = self.memoria.por_instalar.as_ref();
+        let Some(p) = suya.filter(|p| matches!(p.de, Origen::Amigo(_))) else {
+            return;
+        };
+        let puesta = self.visto.sala.as_ref().and_then(|s| s.capsula.as_ref());
+        let vuela = puesta.is_some_and(|c| c.id == p.capsula.id);
+        let abierta = self.hojas.cual() == Some(&Hoja::InstalarCapsula);
+        if vuela && (abierta || self.hojas.se_va()) {
+            let (c, vidrio) = (&p.capsula, self.memoria.vidrio.as_ref());
+            let vuelo = Vuelo::nuevo(ctx, &c.id, vidrio, Some(c.clase), self.visto.clone());
+            self.vuelo = Some(vuelo.corta());
+        }
+        if abierta {
+            self.hojas.cerrar(ctx);
+        }
+    }
+
     /// Manda lo que me mete a una burbuja o, la primera vez, abre antes el aviso. Dice si lo abrió.
     fn con_confianza(&mut self, ctx: &Context, ordenes: Vec<Orden>) -> bool {
         if !self.visto.ajustes.leyo_confianza {
-            self.por_confianza = ordenes;
+            let luego = |o| Pedido::Orden(o, Asunto::Nada);
+            self.por_confianza = ordenes.into_iter().map(luego).collect();
             self.abrir(ctx, Hoja::AntesDeEmpezar);
             return true;
         }
@@ -511,11 +624,16 @@ impl Interfaz {
     }
 
     fn cumplir(&mut self, ctx: &Context, pedidos: Vec<Pedido>) {
-        // Abrir una pregunta manda sobre cerrar la hoja de donde salió.
+        // Abrir otra hoja manda sobre cerrar aquella de donde salió.
         let mut releva = false;
         for p in pedidos {
             match p {
-                Pedido::Orden(o, a) => self.mandar(o, a),
+                Pedido::Orden(o, a) => {
+                    if let (Orden::UsarCapsula { id, .. }, Asunto::UsarCapsula) = (&o, &a) {
+                        self.volar(ctx, id);
+                    }
+                    self.mandar(o, a);
+                }
                 Pedido::ConConfianza(ordenes) => releva |= self.con_confianza(ctx, ordenes),
                 Pedido::EntrarA { orden, de } => {
                     if palabras::lo_que_dejo(&self.visto, de, self.frases()).is_some() {
@@ -533,24 +651,29 @@ impl Interfaz {
                         ..self.visto.ajustes.clone()
                     };
                     self.mandar(Orden::Ajustar(ajustes), Asunto::Nada);
-                    for o in std::mem::take(&mut self.por_confianza) {
-                        self.mandar(o, Asunto::Nada);
-                    }
+                    let luego = std::mem::take(&mut self.por_confianza);
+                    self.cumplir(ctx, luego);
                     self.hojas.cerrar(ctx);
                 }
                 Pedido::Abrir(h, desde) => self.desplegar(ctx, h, desde),
-                Pedido::Pasar(h) => self.pasar(ctx, h),
-                Pedido::Preguntar(h) => {
-                    self.memoria.desde = None;
-                    self.hojas.preguntar(ctx, h);
+                Pedido::ElegirJuego(desde) => {
+                    self.memoria.juegos.en_capsulas(false);
+                    self.desplegar(ctx, Hoja::Juegos, desde);
+                    releva = true;
                 }
+                Pedido::Pasar(h) => self.pasar(ctx, h),
+                Pedido::Preguntar(h) => self.preguntar(ctx, h),
                 Pedido::Regresar(foco) => {
+                    let (e, mandados, m) = (&self.visto, &self.mandados, &self.memoria);
+                    self.hojas.podar(|h| h.sigue(e, mandados, m));
                     if !self.hojas.regresar(ctx, foco) {
                         self.hojas.cerrar(ctx);
                     }
                 }
                 Pedido::Cerrar if !releva => self.hojas.cerrar(ctx),
                 Pedido::Cerrar => {}
+                // Primero se lee el aviso, y luego se busca el archivo.
+                Pedido::Elegir(_) if !self.por_confianza.is_empty() => self.por_confianza.push(p),
                 Pedido::Elegir(que) => {
                     if self.eligiendo.is_none() {
                         let t = self.frases();

@@ -222,6 +222,71 @@ fn se_ofrece_cambiar_solo_por_una_mas_nueva() {
 }
 
 #[test]
+fn una_vieja_pasa_solo_a_la_instalada_y_si_es_mas_nueva() {
+    // wintun.dll es la 0.14.1. Dice su versión, pero no se puede abrir.
+    let dll = Path::new(env!("CARGO_MANIFEST_DIR")).join("../adaptador/recursos/wintun.dll");
+    let m = DeMentira::nueva("mas-nueva");
+    let (vieja, instalada) = (m.base.join("Burbuja-LAN.exe"), m.l.programa());
+    std::fs::write(&vieja, b"vieja").unwrap();
+    assert_eq!(m.l.mas_nueva([0, 1, 0, 0], &vieja), None, "no hay ninguna");
+    m.l.instalar(&dll).unwrap();
+    for (mia, pasa) in [
+        ([0, 1, 3, 0], true),
+        ([0, 14, 0, 0], true),
+        ([0, 14, 1, 0], false),
+        ([0, 15, 0, 0], false),
+    ] {
+        let a = m.l.mas_nueva(mia, &vieja);
+        assert_eq!(a, pasa.then(|| instalada.clone()), "{mia:?}");
+    }
+    // Ella misma se queda, aunque los números no cuadren.
+    assert_eq!(m.l.mas_nueva([0, 1, 0, 0], &instalada), None);
+    // Si no abre, la vieja sigue como si no estuviera.
+    assert!(!abrir(&instalada, Some("burbuja://sala/x"), || false).unwrap_or(false));
+    // Los enlaces los tomó otra copia: ya no es la que Burbuja instaló.
+    let otra = orden(Path::new(r"C:\otra\Burbuja-LAN.exe"));
+    m.l.escribir(&format!(r"{CLASE}\shell\open\command"), "", &dice(&otra))
+        .unwrap();
+    assert_eq!(m.l.mas_nueva([0, 1, 0, 0], &vieja), None);
+}
+
+/// La que falla enseña su propio aviso, y no termina hasta que la persona lo cierra.
+#[test]
+fn si_la_instalada_no_abre_la_vieja_sigue_aunque_tarde_en_saberse() {
+    let carpeta = crate::sistema::carpeta_de_prueba("falla-tarde");
+    let (programa, termino) = (carpeta.join("falla.cmd"), carpeta.join("termino"));
+    let tarda = "@ping -n 4 127.0.0.1 >nul\r\n@type nul >\"%~dp0termino\"\r\n@exit /b 1\r\n";
+    std::fs::write(&programa, tarda).unwrap();
+    assert!(!abrir(&programa, None, || false).unwrap());
+    // A la que abre no se le espera más.
+    std::fs::remove_file(&termino).unwrap();
+    assert!(abrir(&programa, None, || true).unwrap());
+    assert!(!termino.exists());
+}
+
+/// Al pasar a la nueva, la anterior tarda en soltar su programa: lo que no se pudo borrar entonces se borra después.
+#[test]
+fn la_copia_anterior_se_borra_cuando_ya_nadie_la_usa() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let m = DeMentira::nueva("anterior");
+    let bajado = m.base.join("b.exe");
+    std::fs::write(&bajado, b"x").unwrap();
+    m.l.instalar(&bajado).unwrap();
+    let viejo = m.l.carpeta.join(VIEJO);
+    std::fs::write(&viejo, b"anterior").unwrap();
+    let abierto = std::fs::File::options()
+        .read(true)
+        .share_mode(1)
+        .open(&viejo)
+        .unwrap();
+    m.l.limpiar();
+    assert!(viejo.exists());
+    drop(abierto);
+    m.l.limpiar();
+    assert!(!viejo.exists() && m.l.instalada());
+}
+
+#[test]
 fn quitar_respeta_los_enlaces_de_otra_copia_y_lo_ajeno() {
     let m = DeMentira::nueva("ajeno");
     let bajado = m.base.join("b.exe");

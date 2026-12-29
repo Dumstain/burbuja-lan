@@ -4,8 +4,8 @@ use crate::{
     camara::Camara,
     cursor::{Blanco, Contesta, Cursor, Paso, clave},
     curva::tramo,
-    director::juego,
-    rodaje::{Acto, Obra, PASO, Rodaje},
+    director::EL_JUEGO,
+    rodaje::{Acto, Obra, PASO, Rodaje, Sale},
     rotulista::{Sitio, Titulo},
 };
 use comun::api::{Escudo, Idioma, Motivo, Orden, Presencia, Puerta};
@@ -44,8 +44,7 @@ pub fn obra(idioma: Idioma) -> anyhow::Result<Obra> {
     let t = textos::para(idioma);
     let gel = || Blanco::Id(Id::unique("orilla-centro"));
     let jugar = Blanco::Id(Id::unique("orilla-juego"));
-    let luna = "carrera-lunar".to_owned();
-    let portada = Blanco::Id(Id::unique(("portada", Some(&luna))));
+    let portada = Blanco::Id(Id::unique(("portada", Some(&EL_JUEGO.0.to_owned()))));
     let mano = vec![
         // Abrir mi burbuja.
         Paso::Entra(12.9, Blanco::Punto(610., 330.)),
@@ -67,7 +66,7 @@ pub fn obra(idioma: Idioma) -> anyhow::Result<Obra> {
             Contesta::Orden(|o| matches!(o, Orden::ElegirJuego(_))),
         ),
         Paso::Va(24.55, 25.45, jugar, vec2(74., 8.)),
-        toca(25.56, 36. * PULSO, Contesta::Orden(|o| *o == Orden::Jugar)),
+        toca(25.56, 36. * PULSO, Contesta::Orden(|o| *o == Orden::Alojar)),
         Paso::Sale(25.95),
         // El Escudo.
         Paso::Entra(29.72, Blanco::Punto(560., 640.)),
@@ -81,7 +80,7 @@ pub fn obra(idioma: Idioma) -> anyhow::Result<Obra> {
         Paso::Va(
             30.75,
             31.5,
-            Blanco::Dice(juego("Carrera Lunar", idioma).into()),
+            Blanco::Dice(EL_JUEGO.1.into()),
             vec2(-250., 16.),
         ),
         Paso::Va(
@@ -101,7 +100,9 @@ pub fn obra(idioma: Idioma) -> anyhow::Result<Obra> {
         Paso::Sale(34.4),
     ];
     Ok(Obra {
+        desde: 0.,
         dura: DURA,
+        sale: Sale::Video,
         cuadros_por_segundo: 60,
         salida: [1920, 1080],
         ventana,
@@ -240,27 +241,29 @@ fn titulos(idioma: Idioma) -> Vec<Titulo> {
     ]
 }
 
+fn a(t: f64, f: impl FnOnce(&mut Rodaje) -> anyhow::Result<()> + 'static) -> Acto {
+    (t, Box::new(f))
+}
+
+/// Entra, la membrana ondula por su lado y su hilo se enciende.
+pub fn entra(t: f64, nombre: &'static str) -> [Acto; 3] {
+    [
+        a(t, move |r| r.director.entrar(nombre)),
+        a(t + 0.16, move |r| {
+            let quien = clave(r.director.quien(nombre)?);
+            r.toma.estudio.fondo.con(|e| {
+                if let Some(l) = e.lugar(quien) {
+                    let (x, y) = e.a_escena(l.x, l.y);
+                    e.golpear(x, y);
+                }
+            });
+            Ok(())
+        }),
+        a(t + 0.42, move |r| r.director.enlazar(nombre)),
+    ]
+}
+
 fn actos() -> Vec<Acto> {
-    fn a(t: f64, f: impl FnOnce(&mut Rodaje) -> anyhow::Result<()> + 'static) -> Acto {
-        (t, Box::new(f))
-    }
-    /// Entra, la membrana ondula por su lado y su hilo se enciende.
-    fn entra(t: f64, nombre: &'static str) -> [Acto; 3] {
-        [
-            a(t, move |r| r.director.entrar(nombre)),
-            a(t + 0.16, move |r| {
-                let quien = clave(r.director.quien(nombre)?);
-                r.toma.estudio.fondo.con(|e| {
-                    if let Some(l) = e.lugar(quien) {
-                        let (x, y) = e.a_escena(l.x, l.y);
-                        e.golpear(x, y);
-                    }
-                });
-                Ok(())
-            }),
-            a(t + 0.42, move |r| r.director.enlazar(nombre)),
-        ]
-    }
     let despierta =
         |t, n: &'static str| a(t, move |r| r.director.presencia(n, Presencia::Despierto));
     let mut v = vec![
@@ -291,6 +294,10 @@ fn actos() -> Vec<Acto> {
         a(34.5 * PULSO, |r| r.director.listo("Marisol")),
         a(35. * PULSO, |r| r.director.listo("Diego")),
         a(35.5 * PULSO, |r| r.director.listo("Valentina")),
+        a(27.5, |r| {
+            r.director.abrio();
+            Ok(())
+        }),
         a(38. * PULSO, |r| {
             r.director.dice("Marisol", "Ya los veo", "I can see you")
         }),
@@ -337,7 +344,7 @@ pub fn escudo(r: &Rodaje) {
         tocada: false,
     };
     let puertas = vec![
-        puerta(27015, true, juego("Carrera Lunar", r.idioma), Motivo::Sala),
+        puerta(27015, true, EL_JUEGO.1, Motivo::Sala),
         puerta(
             631,
             false,

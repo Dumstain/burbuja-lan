@@ -22,12 +22,17 @@ pub enum Asunto {
         ruta: PathBuf,
     },
     UsarCapsula,
+    QuitarCapsula(String),
     ProbarRed,
     BuscarJuegos,
     /// Un juego nuevo, y de qué archivo sale.
     AgregarJuego(PathBuf),
     /// Lo que se dijo a la sala: si no se pudo, vuelve al campo.
     Decir(String),
+    Alojar,
+    /// La cápsula que me comparten: puede tardar en llegar.
+    MirarOferta,
+    InstalarOferta,
 }
 
 #[derive(Default)]

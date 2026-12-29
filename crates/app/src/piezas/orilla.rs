@@ -1,12 +1,13 @@
 //! La orilla: la loma blanca de abajo, con sus tres sitios que nunca cambian de lugar.
-use super::{Gel, Lado, Lateral, poner, renglon_de};
+use super::{Blanco, Gel, Lado, Lateral, poner, renglon_de, respiro::sin_respiro};
 use crate::{
     letra::Peso,
+    resorte::{Resorte, resorte},
     tema::{Estilo, con, letra, medida},
 };
 use eframe::egui::{
-    Align2, Color32, Mesh, Painter, Pos2, Rect, Response, Role, Sense, Shape, Stroke, Ui,
-    WidgetInfo, pos2, vec2,
+    Align2, Color32, Context, Id, Mesh, Painter, Pos2, Rect, Response, Role, Sense, Shape, Stroke,
+    Ui, WidgetInfo, pos2, vec2,
 };
 
 /// Alto de la loma, en puntos desde el borde de arriba de la orilla, según el lugar de 0 a 1 a lo ancho. Es la curva del
@@ -144,40 +145,84 @@ impl Orilla {
             self.ancho_lado(),
         )
     }
-    /// La acción principal, con una nota chica debajo si hace falta.
-    pub fn centro(&self, ui: &mut Ui, gel: Gel, nota: Option<&str>) -> Response {
-        let ancho = self.ancho_centro();
-        let x = self.ventana.center().x;
+    /// Si el gel dice su texto entero, aunque sea en letra más chica.
+    pub fn cabe(&self, ui: &Ui, gel: &Gel) -> bool {
+        gel.entero(ui, self.ancho_centro()).is_some()
+    }
+
+    /// Lo que el gel va a decir en este cuadro es lo que la persona pidió, y estaba apagado: contesta de una vez. Menos si tiene el
+    /// ratón encima: ahí puede caer el segundo toque de un doble clic.
+    pub fn contesta_ya(&self, ctx: &Context) {
+        let abajo = self.ventana.center_bottom();
+        let zona = vec2(self.ancho_centro() / 2., 110.);
+        let zona = Rect::from_min_max(abajo - zona, abajo + vec2(zona.x, 0.));
+        let encima = |q: Pos2| zona.contains(q);
+        if !ctx.input(|i| i.pointer.latest_pos()).is_some_and(encima) {
+            sin_respiro(ctx, id_gel());
+        }
+    }
+
+    /// La acción principal. Debajo, en un solo renglón, su nota y un botón chico, si hacen falta: el gel sube un poco para
+    /// dejarle lugar al botón, o se achica si la ventana es muy baja. Mientras se lee que ya hace otra cosa, el gel no contesta.
+    pub fn centro(
+        &self,
+        ui: &mut Ui,
+        gel: Gel,
+        nota: Option<&str>,
+        chico: Option<Blanco>,
+    ) -> (Response, Option<Response>) {
+        let ctx = ui.ctx().clone();
+        let (ancho, x) = (self.ancho_centro(), self.ventana.center().x);
+        let bajo = if chico.is_some() { 41. } else { 27. };
+        let bajo = resorte(&ctx, Id::unique("orilla-renglon"), bajo, Resorte::AVISO);
+        // Más arriba taparía la pastilla del juego.
+        let baja = self.ventana.height() < 500.;
+        let alto = if baja { 93. - bajo } else { 66. };
         let caja = Rect::from_min_max(
-            pos2(x - ancho / 2., self.ventana.bottom() - 27. - 66.),
-            pos2(x + ancho / 2., self.ventana.bottom() - 27.),
+            pos2(x - ancho / 2., self.ventana.bottom() - bajo - alto),
+            pos2(x + ancho / 2., self.ventana.bottom() - bajo),
         );
-        let r = ui.place(caja, gel.ancho(312f32.min(ancho), ancho));
-        if let Some(n) = nota {
-            let c = Estilo::de(ui.ctx()).c;
-            let g = renglon_de(
-                ui.painter(),
-                n,
-                Peso::Normal,
-                letra::DETALLE,
-                c.suave,
-                ancho,
-            );
+        let gel = gel.alto(alto).ancho(312f32.min(ancho), ancho);
+        let r = ui.place(caja, gel.cambiante(id_gel()));
+
+        const AIRE: f32 = 12.;
+        let mide = chico.as_ref().map_or(0., |b| b.ancho(ui));
+        let junto = if chico.is_some() { mide + AIRE } else { 0. };
+        let tope = self.ventana.width() - 2. * GEMA;
+        let c = Estilo::de(&ctx).c;
+        let (peso, talla) = (Peso::Normal, letra::DETALLE);
+        let g = nota.map(|n| renglon_de(ui.painter(), n, peso, talla, c.suave, tope - junto));
+        let largo = g.as_ref().map_or(0., |g| g.size().x) + junto;
+        // El botón necesita más aire abajo que la pura nota, para que quepa su anillo.
+        let y = self.ventana.bottom() - if chico.is_some() { 21. } else { 12. };
+        let izquierda = x - largo / 2.;
+        if let (Some(g), Some(n)) = (g, nota) {
             let caja = poner(
                 ui.painter(),
-                pos2(x, self.ventana.bottom() - 12.),
-                Align2::CENTER_CENTER,
+                pos2(izquierda, y),
+                Align2::LEFT_CENTER,
                 g,
-                letra::DETALLE,
+                talla,
                 c.suave,
             );
             let id = ui.scope_id().with("nota");
             let lee = ui.interact(caja, id, Sense::hover());
             lee.widget_info(|| WidgetInfo::labeled(Role::Label, true, n));
         }
-        r
+        let chico = chico.map(|b| {
+            let centro = pos2(izquierda + largo - mide / 2., y);
+            ui.place(Rect::from_center_size(centro, vec2(mide, b.alto())), b)
+        });
+        (r, chico)
     }
 }
+
+fn id_gel() -> Id {
+    Id::unique("orilla-gel")
+}
+
+/// Lo que ocupa la gema de cada lado, con su aire. Sus palabras quedan más arriba que el renglón de la nota.
+const GEMA: f32 = 92.;
 
 #[cfg(test)]
 mod pruebas {

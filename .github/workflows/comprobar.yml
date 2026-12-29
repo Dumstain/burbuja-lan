@@ -1,6 +1,8 @@
 # Compila y prueba en Windows y Linux cada vez que cambia el código. A mano se puede pedir solo una parte:
 #   gh workflow run comprobar.yml --ref <rama> -f donde=linux -f que="-p capsulas"
+# y entonces el título de la corrida lo dice: así una parte no se confunde con todo.
 name: Comprobar
+run-name: "${{ github.event_name == 'workflow_dispatch' && (inputs.que != '--workspace' || inputs.donde != 'los dos') && format('Comprobar, solo una parte: {0} en {1}', inputs.que, inputs.donde) || '' }}"
 on:
   push:
     branches: [main]
@@ -43,6 +45,10 @@ jobs:
       - name: Bibliotecas del sistema
         if: runner.os == 'Linux'
         run: sudo bash herramientas/linux-dependencias.sh
+      # La cápsula de ejemplo escucha en el 47800, y Linux se lo podría dar antes a la conexión de otra prueba.
+      - name: Apartar el puerto de la cápsula de ejemplo
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=47800
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: guardado
         with:

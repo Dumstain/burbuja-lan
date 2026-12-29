@@ -65,10 +65,11 @@ impl Nacer {
                 membrana: false,
                 se_arrastra: false,
                 llama: None,
-                listo: false,
+                insignia: None,
                 clase: Rotulo::Yo,
                 nombre: String::new(),
                 detalle: None,
+                capsula: None,
                 numero: None,
                 se_confunde: false,
                 repetido: false,
@@ -116,7 +117,7 @@ impl Nacer {
         let gel = Gel::nuevo(t.empezar)
             .activo(puede)
             .id(Id::unique("empezar"));
-        if (orilla.centro(ui, gel, None).clicked() || entro) && puede {
+        if (orilla.centro(ui, gel, None, None).0.clicked() || entro) && puede {
             let nombre = self.nombre.trim().to_owned();
             v.mandar_para(Orden::PonerNombre(nombre), Asunto::Nacer);
             return self.instalar && v.copia == Copia::Falta;

@@ -104,9 +104,9 @@ impl Cerebro {
             Some(_) if e.entregada => PasoEnviada::Entregada,
             Some(_) => PasoEnviada::Esperando,
         };
-        let capsula = |c: Capsula| Capsula {
-            programa: self.tienda.dar(&c.id).and_then(|p| self.programa_de(&p)),
-            ..c
+        let capsula = |c: Capsula| match self.tienda.dar(&c.id) {
+            Some(p) => self.en_esta_pc(&p, c),
+            None => c,
         };
         Estado {
             version: 0,
@@ -202,6 +202,8 @@ impl Cerebro {
     fn foto_de_sala(&self, s: &SalaViva) -> Sala {
         let idioma = texto::idioma(self.ajustes.idioma);
         let limite = self.o.tiempos.sin_enlace;
+        let aloja = self.quien_aloja(s);
+        let (puedo_alojar, cierra_para_alojar) = self.puedo_alojar(s);
         Sala {
             anfitrion: s.anfitrion,
             nombre_anfitrion: s.nombre_anfitrion.clone(),
@@ -250,10 +252,13 @@ impl Cerebro {
                 nombre: j.ficha.nombre.clone(),
                 mio: j.mio.clone(),
                 capsula: s.capsula.as_ref().map(|c| c.id().into()),
-                en_marcha: j.ficha.en_marcha,
+                en_marcha: aloja.is_some(),
                 abriendo: j.abriendo(),
                 abierto: j.abierto,
             }),
+            aloja,
+            puedo_alojar,
+            cierra_para_alojar,
             listo: s.como.listo,
             escudo: s.vista_escudo.clone(),
             capsula: s.capsula.as_ref().map(|c| CapsulaEnSala {
@@ -266,7 +271,9 @@ impl Cerebro {
                 entrada: self.entrada(),
                 servidor: c.servidor,
                 registro: c.registro.clone(),
+                reparto: self.reparto(s),
             }),
+            oferta: self.oferta(s),
             // Mientras no nazca, nacerá como digan los ajustes.
             ocultando_ip: s.ocultando_ip.unwrap_or(self.ajustes.ocultar_ip),
         }

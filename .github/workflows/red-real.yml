@@ -1,8 +1,10 @@
 # A mano. Abre una burbuja de verdad por internet entre tres máquinas de GitHub (anfitrión Windows, invitados Linux y
-# Windows), con la tarjeta de red de verdad. El de Linux entra la segunda vez con su conexión en Oculta. El resumen queda en el trabajo «Informe».
+# Windows), con la tarjeta de red de verdad. Cada una aloja una partida y las otras dos entran. El de Linux le dice primero «Ahora no» a la
+# cápsula que le comparten, y la segunda vez entra con su conexión en Oculta. El resumen queda en el trabajo «Informe».
 # En un repositorio público cualquiera con cuenta puede bajar los artefactos mientras corre, incluido el enlace de la sala:
 # por eso el anfitrión lo renueva en cuanto entran los invitados, y la sala no vive más que esta prueba.
 name: Red real
+run-name: "${{ inputs.compilado && format('Red real con los programas de la corrida {0}', inputs.compilado) || '' }}"
 on:
   workflow_dispatch:
     inputs:
@@ -11,7 +13,7 @@ on:
         type: boolean
         default: false
       compilado:
-        description: Número de una corrida de hoy cuyos ejecutables se vuelven a usar, sin compilar
+        description: Número de una corrida de hoy, con este mismo código, cuyos ejecutables se vuelven a usar, sin compilar
         type: string
 permissions: {}
 concurrency:
@@ -20,6 +22,32 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
 jobs:
+  # Con programas de otro código, el resultado no diría nada de este.
+  mirar:
+    name: ¿Los de la otra corrida salen del mismo código?
+    if: inputs.compilado
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Comparar el código
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMPILADO: ${{ inputs.compilado }}
+        run: |
+          de=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$COMPILADO" --jq .head_sha)
+          suyo=$(gh api "repos/$GITHUB_REPOSITORY/git/trees/$de" --jq '.tree[] | .path + " " + .sha')
+          for x in .cargo Cargo.lock Cargo.toml crates paquete rust-toolchain.toml; do
+            if ! grep -qxF "$x $(git rev-parse "HEAD:$x")" <<< "$suyo"; then
+              echo "::error::La corrida $COMPILADO es de otro código (cambia $x): corre esta sin «compilado»"
+              exit 1
+            fi
+          done
+
   compilar:
     name: Compilar (${{ matrix.nombre }})
     if: ${{ !inputs.compilado }}
@@ -82,6 +110,11 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo bash herramientas/linux-dependencias.sh
       - run: cargo build --locked -p adaptador --example prueba_real
+      # En una de cada ocho máquinas la red de Docker abarca la de la prueba, y ahí el ayudante no enciende la suya, como debe ser.
+      - name: Quitar la dirección de Docker
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: Get-NetIPAddress -AddressFamily IPv4 | Where-Object InterfaceAlias -like 'vEthernet*' | Remove-NetIPAddress -Confirm:$false
       # En Windows el proceso ya es administrador; en Linux hace falta sudo.
       - name: Probar la tarjeta (Windows)
         if: runner.os == 'Windows'
@@ -101,8 +134,8 @@ jobs:
 
   anfitrion:
     name: Anfitrión (Windows)
-    needs: compilar
-    if: ${{ !cancelled() && needs.compilar.result != 'failure' }}
+    needs: [mirar, compilar]
+    if: ${{ !cancelled() && needs.mirar.result != 'failure' && needs.compilar.result != 'failure' }}
     runs-on: windows-2025
     timeout-minutes: 40
     permissions:
@@ -157,8 +190,8 @@ jobs:
 
   invitado:
     name: Invitado (${{ matrix.nombre }})
-    needs: compilar
-    if: ${{ !cancelled() && needs.compilar.result != 'failure' }}
+    needs: [mirar, compilar]
+    if: ${{ !cancelled() && needs.mirar.result != 'failure' && needs.compilar.result != 'failure' }}
     strategy:
       fail-fast: false
       matrix:
@@ -206,7 +239,7 @@ jobs:
         run: |
           chmod +x programa/burbuja
           sudo python3 -u pruebas/red_real.py invitado --programa programa/burbuja --datos datos-invitado --enlace enlace.txt \
-            --nombre "Invitado Linux" --ocultar-ip --informe informe-invitado-linux.json
+            --nombre "Invitado Linux" --ahora-no --ocultar-ip --informe informe-invitado-linux.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

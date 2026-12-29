@@ -1,24 +1,38 @@
 //! Todas las hojas: qué título llevan y quién las llena.
 mod agregar;
+mod ajeno;
 mod capsulas;
 mod como_jugar;
+mod compartir;
+mod de_cerca;
 mod escudo;
+mod instalar;
 mod invitar;
 mod juegos;
 mod persona;
 mod preguntas;
 mod tu;
 
+pub use ajeno::nombre_de_archivo;
+use ajeno::{como_se_llama, seguido};
+pub use capsulas::{que_lleva, tono as tono_de_capsula};
 pub use como_jugar::luz as luz_del_servidor;
+pub use compartir::pedirla;
+pub use instalar::dos;
 
-use super::{identidad, palabras, vista::Vista};
-use crate::piezas::{Pagina, ya_respiro};
+use super::{
+    identidad,
+    mandados::{Asunto, Mandados},
+    palabras,
+    vista::Vista,
+};
+use crate::piezas::{BOTONES, Pagina, Parte, ya_respiro};
 use comun::{
     Id,
-    api::{Capsula, Orden},
+    api::{Capsula, Estado, Orden, ParaJuego},
     enlace::Enlace,
 };
-use eframe::egui::Ui;
+use eframe::egui::{Pos2, Ui};
 use std::path::PathBuf;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,6 +45,8 @@ pub enum Hoja {
     Juegos,
     /// Un juego solo, fuera de una sala.
     UnJuego,
+    /// La cápsula de [`Memoria::de_cerca`].
+    UnaCapsula,
     InstalarCapsula,
     ProgramaCapsula,
     /// Un acceso directo que trae instrucciones propias.
@@ -61,6 +77,10 @@ pub struct Memoria {
     pub juegos: juegos::Memo,
     pub escudo: escudo::Memo,
     pub tu: tu::Memo,
+    /// La cápsula que se está viendo de cerca.
+    pub de_cerca: Option<String>,
+    /// Se abrió porque el archivo es, letra por letra, la que ya tengo.
+    pub ya_la_tenia: bool,
     /// La cápsula que se está pensando instalar.
     pub por_instalar: Option<PorInstalar>,
     /// La cápsula por la que se pregunta si se quita.
@@ -88,22 +108,71 @@ pub struct Memoria {
     pub registro_abierto: bool,
     /// Amigos que no cupieron en la escena.
     pub sobran: Vec<Id>,
+    /// El último vidrio grande que se vio en una hoja. Lo apunta quien lo pinta; al usar esa cápsula, de ahí sale.
+    pub vidrio: Option<VidrioVisto>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct VidrioVisto {
+    /// De qué cápsula es.
+    pub id: String,
+    pub centro: Pos2,
+    /// El ancho de su cuerpo, como en [`crate::piezas::capsula`].
+    pub d: f32,
+}
+
+/// De dónde sale una cápsula que se está pensando instalar.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Origen {
+    Archivo(PathBuf),
+    /// La comparte esa persona, en su burbuja.
+    Amigo(Id),
 }
 
 pub struct PorInstalar {
-    pub ruta: PathBuf,
+    pub de: Origen,
     pub capsula: Capsula,
-    /// Es exactamente la que ya está instalada.
-    pub ya_la_tengo: bool,
     /// La instalada a la que le quitaría el lugar.
     pub reemplaza: Option<Capsula>,
+    /// En cuáles de mis juegos se usaría sola.
+    pub juegos: Vec<ParaJuego>,
+}
+
+impl PorInstalar {
+    /// Su archivo, si sale de uno.
+    pub fn ruta(&self) -> Option<&PathBuf> {
+        match &self.de {
+            Origen::Archivo(ruta) => Some(ruta),
+            Origen::Amigo(_) => None,
+        }
+    }
+
+    pub fn instalar(&self) -> (Orden, Asunto) {
+        match &self.de {
+            Origen::Archivo(ruta) => (
+                Orden::InstalarCapsula(ruta.clone()),
+                Asunto::InstalarCapsula(ruta.clone()),
+            ),
+            Origen::Amigo(_) => (Orden::InstalarOferta, Asunto::InstalarOferta),
+        }
+    }
+
+    /// Lo que se lee es lo que se instalaría: la que comparten puede cambiar o irse mientras tanto.
+    fn sigue(&self, e: &Estado) -> bool {
+        let Origen::Amigo(de) = self.de else {
+            return true;
+        };
+        let oferta = e.sala.as_ref().and_then(|s| s.oferta.as_ref());
+        let esta = (de, &self.capsula.id, &self.capsula.version);
+        oferta.is_some_and(|o| (o.de, &o.id, &o.version) == esta)
+    }
 }
 
 pub struct PorQuitar {
     pub id: String,
     /// Como se llamaba al preguntar.
     pub nombre: String,
-    /// La que queda en su lugar, para no perder el foco.
+    /// La que queda en su lugar en la repisa, para no perder el foco.
     pub vecina: Option<String>,
 }
 
@@ -154,6 +223,7 @@ impl Hoja {
             | Hoja::Persona(_)
             | Hoja::Juegos
             | Hoja::UnJuego
+            | Hoja::UnaCapsula
             | Hoja::ComoJugar
             | Hoja::Escudo
             | Hoja::Tu => false,
@@ -173,15 +243,14 @@ impl Hoja {
                 let j = m.juegos.elegido.as_ref().and_then(suyo);
                 j.map(|j| j.nombre.clone()).unwrap_or_default()
             }
-            Hoja::InstalarCapsula => match &m.por_instalar {
-                Some(p) if p.ya_la_tengo => p.capsula.nombre.clone(),
-                Some(p) => t.instalar_titulo(&p.capsula.nombre),
-                None => String::new(),
-            },
-            Hoja::ProgramaCapsula => m
-                .por_encender
-                .as_ref()
-                .map_or(String::new(), |p| t.encender_titulo(&p.nombre)),
+            Hoja::UnaCapsula => de_cerca::cual(v, m).map_or(String::new(), como_se_llama),
+            Hoja::InstalarCapsula => m.por_instalar.as_ref().map_or(String::new(), |p| {
+                t.instalar_titulo(&como_se_llama(&p.capsula))
+            }),
+            Hoja::ProgramaCapsula => m.por_encender.as_ref().map_or(String::new(), |p| {
+                let suyo = Some(seguido(&p.nombre)).filter(|n| !n.is_empty());
+                t.encender_titulo(&suyo.unwrap_or_else(|| nombre_de_archivo(&p.ruta)))
+            }),
             Hoja::Atajo => t.atajo_titulo.into(),
             Hoja::ComoJugar => t.como_jugar(como_jugar::que_juego(v.e)),
             Hoja::Escudo => t.escudo.into(),
@@ -205,26 +274,53 @@ impl Hoja {
             Hoja::Quitar => t.quitar_burbuja.into(),
             Hoja::BorrarPerfil => t.borrar_perfil_pregunta.into(),
         };
+        let pide = match self {
+            Hoja::Juegos => juegos::pagina(v, &m.juegos),
+            Hoja::UnaCapsula => Pagina {
+                pie: de_cerca::cual(v, m).and_then(|c| de_cerca::alto_del_pie(v, c)),
+                volver: Some(t.volver.into()),
+                ..Pagina::default()
+            },
+            // Lo que le podría hacer algo a mi PC se lee entero antes de poder decir que sí.
+            Hoja::InstalarCapsula | Hoja::ProgramaCapsula => Pagina {
+                pie: Some(BOTONES),
+                hasta_el_final: Some(t.ver_lo_que_hara.into()),
+                ..Pagina::default()
+            },
+            // Desde la pastilla del juego no hay a dónde volver, y la flecha no sale.
+            Hoja::ComoJugar => Pagina {
+                volver: Some(t.volver.into()),
+                ..Pagina::default()
+            },
+            _ => Pagina::default(),
+        };
         Pagina {
             titulo,
             cerrar: t.cerrar.into(),
             // Cerrar la ventana no es decir que no: es dejarle el lugar a la nueva.
             sin_techo: *self == Hoja::VersionNueva,
+            ..pide
         }
     }
 
-    pub fn llenar(&self, ui: &mut Ui, v: &mut Vista, m: &mut Memoria) {
+    pub fn llenar(&self, ui: &mut Ui, parte: Parte, v: &mut Vista, m: &mut Memoria) {
         let desde = *m.desde.get_or_insert(ui.ctx().time());
-        v.leida = !self.pregunta() || ya_respiro(ui.ctx(), desde);
+        let hasta_el_final = parte != Parte::Pie { visto: false };
+        v.leida = hasta_el_final && (!self.pregunta() || ya_respiro(ui.ctx(), desde));
         match self {
             Hoja::Agregar => agregar::hoja(ui, v, &mut m.agregar),
             Hoja::Lista => persona::lista_larga(ui, v, &m.sobran),
             Hoja::Invitar => invitar::hoja(ui, v, &mut m.enlace_viejo),
             Hoja::Persona(id) => persona::hoja(ui, v, *id),
-            Hoja::Juegos => juegos::hoja(ui, v, m),
+            Hoja::Juegos => juegos::hoja(ui, parte, v, m),
             Hoja::UnJuego => juegos::uno(ui, v, m.juegos.elegido.as_deref()),
-            Hoja::InstalarCapsula => capsulas::instalar(ui, v, m.por_instalar.as_ref()),
-            Hoja::ProgramaCapsula => capsulas::programa(ui, v, m.por_encender.as_ref()),
+            Hoja::UnaCapsula => match (parte, de_cerca::cual(v, m)) {
+                (Parte::Pie { .. }, Some(c)) => de_cerca::pie(ui, v, c),
+                (_, Some(c)) => de_cerca::cuerpo(ui, v, m, c, false),
+                _ => {}
+            },
+            Hoja::InstalarCapsula => instalar::instalar(ui, parte, v, m),
+            Hoja::ProgramaCapsula => instalar::programa(ui, parte, v, m),
             Hoja::Atajo => preguntas::atajo(ui, v, m.por_agregar.as_ref()),
             Hoja::ComoJugar => como_jugar::hoja(ui, v, m),
             Hoja::Escudo => escudo::hoja(ui, v, &mut m.escudo),
@@ -242,27 +338,30 @@ impl Hoja {
     }
 
     /// Si todavía tiene algo que enseñar: la persona pudo irse, o la sala cerrarse, con la hoja abierta.
-    pub fn sigue(&self, v: &Vista, m: &Memoria) -> bool {
-        let sala = v.e.sala.as_ref();
+    pub fn sigue(&self, e: &Estado, mandados: &Mandados, m: &Memoria) -> bool {
+        let sala = e.sala.as_ref();
+        // La que ya pedí quitar tampoco: el motor puede tardar en hacerlo.
+        let mia = |id: &String| {
+            let se_va = Asunto::QuitarCapsula(id.clone());
+            e.capsulas.iter().any(|c| c.id == *id) && !mandados.esperan(&se_va)
+        };
         match self {
             Hoja::Invitar => sala.is_some_and(|s| s.soy_anfitrion),
             Hoja::Escudo => sala.is_some(),
             Hoja::ComoJugar => sala.is_some_and(|s| s.capsula.is_some()),
             Hoja::Persona(id) => {
-                v.e.amigos.iter().any(|a| a.id == *id)
+                e.amigos.iter().any(|a| a.id == *id)
                     || sala.is_some_and(|s| s.gente.iter().any(|p| p.id == *id))
             }
-            Hoja::QuitarAmigo(id) => v.e.amigos.iter().any(|a| a.id == *id),
-            Hoja::InstalarCapsula => m.por_instalar.is_some(),
-            Hoja::QuitarCapsula => {
-                let suya = |p: &PorQuitar| v.e.capsulas.iter().any(|c| c.id == p.id);
-                m.por_quitar.as_ref().is_some_and(suya)
-            }
+            Hoja::QuitarAmigo(id) => e.amigos.iter().any(|a| a.id == *id),
+            Hoja::UnaCapsula => m.de_cerca.as_ref().is_some_and(mia),
+            Hoja::InstalarCapsula => m.por_instalar.as_ref().is_some_and(|p| p.sigue(e)),
+            Hoja::QuitarCapsula => m.por_quitar.as_ref().is_some_and(|p| mia(&p.id)),
             Hoja::ProgramaCapsula => m.por_encender.is_some() && sala.is_some(),
             Hoja::Atajo => m.por_agregar.is_some(),
             Hoja::EnlaceDeFuera => m.enlace.is_some(),
             Hoja::DejarBurbuja => m.por_entrar.is_some(),
-            Hoja::CerrarBurbuja => palabras::deja_a_alguien(v.e),
+            Hoja::CerrarBurbuja => palabras::deja_a_alguien(e),
             Hoja::Lista => !m.sobran.is_empty(),
             _ => true,
         }

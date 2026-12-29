@@ -2,14 +2,16 @@
 //! cada burbuja va a quedar, no con el de este instante: así nada brinca mientras flotan.
 use super::{
     acomodo::{self, Estorbo, Forma, PROHIBIDO, Puesta, hueco, las_que_caben},
-    escenario::{Llamada, Puesto, Quien},
+    escenario::{Insignia, Llamada, Puesto, Quien},
     mundo::{Donde, Mundo, donde, id_de},
 };
 use crate::{
     fondo::Fondo,
     iconos::{self, Icono},
-    piezas::{Junto, RespuestaVisita, Rotulo, Visita, dicho, ola, turno, ya_respiro},
-    tema::{Estilo, con, medida},
+    piezas::{
+        Junto, RespuestaVisita, Rotulo, Visita, capsula::Adentro, dicho, ola, turno, ya_respiro,
+    },
+    tema::{Estilo, con, hex, medida},
     vidrio::{Sombra, Vidrio},
 };
 use comun::Id as Persona;
@@ -28,7 +30,7 @@ pub struct Colgada {
     llave: (Vec2, Pos2, Vec2),
     caja: Rect,
     punta: Pos2,
-    angosta: bool,
+    como: Como,
     /// Cuántas llamaban al acomodarla.
     entre: usize,
     /// En una ventana chica solo cuelgan las que no tapan a nadie; las demás esperan su turno.
@@ -36,12 +38,49 @@ pub struct Colgada {
     /// Desde cuándo se ve ahí sin una hoja encima, y en qué pasada se dibujó por última vez.
     desde: f64,
     pasada: u64,
+    /// Lo que le falta para llegar a su lugar, si se corrió un poco.
+    resto: Vec2,
+}
+
+/// Cómo cupo una tarjeta.
+#[derive(Clone, Copy, PartialEq)]
+enum Como {
+    Entera,
+    /// Sin la cápsula que se asoma.
+    Baja,
+    /// Con los botones uno sobre otro, y tampoco se asoma nada.
+    Angosta,
 }
 
 impl Colgada {
     /// La caja de la que cuelga de verdad.
     pub fn a_la_vista(&self) -> Option<Rect> {
         self.cuelga.then_some(self.caja)
+    }
+
+    /// Cuánto brincaría al pasar a esa caja, con su burbuja en `meta`.
+    fn brinco(&self, caja: Rect, meta: Pos2) -> Vec2 {
+        (caja.min - meta) - (self.caja.min - self.llave.1)
+    }
+
+    /// No se muda: va con su burbuja, que se acerca y se aleja con los milisegundos de cada quien, o se queda donde topó con la
+    /// orilla de la ventana.
+    fn sigue_ahi(&self, caja: Rect, meta: Pos2) -> bool {
+        let en_la_ventana = (caja.min - self.caja.min).abs();
+        let corre = self.brinco(caja, meta).abs().min(en_la_ventana);
+        let crece = (caja.size() - self.caja.size()).abs();
+        self.cuelga && corre.max_elem() < 8. && crece.max_elem() < 1.
+    }
+}
+
+/// Lo que se separan una tarjeta y lo que está en la orilla, como la pastilla del juego.
+const AIRE: f32 = 8.;
+
+impl Mundo {
+    /// Hay una tarjeta colgada sobre esa caja, o pegada a ella.
+    pub fn tapan(&self, caja: Rect) -> bool {
+        let mut cajas = self.tarjetas.values().filter_map(Colgada::a_la_vista);
+        cajas.any(|t| t.expand(AIRE).intersects(caja))
     }
 }
 
@@ -99,9 +138,9 @@ pub fn nombres(
     formas.extend(tarjetas.iter().copied().map(Forma::Caja));
     let fijas = formas.len();
     formas.extend(sitios.iter().map(|(p, d)| cristal(p.quien, d)));
-    let listos = sitios.iter().filter(|(p, _)| p.listo);
+    let con_ella = sitios.iter().filter(|(p, _)| p.insignia.is_some());
     formas.extend(
-        listos.map(|(_, d)| Forma::Caja(caja_insignia(d).expand2(vec2(BORDE_INSIGNIA, 0.)))),
+        con_ella.map(|(_, d)| Forma::Caja(caja_insignia(d).expand2(vec2(BORDE_INSIGNIA, 0.)))),
     );
     let mut leidos: Vec<Rect> = vec![];
     for (i, (p, d)) in sitios.iter().enumerate() {
@@ -126,8 +165,7 @@ pub fn nombres(
                 let baja = if p.clase == Rotulo::Dormido { 4. } else { 0. };
                 let punto = d.meta + vec2(0., d.meta_r + baja);
                 let libre = |y0, y1| hueco(&otras, ventana, punto.x, y0, y1);
-                // «Listo» ya lo dice la palomita; el lector de pantalla sí lo lee.
-                let detalle = p.detalle.as_deref().filter(|d| *d != t.listo);
+                let detalle = p.detalle.as_deref();
                 let pintor = ui.painter().clone();
                 let junto = Junto {
                     radio: d.meta_r + baja,
@@ -154,8 +192,8 @@ pub fn nombres(
                     let lado = (d.meta_r * 0.9).clamp(18., 40.);
                     iconos::pintar(&pintor, Icono::Mas, d.meta, lado, 2.2, e.c.rotulo);
                 }
-                if p.listo {
-                    insignia(&pintor, d);
+                if let Some(i) = p.insignia {
+                    insignia(&pintor, d, i);
                 }
             });
         });
@@ -173,7 +211,7 @@ pub fn nombres(
 /// poco que, contándolo, el hilo no alcanzaría a volver.
 const SOBRA: f32 = 2.;
 
-/// El filo blanco de la palomita y el poco aire que un nombre le puede robar a su vecina: es parte de la burbuja, y ningún
+/// El filo blanco de la insignia y el poco aire que un nombre le puede robar a su vecina: es parte de la burbuja, y ningún
 /// nombre se le arrima más que a ella. Solo a lo ancho: de alto, la ventana más chica no lo tiene.
 const BORDE_INSIGNIA: f32 = 6.;
 
@@ -183,19 +221,18 @@ fn caja_insignia(d: &Donde) -> Rect {
     Rect::from_center_size(centro, Vec2::splat(lado))
 }
 
-/// La palomita de quien está listo, en la orilla de su burbuja.
-fn insignia(p: &Painter, d: &Donde) {
+/// La palomita de quien está listo o la casa de quien aloja, en la orilla de su burbuja. Una gota de vidrio, verde o de agua.
+fn insignia(p: &Painter, d: &Donde, cual: Insignia) {
     let e = Estilo::de(p.ctx());
     let caja = caja_insignia(d);
     let (centro, lado) = (caja.center(), caja.width());
-    let verde = Color32::from_rgb(0x3a, 0x7d, 0x22);
+    let (icono, tonos) = match cual {
+        Insignia::Listo => (Icono::Palomita, [0x8fd66c, 0x5ca83d, 0x3a7d22, 0x6dbd4a]),
+        Insignia::Aloja => (Icono::Casa, [0x86d6f5, 0x2f9fcf, 0x1175a4, 0x44b8e4]),
+    };
+    let [a, b, c, f] = tonos.map(hex);
     Vidrio {
-        paradas: [
-            (0., Color32::from_rgb(0x8f, 0xd6, 0x6c)),
-            (0.47, Color32::from_rgb(0x5c, 0xa8, 0x3d)),
-            (0.53, verde),
-            (1., Color32::from_rgb(0x6d, 0xbd, 0x4a)),
-        ],
+        paradas: [(0., a), (0.47, b), (0.53, c), (1., f)],
         filo: (1., con(Color32::WHITE, 0.5)),
         linea: (0., 2., Color32::WHITE),
         sombras: [
@@ -203,10 +240,10 @@ fn insignia(p: &Painter, d: &Donde) {
             Sombra::NO,
             Sombra::NO,
         ],
-        ..Vidrio::liso(lado / 2., verde)
+        ..Vidrio::liso(lado / 2., c)
     }
     .pintar(p, &e.vidriera, caja);
-    iconos::pintar(p, Icono::Palomita, centro, lado * 0.72, 2.6, Color32::WHITE);
+    iconos::pintar(p, icono, centro, lado * 0.72, 2.6, Color32::WHITE);
 }
 
 /// Lo que dice cada quien. `ocupado`: las cajas que lo mío no debe tapar.
@@ -249,13 +286,15 @@ pub fn leer_dichos(ui: &Ui, mundo: &Mundo) {
     }
 }
 
-/// Las tarjetas de quienes llaman. Devuelve la respuesta, si se dio una.
+/// Las tarjetas de quienes llaman. Devuelve la respuesta, si se dio una. `ofrecida`: lo que lleva la cápsula que me comparten, y si ya
+/// la quise ver y viene en camino.
 pub fn tarjetas(
     ui: &mut Ui,
     fondo: &Fondo,
     mundo: &mut Mundo,
     t: &Frases,
     ocupado: &[Rect],
+    (ofrecida, trae): (Option<&Adentro>, bool),
 ) -> Option<(Persona, Llamada, bool)> {
     let ventana = ui.ctx().viewport_rect();
     // Ni sobre el techo ni sobre los botones de abajo.
@@ -272,11 +311,11 @@ pub fn tarjetas(
         let (Some(llama), Quien::Persona(persona)) = (p.llama, p.quien) else {
             continue;
         };
-        let tarjeta = Tarjeta::de(p, llama, t);
+        let tarjeta = Tarjeta::de(p, llama, t, ofrecida);
         let llave = (
             ventana.size(),
             d.meta,
-            tarjeta.visita(Id::NULL, false).medida(ui),
+            tarjeta.visita(Id::NULL, Como::Entera).medida(ui),
         );
         llaman.push((tarjeta, *d, llave, (persona, llama)));
     }
@@ -289,20 +328,27 @@ pub fn tarjetas(
     };
     if !llaman.iter().all(siguen) {
         let listas = llaman.iter().map(|(t, d, llave, _)| {
+            // El techo ya quedó fuera de la zona.
+            let ocupado = ocupado.iter().filter(|r| r.bottom() > zona.top());
             let estorba = estorbos(&sitios, t.quien, ocupado);
-            let en = |angosta| {
-                let mide = t.visita(Id::NULL, angosta).medida(ui);
-                acomodo::lugares(mide, d.meta, d.meta_r, zona, &estorba)
+            let en = |como, castigo| {
+                let mide = t.visita(Id::NULL, como).medida(ui);
+                let malo = move |p: Puesta| Puesta {
+                    malo: p.malo + castigo,
+                    ..p
+                };
+                let suyos = acomodo::lugares(mide, d.meta, d.meta_r, zona, &estorba);
+                suyos.into_iter().map(malo)
             };
-            // La angosta se lee peor: solo si la ancha estorba de verdad.
-            let angostas = en(true).into_iter().map(|p| Puesta {
-                malo: p.malo + 0.35,
-                ..p
-            });
-            let mut todos: Vec<_> = en(false).into_iter().chain(angostas).collect();
+            let mut todos: Vec<_> = en(Como::Entera, 0.).collect();
+            // Solo si entera estorba de verdad: sin lo que se asoma, y al último la angosta, que se lee peor.
+            if t.encima.is_some() {
+                todos.extend(en(Como::Baja, 0.2));
+            }
+            todos.extend(en(Como::Angosta, 0.35));
             // La que ya estaba no se muda porque llegó otra, salvo que estorbe mucho.
-            if let Some(c) = mundo.tarjetas.get(&t.quien).filter(|c| c.llave == *llave) {
-                for p in todos.iter_mut().filter(|p| c.cuelga && p.caja == c.caja) {
+            if let Some(c) = mundo.tarjetas.get(&t.quien) {
+                for p in todos.iter_mut().filter(|p| c.sigue_ahi(p.caja, llave.1)) {
                     p.malo -= 1.;
                 }
             }
@@ -315,22 +361,29 @@ pub fn tarjetas(
             let (caja, punta) = suya.map_or((Rect::NOTHING, Pos2::ZERO), |p| (p.caja, p.punta));
             let antes = tarjetas.get(&t.quien).copied();
             // Si se mudó, o si apenas sale, hay que volver a leerla.
-            let quieta = antes.filter(|c| c.cuelga && c.caja == caja);
+            let quieta = antes.filter(|c| c.sigue_ahi(caja, llave.1));
             let id = antes.map(|c| c.id).unwrap_or_else(|| {
                 turno(ui.ctx(), "visita", &mut mundo.cuenta_tarjetas, |id| {
                     tarjetas.values().any(|c| c.id == id)
                 })
             });
+            let falta = llave.2 - caja.size();
+            let como = match (falta.x > 1., falta.y > 1.) {
+                (true, _) => Como::Angosta,
+                (false, true) => Como::Baja,
+                (false, false) => Como::Entera,
+            };
             let colgada = Colgada {
                 id,
                 llave: *llave,
                 caja,
                 punta,
-                angosta: caja.width() < llave.2.x - 1.,
+                como,
                 entre: cuantas,
                 cuelga: suya.is_some(),
                 desde: quieta.map_or(0., |c| c.desde),
                 pasada: quieta.map_or(0, |c| c.pasada),
+                resto: quieta.map_or(Vec2::ZERO, |c| c.resto - c.brinco(caja, llave.1)),
             };
             tarjetas.insert(t.quien, colgada);
         }
@@ -350,10 +403,11 @@ pub fn tarjetas(
             c.desde = ahora;
         }
         c.pasada = pasada;
-        let falta = va(d);
+        c.resto *= (-9. * Estilo::de(ui.ctx()).dt).exp();
+        let falta = va(d) + c.resto;
         let visita = Visita {
-            leida: ya_respiro(ui.ctx(), c.desde),
-            ..t.visita(c.id, c.angosta)
+            leida: ya_respiro(ui.ctx(), c.desde) && !(trae && quien.1 == Llamada::Comparte),
+            ..t.visita(c.id, c.como)
         };
         if let Some(r) = visita.mostrar(ui, c.caja.translate(falta), Some(c.punta + falta)) {
             respuesta = Some((quien.0, quien.1, r == RespuestaVisita::Si));
@@ -367,45 +421,59 @@ struct Tarjeta<'a> {
     frase: String,
     numero: Option<String>,
     nota: Option<&'a str>,
+    encima: Option<&'a Adentro>,
     si: &'a str,
     no: &'a str,
 }
 impl<'a> Tarjeta<'a> {
-    fn de(p: &Puesto, llama: Llamada, t: &'a Frases) -> Self {
+    fn de(p: &Puesto, llama: Llamada, t: &'a Frases, ofrecida: Option<&'a Adentro>) -> Self {
+        let comparte = llama == Llamada::Comparte;
         let (frase, si) = match llama {
             Llamada::Amistad => (t.quiere_agregarte(&p.nombre), t.aceptar),
             Llamada::Invita => (t.te_invita(&p.nombre), t.entrar),
             Llamada::Toca => (t.quiere_entrar(&p.nombre), t.dejar_pasar),
+            Llamada::Comparte => {
+                let capsula = p.capsula.as_deref().unwrap_or_default();
+                (t.comparte(&p.nombre, capsula), t.ver)
+            }
         };
         Tarjeta {
             quien: p.quien,
             frase,
             numero: p.numero.clone(),
-            nota: p.repetido.then_some(t.nombre_repetido),
+            nota: match p.repetido {
+                true => Some(t.nombre_repetido),
+                false => comparte.then_some(t.de_confianza),
+            },
+            encima: ofrecida.filter(|_| comparte),
             si,
             no: t.ahora_no,
         }
     }
 
-    fn visita(&self, id: Id, angosta: bool) -> Visita<'_> {
+    fn visita(&self, id: Id, como: Como) -> Visita<'_> {
         Visita {
             id,
             frase: &self.frase,
             numero: self.numero.as_deref(),
             nota: self.nota,
+            encima: self.encima.filter(|_| como == Como::Entera),
             si: self.si,
             no: self.no,
-            angosta,
+            angosta: como == Como::Angosta,
             leida: true,
         }
     }
 }
 
 /// Lo que la tarjeta de `quien` no debe tapar, con lo que cuesta cada cosa.
-fn estorbos(sitios: &[(&Puesto, Donde)], quien: Quien, ocupado: &[Rect]) -> Vec<Estorbo> {
+fn estorbos<'a>(
+    sitios: &[(&Puesto, Donde)],
+    quien: Quien,
+    ocupado: impl Iterator<Item = &'a Rect>,
+) -> Vec<Estorbo> {
     let mut todo: Vec<_> = ocupado
-        .iter()
-        .map(|r| Estorbo::nuevo(Forma::Caja(*r), 1., 12.))
+        .map(|r| Estorbo::nuevo(Forma::Caja(r.expand(AIRE)), 1., 12.))
         .collect();
     for (q, d) in sitios {
         if q.quien == quien {
@@ -451,8 +519,8 @@ mod pruebas {
         let r = Reparto::default().acomodar(e, t, 1.5);
         let p = r.puestos.iter().find(|p| p.llama.is_some());
         let p = p.filter(|p| p.nombre == nombre).expect(nombre);
-        let tarjeta = Tarjeta::de(p, p.llama.unwrap(), t);
-        let v = tarjeta.visita(Id::NULL, false);
+        let tarjeta = Tarjeta::de(p, p.llama.unwrap(), t, None);
+        let v = tarjeta.visita(Id::NULL, Como::Entera);
         (v.frase.into(), v.numero.map(Into::into), tarjeta.nota)
     }
 

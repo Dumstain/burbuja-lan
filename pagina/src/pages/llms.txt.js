@@ -18,6 +18,8 @@ export const GET = () => new Response(`# ${NOMBRE}
 - Systems: 64-bit Windows 10 and 11; Linux x86_64 (Ubuntu 22.04, Debian 12, Mint 21 or newer). No Mac, ARM or phone version.
 - Up to 16 people per bubble. Interface in Spanish and English.
 - Works with games that have a LAN mode, local network play or connect by IP. LAN discovery works, so matches show up by themselves in the game's list.
+- Since version 0.1.3 anyone in the bubble can host the match, not only the person who opened it: the first one to press "Host" does, and everyone else sees whose match it is. The exception is a capsule that starts a server: it runs on the PC that opened the bubble, and that person hosts.
+- Since version 0.1.3 the person who opened the bubble can share the capsule in use with everyone at once. Each person sees who made it and what it does, and decides whether to install it.
 - PCs connect directly to each other, encrypted. When a direct path isn't possible, traffic goes through a lighthouse (a public computer on the internet that can't read it) or through the PC that opened the bubble, with more lag. Since version 0.1.2 it tries a nearby one first, on Cloudflare's network: in a test between two homes in different cities, the lag dropped from 304 to 108 ms.
 - Your IP address is never shown or published, and it isn't in the links you send. On the default connection (Fast), only the people in a bubble with you could find it out; on Hidden, which is slower, not even they can.
 - By default friends can only reach your games and whatever you open while inside; shared folders, remote desktop and databases stay closed.

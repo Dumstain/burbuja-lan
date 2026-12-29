@@ -190,6 +190,11 @@ impl Cerebro {
     }
 
     pub(super) fn no_me_dejan(&mut self, de: Id, n: Negativa) {
+        // Perdió su burbuja, pero la partida no pasa por su PC.
+        let sala = self.sala.as_ref();
+        if n == Negativa::Cerrada && sala.is_some_and(|s| s.se_juega_sin_quien_abrio()) {
+            return;
+        }
         if self.busco_al_anfitrion(de) {
             self.salir(Some(match n {
                 Negativa::Cerrada => Codigo::SalaCerrada,
@@ -265,7 +270,9 @@ impl Cerebro {
         // Quien puso su propio faro no usa el cercano.
         let propio = matches!(self.puentes(), Puentes::Propio(_));
         if !propio && self.decir(anfitrion, MsjPuerta::QuieroEntrar { pase: None, vuelvo }) {
-            tracing::info!("cambió mi dirección de internet: se le dice a quien abrió la burbuja");
+            tracing::info!(
+                "cambié de faro o de dirección de internet: se le dice a quien abrió la burbuja"
+            );
             self.dar_senas(senas);
         }
     }
@@ -284,7 +291,10 @@ impl Cerebro {
                 return self.avisar_si_me_mude();
             }
             let desde = *s.espero_desde.get_or_insert_with(Instant::now);
-            if self.red == Conexion::Lista {
+            if s.se_juega_sin_quien_abrio() {
+                // Se le espera lo que dure la partida: rendirse la cortaría.
+                (s.espero_desde, s.con_red_desde) = (None, None);
+            } else if self.red == Conexion::Lista {
                 // Volver a tener internet empieza la cuenta otra vez: antes no había cómo encontrarlo.
                 let con_red = *s.con_red_desde.get_or_insert_with(Instant::now);
                 if con_red.elapsed() >= sin_anfitrion {
@@ -329,7 +339,7 @@ mod pruebas {
         pruebas::Carpeta,
     };
     use comun::api::Suceso;
-    use red::{Cable, Escenario, OpcionesCable, OpcionesPuerta, Puerta};
+    use red::{Cable, Escenario, Llave, OpcionesCable, OpcionesPuerta, Puerta};
     use std::sync::Arc;
     use tokio::{
         sync::mpsc::unbounded_channel,
@@ -346,6 +356,40 @@ mod pruebas {
             Hilos::default(),
             unbounded_channel().0,
         )
+    }
+
+    /// A Ana se le va el internet más de lo que guarda los lugares. El que falla es ella.
+    #[tokio::test]
+    async fn sin_internet_nadie_pierde_su_lugar() {
+        let carpeta = Carpeta::nueva("Ana");
+        let mut ana = cerebro(&carpeta);
+        let guarda = Duration::from_millis(200);
+        Arc::get_mut(&mut ana.o).unwrap().tiempos.lugar = guarda;
+        ana.estrenar_sala(ana.yo, "Ana".into(), true, Etapa::Dentro);
+        let a = ana.sala.as_mut().unwrap();
+        (a.red, a.senas) = (Some(7), Some(Senas::inventadas(ana.yo, None, vec![])));
+        let (clave, pase) = (a.clave, a.pase);
+        let [beto, caro] = [Llave::nueva(), Llave::nueva()];
+        for llave in [&beto, &caro] {
+            ana.quiere_entrar(llave.id(), Some(pase), None);
+        }
+        // Caro todavía no trae sus señas: solo tiene el lugar apartado.
+        let senas = Senas::inventadas(Llave::nueva().id(), None, vec![]);
+        let firma = Firma::nueva(&beto, &clave, ana.yo, senas.id());
+        ana.trajo_senas(beto.id(), clave, senas, firma);
+        let mut quedan = |red: Conexion| {
+            ana.red = red;
+            ana.pulso_de_anfitrion();
+            let s = ana.sala.as_ref().unwrap();
+            (s.gente.len(), s.lugares.len())
+        };
+        for red in [Conexion::SinInternet, Conexion::Buscando] {
+            sleep(guarda * 2).await;
+            assert_eq!(quedan(red), (1, 1), "{red:?}");
+        }
+        assert_eq!(quedan(Conexion::Lista), (1, 1), "ahora sí empieza a contar");
+        sleep(guarda * 2).await;
+        assert_eq!(quedan(Conexion::Lista), (0, 0));
     }
 
     /// Beto ya juega en la burbuja de Ana cuando su módem le da otra IP.
@@ -390,7 +434,7 @@ mod pruebas {
             let b = beto.sala.as_mut().unwrap();
             (b.clave, b.red, b.lugar) = (clave, Some(7), 2);
             (b.cable, b.senas) = (Some(cable.clone()), Some(de_antes.clone()));
-            while cable.senas_si_cambio(&de_antes).is_none() {
+            while cable.senas_si_cambio(&de_antes).is_none_or(|s| s.sin_ip()) {
                 sleep(Duration::from_millis(50)).await;
             }
 

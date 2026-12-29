@@ -1,10 +1,7 @@
-//! La gente, los juegos y las cápsulas de ejemplo. Todo inventado.
+//! La gente y los juegos de ejemplo. Todo inventado.
 use comun::{
     Id,
-    api::{
-        Amigo, Capsula, ClaseCapsula, Figura, Foto, Hora, Idioma, Juego, Origen, Permiso,
-        Presencia, Solicitud, Yo,
-    },
+    api::{Amigo, Figura, Foto, Hora, Idioma, Juego, Origen, Presencia, Solicitud, Yo},
     enlace,
 };
 
@@ -69,11 +66,10 @@ pub(crate) const GENTE: [Persona; 12] = [
     persona(31, "Paola", Figura::Pez, 23, false),
 ];
 
-/// Una cápsula que se lo pasa al juego de los invitados los mete directo en la partida.
-pub(crate) const IP_DEL_ANFITRION: &str = "{host_ip}";
-
 /// El juego de la burbuja de Valentina.
 pub(crate) const JUEGO_DE_VALENTINA: &str = "Isla de Cubos";
+/// Uno que cualquiera de la burbuja puede alojar: su cápsula no trae servidor.
+pub(crate) const JUEGO_DE_TODOS: &str = "Torneo de Canicas";
 
 pub(crate) fn id(semilla: u8) -> Id {
     Id(std::array::from_fn(|i| {
@@ -213,72 +209,4 @@ pub(crate) fn juegos() -> Vec<Juego> {
     v[0].usado = Some(HORA_BASE - 90_000);
     v[1].usado = Some(HORA_BASE - 400_000);
     v
-}
-
-fn capsula(nombre: &str, resumen: &str, clase: ClaseCapsula, permisos: Vec<Permiso>) -> Capsula {
-    Capsula {
-        id: clave(nombre),
-        nombre: nombre.into(),
-        autor: "Comunidad de ejemplo".into(),
-        version: "1.0.0".into(),
-        resumen: resumen.into(),
-        clase,
-        permisos,
-        incluida: false,
-        programa: None,
-    }
-}
-
-/// Los resúmenes sí se traducen; los nombres son nombres.
-pub(crate) fn capsulas(en: bool) -> Vec<Capsula> {
-    let dice = |es, ingles| if en { ingles } else { es };
-    let mut receta = capsula(
-        "Carrera Lunar",
-        dice(
-            "Carreras en la luna por LAN.",
-            "Races on the moon over LAN.",
-        ),
-        ClaseCapsula::Receta,
-        Vec::new(),
-    );
-    receta.autor = "Burbuja".into();
-    receta.incluida = true;
-    vec![
-        receta,
-        capsula(
-            JUEGO_DE_VALENTINA,
-            dice(
-                "Enciende un servidor para construir juntos.",
-                "Starts a server to build together.",
-            ),
-            ClaseCapsula::Servidor,
-            vec![
-                Permiso::Escuchar {
-                    puertos: vec!["tcp/28900".into()],
-                },
-                Permiso::CodigoEncerrado,
-                Permiso::Argumentos {
-                    lineas: vec![format!("--join {IP_DEL_ANFITRION}")],
-                },
-            ],
-        ),
-        capsula(
-            "Fortaleza Polar",
-            dice(
-                "Abre el servidor de la comunidad que ya tengas.",
-                "Opens the community server you already have.",
-            ),
-            ClaseCapsula::Programa,
-            vec![
-                Permiso::Escuchar {
-                    puertos: vec!["udp/27900".into()],
-                },
-                Permiso::AbrirPrograma {
-                    nombre: "Servidor de la comunidad".into(),
-                    busca: vec!["servidor.exe".into()],
-                    linea: Some("--host {my_ip} --port 27900".into()),
-                },
-            ],
-        ),
-    ]
 }

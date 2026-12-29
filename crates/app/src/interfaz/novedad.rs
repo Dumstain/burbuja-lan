@@ -61,7 +61,7 @@ impl Novedad {
         Oferta {
             icono,
             texto,
-            boton,
+            boton: boton.map(str::to_owned),
             cerrar: t.cerrar,
         }
     }
@@ -133,12 +133,14 @@ impl Interfaz {
             && sala.is_none_or(adentro)
     }
 
-    /// La que llegó es la que la persona pidió al tocar «Actualizar». Con una burbuja abierta se pregunta: se perdería.
+    /// La que llegó es la que la persona pidió al tocar «Actualizar». Con una burbuja abierta, o un enlace sin contestar, se
+    /// pregunta: se perderían.
     pub(super) fn ya_dijo_que_si(&mut self) -> bool {
         let mia = self.novedad.la_abri();
         if mia {
             self.novedad.paso = Paso::Nada;
-            if self.motor.estado().sala.is_none() {
+            let contesto = self.enlace.is_none() && self.puede_preguntar();
+            if contesto && self.motor.estado().sala.is_none() {
                 return true;
             }
             // Si dice que no, ya la oyó por hoy.

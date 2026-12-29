@@ -91,12 +91,23 @@ impl Intruso {
         let firma = Firma::nueva(&self.llave, &pasa.sala, a.id(), senas.id());
         let sala = pasa.sala;
         manda(&hilo, &MsjPuerta::Aqui { sala, senas, firma });
-        let enlace = MUNDO.0.block_on(cable.contestar()).unwrap();
+        // Le llaman todos los que ya estaban, en cualquier orden.
+        let suyo = pasa.lista.gente.iter().find(|f| f.id == a.id());
+        let suyo = suyo.unwrap().senas.id();
+        let mut otros = vec![];
+        let enlace = loop {
+            let e = MUNDO.0.block_on(cable.contestar()).unwrap();
+            if e.id() == suyo {
+                break e;
+            }
+            otros.push(e);
+        };
         a.espera("tenerlo sentado", |_| a.miembro(self.id()).is_some());
         Dentro {
             enlace,
+            otros: Mutex::new(otros),
             _hilo: hilo,
-            _cable: cable,
+            cable,
         }
     }
     /// Cómo aparece alguien en una lista escrita por mí. Lo firma `quien`.
@@ -116,9 +127,18 @@ impl Intruso {
 
 /// Lo que hay que tener abierto para seguir en una sala.
 pub(super) struct Dentro {
+    /// Con quien abrió la burbuja.
     pub enlace: Enlace,
+    otros: Mutex<Vec<Enlace>>,
     _hilo: Hilo,
-    _cable: Cable,
+    cable: Cable,
+}
+impl Dentro {
+    /// Con otro invitado que ya estaba.
+    pub fn otro_enlace(&self) -> Enlace {
+        let ya = self.otros.lock().unwrap().pop();
+        ya.unwrap_or_else(|| MUNDO.0.block_on(self.cable.contestar()).unwrap())
+    }
 }
 
 pub(super) fn hola(nombre: &str, foto: Foto) -> MsjPuerta {

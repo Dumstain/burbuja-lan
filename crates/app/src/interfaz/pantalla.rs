@@ -1,10 +1,11 @@
 //! Dibujar un cuadro: la escena, lo que se lee sobre ella, la orilla y las hojas.
 use super::{
-    Interfaz,
+    Asunto, Interfaz,
     escenario::{Llamada, Quien},
     hojas::{Hoja, Memoria},
+    momento,
     mundo::Gesto,
-    palabras::{self, Central},
+    palabras::{self, Antes, Central},
     rotulos,
     sala::{self, Decir, Hablar},
     vista::{Pedido, Vista},
@@ -12,18 +13,20 @@ use super::{
 use crate::{
     fondo::Fondo,
     iconos::Icono,
-    piezas::{self, Adorno, Gel, Hojas, Lateral, Orilla},
+    piezas::{
+        self, Adorno, Blanco, Gel, Hojas, Lateral, Orilla, recien_cambio, sin_contestar, ya_paso,
+    },
     resorte::fundido,
     tema::{Estilo, medida},
     vidrio::Vidrio,
 };
 use comun::api::{Estado, Fase, Orden};
-use eframe::egui::{Context, Id, Key, Modifiers, Rect, Ui, vec2};
+use eframe::egui::{Context, Id, Key, Modifiers, Rect, Role, Ui, WidgetInfo, vec2};
 use sonido::Sonido;
 use std::{cell::RefCell, sync::Arc};
 
 macro_rules! vista {
-    ($i:expr, $e:expr) => {
+    ($i:expr, $e:expr, $antes:expr) => {
         Vista {
             e: $e,
             t: textos::para($e.ajustes.idioma),
@@ -33,6 +36,7 @@ macro_rules! vista {
             servicios: &*$i.servicios,
             copia: $i.copia,
             quitando: $i.quitando.ocupado(),
+            antes: $antes,
             leida: true,
             pedidos: vec![],
         }
@@ -61,7 +65,9 @@ impl Interfaz {
             self.mundo.golpe(de, fondo);
         }
         let hoja = self.hojas.cual().is_some();
-        fondo.con(|s| s.velar(if hoja { VELO } else { 0. }));
+        self.mirar_lo_que_traen(&ctx);
+        let tapada = hoja || self.soltando.esta();
+        fondo.con(|s| s.velar(if tapada { VELO } else { 0. }));
         fondo.pintar(ui, &estilo.c, estilo.quieto, estilo.dt);
 
         if self.nacer.is_some() {
@@ -73,18 +79,23 @@ impl Interfaz {
             let caja = ctx.viewport_rect().shrink(4.);
             Vidrio::anillo(14., 0., 4., estilo.c.agua).pintar(ui.painter(), &estilo.vidriera, caja);
         }
-        if let Some(si) = self.avisos.mostrar(&ctx, self.hojas.cual().is_some()) {
+        self.soltando.mostrar(&ctx, textos::para(e.ajustes.idioma));
+        let tapada = self.hojas.cual().is_some() || self.soltando.esta();
+        if let Some(si) = self.avisos.mostrar(&ctx, tapada) {
             self.contesto_aviso(&ctx, si);
         }
+        // La cápsula que apenas sale suena al tocar el agua.
+        let vuela = self.vuelo.as_ref().is_some_and(|v| v.sale_ahora());
+        let callado = vuela || self.sonidos.iter().any(|(s, _)| *s == Sonido::Hoja);
         if let Some(si) = piezas::cambiado(&ctx) {
             self.sonidos.push((Sonido::Cambio(si), 0.));
-        } else if piezas::tocado(&ctx) && !self.sonidos.iter().any(|(s, _)| *s == Sonido::Hoja) {
+        } else if piezas::tocado(&ctx) && !callado {
             self.sonidos.push((Sonido::Gota, 0.));
         }
     }
 
     fn naciendo(&mut self, ui: &mut Ui, e: &Arc<Estado>) {
-        let mut v = vista!(self, e);
+        let mut v = vista!(self, e, Antes::default());
         if let Some(n) = &mut self.nacer {
             self.instalar |= n.mostrar(ui, &mut v);
         }
@@ -96,10 +107,18 @@ impl Interfaz {
     fn dentro(&mut self, ui: &mut Ui, fondo: &Fondo, e: &Arc<Estado>, hoja: bool) {
         let ctx = ui.ctx().clone();
         self.preguntar_lo_que_toque(&ctx);
-        let mut v = vista!(self, e);
-        let velo = fundido(&ctx, Id::unique("velo-rotulos"), hoja, 0.18);
+        let antes = Antes {
+            tarda: self.tarda(&ctx),
+            podia: self.podia,
+        };
+        let de_antes = self.vuelo.as_ref().map(|v| v.antes.clone());
+        let mut v = vista!(self, e, antes);
+        let tapada = hoja || self.soltando.esta();
+        let velo = fundido(&ctx, Id::unique("velo-rotulos"), tapada, 0.18);
 
-        let gesto = self.mundo.tocar(ui, fondo, hoja);
+        let gesto = self.mundo.tocar(ui, fondo, v.t, hoja);
+        // Antes que todo lo que se lee: en una ventana muy baja la loma llega hasta la pastilla del juego.
+        let loma = Orilla::nueva(ui);
         let abierta = fondo.con(|s| s.membrana().alfa).unwrap_or(1.);
         let mut ocupado = vec![techo(ui)];
         ocupado.extend(self.avisos.ocupa());
@@ -119,11 +138,45 @@ impl Interfaz {
         let pastilla = sala::sitio_pastilla(ui, &v)
             .filter(|_| en_sala)
             .filter(|(c, _)| !diciendo || !c.expand(6.).intersects(Decir::sitio(ui)))
-            .and_then(|(c, n)| Some((sala::hacer_lugar(&ctx, c, self.avisos.ocupa())?, n)));
+            .and_then(|(c, n)| {
+                let tapada = !hoja && self.mundo.tapan(c);
+                Some((sala::hacer_lugar(&ctx, c, self.avisos.ocupa(), tapada)?, n))
+            });
+        let ve = abierta * (1. - velo * 0.6);
+        let caja = pastilla.as_ref().map(|((caja, _), _)| *caja);
+        self.vuelo.take_if(|v| !v.avanza(&ctx, e, caja, tapada));
+        let vuelo = self.vuelo.as_ref();
+        let caras = vuelo.map_or(vec![], |_| momento::caras(&ctx, fondo, &self.mundo));
+        if let Some(vuelo) = vuelo {
+            vuelo.debajo(ui, &caras);
+            if vuelo.toca {
+                self.sonidos.push((Sonido::Gota, 0.));
+            }
+        }
+        let se_quita = ve * vuelo.map_or(0., |v| v.se_quita());
+        if let (Some(antes), Some(((_, alfa), _)), true) = (&de_antes, &pastilla, se_quita > 0.) {
+            v.e = antes;
+            if let Some((caja, nombre)) = sala::sitio_pastilla(ui, &v) {
+                sala::pastilla(ui, &mut v, caja, &nombre, se_quita * alfa, None);
+            }
+            v.e = e;
+        }
+        // Puede salir donde estaba el botón que abrió la burbuja, o el de una hoja que se cerró: el segundo toque no es suyo.
+        let dice = pastilla.as_ref().filter(|_| !hoja);
+        let dice = dice.map_or("", |(_, nombre)| nombre);
+        let recien = recien_cambio(&ctx, Id::unique("pastilla-recien"), dice);
         if let Some(((caja, alfa), nombre)) = &pastilla {
-            let alfa = alfa * abierta * (1. - velo * 0.6);
-            let r = sala::pastilla(ui, &mut v, *caja, nombre, alfa);
-            if r.clicked() {
+            let (presta, abre) = vuelo.map_or((1., None), |v| v.presta());
+            let alfa = alfa * presta * ve;
+            // La que trae una cápsula tardó en llegar: contesta desde que se ve.
+            let calla = recien && abre.is_none();
+            // Mientras se quita la de antes, el lugar es suyo.
+            let r = (alfa > 0. || se_quita == 0.).then(|| {
+                sin_contestar(&ctx, calla, || {
+                    sala::pastilla(ui, &mut v, *caja, nombre, alfa, abre)
+                })
+            });
+            if r.is_some_and(|r| r.clicked()) {
                 let con_capsula = e.sala.as_ref().is_some_and(|s| s.capsula.is_some());
                 let cual = if con_capsula {
                     Hoja::ComoJugar
@@ -140,31 +193,43 @@ impl Interfaz {
         let como = (velo * 0.75, diciendo);
         rotulos::nombres(ui, fondo, &self.mundo, v.t, &ocupado, como);
 
-        orilla(ui, &mut v, hoja);
+        let espera = self.vuelo.as_mut().is_some_and(|v| v.espera(&ctx, &loma));
+        if let Some(antes) = de_antes.as_ref().filter(|_| espera) {
+            v.e = antes;
+        }
+        orilla(ui, &mut v, &loma, tapada || espera);
+        v.e = e;
+        if let Some(vuelo) = &self.vuelo {
+            vuelo.encima(&mut v, &ctx, &caras);
+        }
 
         self.mundo.limpiar_dichos(ctx.time());
         rotulos::dichos(ui, fondo, &self.mundo, &ocupado);
         rotulos::leer_dichos(ui, &self.mundo);
+        let ofrecida = momento::la_que_comparten(&mut v);
+        let ofrecida = (ofrecida.as_ref(), v.mandados.esperan(&Asunto::MirarOferta));
         if !hoja
             && let Some((de, llama, si)) =
-                rotulos::tarjetas(ui, fondo, &mut self.mundo, v.t, &ocupado)
+                rotulos::tarjetas(ui, fondo, &mut self.mundo, v.t, &ocupado, ofrecida)
         {
             v.pedir(match (llama, si) {
                 (Llamada::Amistad, acepta) => {
                     let o = Orden::ContestarSolicitud { de, acepta };
-                    Pedido::Orden(o, super::Asunto::Nada)
+                    Pedido::Orden(o, Asunto::Nada)
                 }
                 (Llamada::Toca, pasa) => {
                     let o = Orden::ContestarToque { de, pasa };
-                    Pedido::Orden(o, super::Asunto::Nada)
+                    Pedido::Orden(o, Asunto::Nada)
                 }
                 (Llamada::Invita, true) => Pedido::EntrarA {
                     orden: Orden::Entrar(de),
                     de: Some(de),
                 },
                 (Llamada::Invita, false) => {
-                    Pedido::Orden(Orden::RechazarInvitacion(de), super::Asunto::Nada)
+                    Pedido::Orden(Orden::RechazarInvitacion(de), Asunto::Nada)
                 }
+                (Llamada::Comparte, true) => Pedido::Orden(Orden::MirarOferta, Asunto::MirarOferta),
+                (Llamada::Comparte, false) => Pedido::Orden(Orden::RechazarOferta, Asunto::Nada),
             });
         }
 
@@ -175,7 +240,7 @@ impl Interfaz {
         }
         match self.decir.mostrar(ui, &mut v) {
             Some(Hablar::Digo(texto)) => {
-                v.mandar_para(Orden::Decir(texto.clone()), super::Asunto::Decir(texto));
+                v.mandar_para(Orden::Decir(texto.clone()), Asunto::Decir(texto));
             }
             Some(Hablar::Tu(caja)) => v.pedir(Pedido::Abrir(Hoja::Tu, caja)),
             None => {}
@@ -206,21 +271,39 @@ impl Interfaz {
         }
 
         self.memoria.sobran.clone_from(&self.mundo.ahora.sobran);
-        if self
-            .hojas
-            .cual()
-            .is_some_and(|h| !h.sigue(&v, &self.memoria))
-        {
+        let sigue = |h: &Hoja| h.sigue(e, v.mandados, &self.memoria);
+        self.hojas.podar(sigue);
+        if !self.hojas.cual().is_none_or(sigue) && !self.hojas.volver(&ctx) {
             self.hojas.cerrar(&ctx);
+        }
+        // La hoja desde la que se usó una cápsula se va como estaba.
+        if let Some(antes) = de_antes.as_ref().filter(|_| !hoja) {
+            v.e = antes;
         }
         let pedidos = con_hojas(&ctx, &mut self.hojas, v, &mut self.memoria);
         self.cumplir(&ctx, pedidos);
         self.olvidar_lo_cerrado();
     }
 
+    /// Ya se esperó bastante a que conteste el juego de quien aloja: se puede entrar igual.
+    fn tarda(&self, ctx: &Context) -> bool {
+        let (Some((quien, desde)), Some(s)) = (self.creando, &self.visto.sala) else {
+            return false;
+        };
+        let mut juegan = s.gente.iter().filter(|m| m.jugando);
+        let suyo = juegan.clone().any(|m| m.id == quien);
+        // Llegué con la partida empezada: ese rato ya lo esperaron los demás.
+        let empezada = !self.recientes.vi_empezar(quien) && juegan.any(|m| m.id != quien);
+        empezada || ya_paso(ctx, desde, if suyo { PACIENCIA } else { SIN_VERSE })
+    }
+
     /// Lo que solo vale mientras su hoja está abierta.
     fn olvidar_lo_cerrado(&mut self) {
         let cual = self.hojas.cual().copied();
+        // Lo que se vio en una hoja que ya no está no viaja a la siguiente.
+        if cual.is_none() && !self.hojas.se_va() {
+            self.memoria.vidrio = None;
+        }
         if cual != Some(Hoja::AntesDeEmpezar) {
             self.por_confianza.clear();
         }
@@ -233,10 +316,15 @@ impl Interfaz {
         if cual != Some(Hoja::Invitar) {
             self.memoria.enlace_viejo = None;
         }
+        let es_la_pestana = cual == Some(Hoja::Juegos) && self.visto.capsulas.len() == 1;
+        if cual != Some(Hoja::UnaCapsula) && !es_la_pestana {
+            self.memoria.ya_la_tenia = false;
+        }
         if cual != Some(Hoja::Quitar) {
             self.memoria.borrar_perfil = false;
         }
-        if cual != Some(Hoja::Escudo) {
+        // Mientras se va, la hoja sigue diciendo quién te oyó.
+        if cual != Some(Hoja::Escudo) && !self.hojas.se_va() {
             self.memoria.escudo.oyeron = None;
         }
         if cual != Some(Hoja::Agregar) {
@@ -255,9 +343,9 @@ fn con_hojas(ctx: &Context, hojas: &mut Hojas<Hoja>, v: Vista, m: &mut Memoria) 
             let (v, m) = &*todo.borrow();
             h.pagina(v, m)
         },
-        |ui, h| {
+        |ui, h, parte| {
             let (v, m) = &mut *todo.borrow_mut();
-            h.llenar(ui, v, m);
+            h.llenar(ui, parte, v, m);
         },
     );
     todo.into_inner().0.pedidos
@@ -266,15 +354,19 @@ fn con_hojas(ctx: &Context, hojas: &mut Hojas<Hoja>, v: Vista, m: &mut Memoria) 
 /// Cuánto se apaga la escena detrás de una hoja.
 const VELO: f32 = 0.8;
 
+/// Lo que se espera, en segundos, a que conteste el juego de quien aloja antes de dejar entrar igual.
+const PACIENCIA: f64 = 60.;
+/// Lo mismo si ni se ve abierto. Al minuto su Burbuja suelta el turno: el botón no dice otra cosa un instante antes.
+const SIN_VERSE: f64 = 90.;
+
 fn techo(ui: &Ui) -> Rect {
     let v = ui.ctx().viewport_rect();
     Rect::from_min_size(v.min, vec2(v.width(), medida::TECHO - 8.))
 }
 
 /// `hoja`: hay una encima, y la acción principal es la suya.
-fn orilla(ui: &mut Ui, v: &mut Vista, hoja: bool) {
+fn orilla(ui: &mut Ui, v: &mut Vista, o: &Orilla, hoja: bool) {
     let t = v.t;
-    let o = Orilla::nueva(ui);
     match &v.e.sala {
         None => {
             let cara = v.cara(&v.e.yo.foto);
@@ -292,8 +384,8 @@ fn orilla(ui: &mut Ui, v: &mut Vista, hoja: bool) {
         }
     }
 
-    let central = Central::de(v.e);
-    let (texto, nota) = (central.texto(v.e, t), palabras::nota(v.e, t));
+    let (central, contesta) = v.central();
+    let texto = central.texto(v.e, t);
     // Con mi juego puesto es otro botón: el foco que devuelve la hoja de Juegos no cae en el que lo abre.
     let juego = v.e.sala.as_ref().and_then(|s| s.juego.as_ref());
     let id = match juego.and_then(|j| j.mio.as_ref()) {
@@ -303,23 +395,26 @@ fn orilla(ui: &mut Ui, v: &mut Vista, hoja: bool) {
     let gel = Gel::nuevo(&texto)
         .id(Id::unique(id))
         .corto(central.corto(t))
-        .activo(!hoja && !central.espera())
+        .activo(!hoja && contesta)
         .late(matches!(central, Central::Abrir { late: true, .. }))
         .icono((central == Central::YaListo).then_some(Icono::Palomita));
-    let r = o.centro(ui, gel, nota.as_deref());
-    if r.clicked() {
-        match central {
-            Central::AbrirBurbuja => v.pedir(Pedido::ConConfianza(vec![Orden::AbrirSala])),
-            Central::ElegirJuego | Central::Donde(_) => {
-                v.pedir(Pedido::Abrir(Hoja::Juegos, r.rect));
-            }
-            Central::Jugar(_) | Central::Abrir { .. } => v.mandar(Orden::Jugar),
-            Central::EstoyListo => v.mandar(Orden::Listo(true)),
-            Central::YaListo => v.mandar(Orden::Listo(false)),
-            Central::ActivarRed => v.mandar(Orden::ReintentarTarjeta),
-            // Las que solo esperan están apagadas.
-            _ => {}
+    let nota = central.nota(v.e, t, o.cabe(ui, &gel));
+    let listo = v.e.sala.as_ref().is_some_and(|s| s.listo);
+    let chico = central.con_listo(v.e).then(|| {
+        Blanco::chico(t.estoy_listo)
+            .id(Id::unique("orilla-listo"))
+            .icono(if listo { Icono::Palomita } else { Icono::Aro })
+            .activo(!hoja)
+    });
+    let (r, chico) = o.centro(ui, gel, nota.as_deref(), chico);
+    if let Some(r) = chico {
+        r.widget_info(|| WidgetInfo::selected(Role::Button, !hoja, listo, t.estoy_listo));
+        if r.clicked() {
+            v.mandar(Orden::Listo(!listo));
         }
+    }
+    if r.clicked() {
+        v.tocar_central(&central, r.rect);
     }
 
     match v.e.sala.as_ref().filter(|s| super::adentro(s)) {

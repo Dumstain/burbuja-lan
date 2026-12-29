@@ -9,7 +9,7 @@ use crate::{
 };
 use comun::{
     Id,
-    api::{Codigo, Resultado, Suceso},
+    api::{Codigo, Conexion, Resultado, Suceso},
     enlace::Pase,
 };
 use red::Senas;
@@ -317,6 +317,7 @@ impl Cerebro {
         }
         self.soltar_enlace(p);
         self.repartir_lista();
+        self.salio_quien_alojaba();
         tracing::info!("salió {}", id.corta());
         self.suceder(Suceso::Salio(id));
     }
@@ -375,8 +376,14 @@ impl Cerebro {
 
     /// Lo que vence con el tiempo.
     pub(super) fn pulso_de_anfitrion(&mut self) {
-        let guarda = self.o.tiempos.lugar;
+        let (guarda, con_red) = (self.o.tiempos.lugar, self.red == Conexion::Lista);
         let Some(s) = self.mi_sala() else { return };
+        if !con_red && s.gente.iter().all(|p| p.enlace.is_none()) {
+            // Sin internet y sin nadie a la vista, quien se cayó soy yo: los demás no pierden su lugar por eso.
+            let ahora = Instant::now();
+            s.lugares.values_mut().for_each(|l| l.1 = ahora);
+            s.gente.iter_mut().for_each(|p| p.sin_enlace = ahora);
+        }
         s.lugares.retain(|_, (_, desde)| desde.elapsed() < guarda);
         let perdidos: Vec<Id> = s
             .gente
@@ -394,7 +401,7 @@ impl Cerebro {
     fn contar_si_me_mude(&mut self) {
         let Some(s) = self.mi_sala() else { return };
         let Some(senas) = s.me_mude() else { return };
-        tracing::info!("cambió mi dirección de internet: la lista se reparte otra vez");
+        tracing::info!("cambié de faro o de dirección de internet: la lista se reparte otra vez");
         s.senas = Some(senas);
         self.repartir_lista();
     }

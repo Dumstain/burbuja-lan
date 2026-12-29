@@ -41,7 +41,8 @@ pone reglas en el firewall, y está hecha para una máquina desechable. El flujo
 - Lo que llega de otra persona o de otro proceso es basura hasta comprobarlo: largos acotados antes de reservar memoria, sin
   `unwrap` ni índices sin comprobar sobre datos ajenos.
 - Nunca se escribe una IP real en pantalla, en registros ni en informes.
-- Sin telemetría ni cuentas, y nada nuevo nuestro en internet: solo la página y el servicio que reparte pases del faro cercano.
+- Sin telemetría ni cuentas, y nada nuevo nuestro en internet: solo la página, el servicio que reparte pases del faro cercano, y un
+  puente con su directorio que puede faltar sin que nada deje de funcionar.
 - La ventana y el motor nunca piden permisos de administrador.
 - Las pruebas comprueban comportamiento, incluidos los casos malos.
 - Dependencias: pocas, de crates.io, mantenidas y con licencia permisiva (o MPL-2.0 sin modificar);
@@ -52,7 +53,7 @@ Al mandar un cambio aceptas que se publique con la [licencia MIT](LICENSE) del p
 
 ## Publicar una versión
 
-Para quien mantiene: sube `version` en `Cargo.toml`, empuja la etiqueta `vX.Y.Z` y revisa el release en borrador que arma el
+Para quien mantiene: corre el flujo «Actualizar en Windows» y espera a que salga en verde. Después sube `version` en `Cargo.toml`, empuja la etiqueta `vX.Y.Z` y revisa el release en borrador que arma el
 flujo «Publicar». Baja su `release.json`, fírmalo y sube la firma al borrador:
 
 ```sh
@@ -60,7 +61,8 @@ cargo run -p app --example firmar -- firmar release.json ARCHIVO_DE_LA_LLAVE    
 gh release upload vX.Y.Z release.json.firma
 ```
 
-Publícalo después, y copia su `release.json` a `pagina/src/datos/`. Sin la firma, a nadie le llega el aviso de que hay una versión nueva; con el
+Publícalo después y corre «Actualizar en Windows» solo con la sección `publicada`: el archivo que ya tiene la gente se pasa al que acabas de publicar. Luego
+copia su `release.json` a `pagina/src/datos/`. Sin la firma, a nadie le llega el aviso de que hay una versión nueva; con el
 `release.json` cambiado después de firmarlo, tampoco.
 
 La llave se crea una sola vez, fuera de cualquier repositorio, con `cargo run -p app --example firmar -- nueva ARCHIVO`. La pública que enseña va en `LLAVES`, en

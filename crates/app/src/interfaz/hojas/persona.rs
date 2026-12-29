@@ -37,6 +37,8 @@ pub fn hoja(ui: &mut Ui, v: &mut Vista, id: Id) {
         lineas.push(camino(&anfitrion, m, t, c.bien, c.ojo, c.suave));
         if palabras::le_falta_red(m) {
             lineas.push((Icono::Atencion, t.pidele_red.into(), c.ojo));
+        } else if palabras::aloja(s, id) {
+            lineas.push((Icono::Casa, t.aloja_la_partida.into(), c.honda));
         } else if palabras::esta_listo(m) && s.juego.is_some() {
             lineas.push((Icono::Palomita, t.listo.into(), c.bien));
         }

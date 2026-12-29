@@ -48,7 +48,7 @@ impl Interfaz {
             ParaQue::MiFoto
         } else if self.nacer.is_some() {
             return self.sonidos.push((Sonido::Error, 0.));
-        } else if es(&ruta, &["burbuja"]) {
+        } else if es_capsula(&ruta) {
             ParaQue::Capsula
         } else if es(&ruta, &PROGRAMAS) {
             ParaQue::Juego
@@ -67,7 +67,7 @@ impl Interfaz {
         };
         let (cual, m) = (self.hojas.cual(), &self.memoria);
         let puesta = match cual {
-            Some(Hoja::InstalarCapsula) => m.por_instalar.as_ref().map(|p| &p.ruta),
+            Some(Hoja::InstalarCapsula) => m.por_instalar.as_ref().and_then(|p| p.ruta()),
             Some(Hoja::Atajo) => m.por_agregar.as_ref().map(|p| &p.ruta),
             _ => None,
         };
@@ -88,6 +88,8 @@ impl Interfaz {
                 a,
                 Asunto::MirarCapsula(_)
                     | Asunto::InstalarCapsula(_)
+                    | Asunto::MirarOferta
+                    | Asunto::InstalarOferta
                     | Asunto::MirarPrograma { .. }
                     | Asunto::AgregarJuego(_)
             )
@@ -114,6 +116,10 @@ impl Interfaz {
             self.elegido(que, ruta);
         }
     }
+}
+
+pub(super) fn es_capsula(ruta: &Path) -> bool {
+    es(ruta, &["burbuja"])
 }
 
 fn es(ruta: &Path, lista: &[&str]) -> bool {

@@ -217,10 +217,10 @@ fn los_huecos_reciben_el_valor_en_su_sitio() {
         "Made by Bruno, version 1.0.0"
     );
     // Un nombre con llaves se enseña tal cual: no se vuelve a interpretar.
-    assert_eq!(es.jugar("{juego} {0}"), "Jugar {juego} {0}");
+    assert_eq!(es.abrir_juego("{juego} {0}"), "Abrir {juego} {0}");
 }
 
-const CODIGOS: [Codigo; 27] = [
+const CODIGOS: [Codigo; 30] = [
     Codigo::SinInternet,
     Codigo::NumeroMalEscrito,
     Codigo::EnlaceNoSirve,
@@ -243,7 +243,10 @@ const CODIGOS: [Codigo; 27] = [
     Codigo::JuegoNoEsta,
     Codigo::JuegoNoAbrio,
     Codigo::JuegoSinPermiso,
+    Codigo::YaAlojan,
+    Codigo::JuegoTarda,
     Codigo::CapsulaNoSirve,
+    Codigo::CapsulaPesada,
     Codigo::CapsulaFallo,
     Codigo::PuenteNoSirve,
     Codigo::NoSeGuarda,

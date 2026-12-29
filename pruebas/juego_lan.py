@@ -52,7 +52,7 @@ def anfitrion(a):
         threading.Thread(target=lambda: (sys.stdin.read(), cerraron.set()), daemon=True).start()
     print("listo", file=sys.stderr, flush=True)
     siguiente = 0
-    while time.time() < fin and not cerraron.is_set():
+    while time.time() < fin and not cerraron.is_set() and not (a.cierra and os.path.exists(a.cierra)):
         if time.time() >= siguiente:
             siguiente = time.time() + 1
             for destino, texto in [((GRUPO, PUERTO_GRUPO), f"[MOTD]prueba[/MOTD][AD]{PARTIDA}[/AD]"), (("255.255.255.255", ANUNCIO), "PARTIDA abierta")]:
@@ -199,6 +199,7 @@ p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDes
 p.add_argument("papel", choices=["anfitrion", "invitado", "entrar"])
 p.add_argument("--segundos", type=int, default=120)
 p.add_argument("--hasta-cerrar", action="store_true", help="termina antes si le cierran la entrada")
+p.add_argument("--cierra", metavar="ARCHIVO", help="termina antes si aparece ese archivo")
 p.add_argument("--ip", help="mi dirección en la burbuja (solo para la multidifusión)")
 p.add_argument("--red", help="los tres primeros números de la red de la burbuja, como 192.168.77")
 p.add_argument("--anfitrion", help="dirección del anfitrión, para no depender de los avisos")

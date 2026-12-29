@@ -7,7 +7,7 @@ use comun::{
     api::{Capsula, ClaseCapsula, Idioma, Paso, Permiso},
     paquete::PUERTO_SALUDO,
 };
-use std::{collections::BTreeMap, net::Ipv4Addr};
+use std::{collections::BTreeMap, net::Ipv4Addr, path::Path};
 
 mod programa;
 use programa::leer_programa;
@@ -162,6 +162,26 @@ impl Manifiesto {
         })
     }
 
+    /// Si dice cuál es su juego.
+    pub fn dice_su_juego(&self) -> bool {
+        !self.steam.is_empty() || !self.ejecutables.is_empty()
+    }
+
+    /// Si el número de Steam de un juego es el del suyo.
+    pub fn es_su_numero(&self, steam: Option<u32>) -> bool {
+        steam.is_some_and(|n| self.steam.contains(&n))
+    }
+
+    /// Si el programa de un juego se llama como el del suyo, sin distinguir mayúsculas.
+    pub fn es_su_programa(&self, programa: Option<&Path>) -> bool {
+        let Some(archivo) = programa.and_then(Path::file_name) else {
+            return false;
+        };
+        let archivo = archivo.to_string_lossy();
+        let igual = |e: &String| minusculas(e).eq(minusculas(&archivo));
+        self.ejecutables.iter().any(igual)
+    }
+
     pub fn clase_api(&self) -> ClaseCapsula {
         match self.clase {
             Clase::Receta => ClaseCapsula::Receta,
@@ -212,6 +232,8 @@ impl Manifiesto {
             resumen: self.resumen.en(idioma).into(),
             clase: self.clase_api(),
             permisos,
+            directa: self.entra_directo(),
+            falta_juego: false,
             incluida,
             programa: None,
         }
@@ -245,10 +267,19 @@ impl Manifiesto {
         lista.iter().map(|a| sala.llenar_argumento(a)).collect()
     }
 
+    /// Quien aloja lo es desde que abre su juego. Si la partida la lleva un servidor, da igual cuándo lo abra.
+    pub fn aloja_al_abrir(&self) -> bool {
+        matches!(self.clase, Clase::Receta) && !self.lanzar_anfitrion.is_empty()
+    }
+
     /// Al abrir el juego, un invitado queda en la partida del anfitrión: sus argumentos llevan la dirección.
     pub fn entra_directo(&self) -> bool {
         self.lanzar_invitado.iter().any(|a| a.contains("{host_ip}"))
     }
+}
+
+fn minusculas(s: &str) -> impl Iterator<Item = char> {
+    s.chars().flat_map(char::to_lowercase)
 }
 
 fn leer_id(id: &str) -> Resultado<String> {

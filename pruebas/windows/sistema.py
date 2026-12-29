@@ -107,6 +107,7 @@ def hay_clave(raiz, ruta):
 
 u32, k32 = ctypes.WinDLL("user32", use_last_error=True), ctypes.WinDLL("kernel32", use_last_error=True)
 dwm, iph, nt = (ctypes.WinDLL(x) for x in ("dwmapi", "iphlpapi", "ntdll"))
+adv = ctypes.WinDLL("advapi32", use_last_error=True)
 ENUMERA = ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
 PV, PU, INT = ctypes.c_void_p, ctypes.POINTER(w.UINT), ctypes.c_int
 for _b, _n, _r, *_a in [
@@ -141,6 +142,14 @@ for _b, _n, _r, *_a in [
     (k32, "CreateToolhelp32Snapshot", w.HANDLE, w.DWORD, w.DWORD), (k32, "Process32FirstW", w.BOOL, w.HANDLE, PV),
     (k32, "Process32NextW", w.BOOL, w.HANDLE, PV), (k32, "GlobalLock", PV, w.HANDLE), (k32, "GlobalUnlock", w.BOOL, w.HANDLE),
     (dwm, "DwmGetWindowAttribute", w.LONG, w.HWND, w.DWORD, PV, w.DWORD),
+    (adv, "OpenProcessToken", w.BOOL, w.HANDLE, w.DWORD, ctypes.POINTER(w.HANDLE)),
+    (adv, "GetTokenInformation", w.BOOL, w.HANDLE, INT, PV, w.DWORD, ctypes.POINTER(w.DWORD)),
+    (adv, "SetTokenInformation", w.BOOL, w.HANDLE, INT, PV, w.DWORD),
+    (adv, "CreateRestrictedToken", w.BOOL, w.HANDLE, w.DWORD, w.DWORD, PV, w.DWORD, PV, w.DWORD, PV, ctypes.POINTER(w.HANDLE)),
+    (adv, "ConvertStringSidToSidW", w.BOOL, w.LPCWSTR, PV), (adv, "ConvertSidToStringSidW", w.BOOL, PV, PV),
+    (adv, "ConvertStringSecurityDescriptorToSecurityDescriptorW", w.BOOL, w.LPCWSTR, w.DWORD, PV, PV),
+    (adv, "GetSecurityDescriptorDacl", w.BOOL, PV, PV, PV, PV), (k32, "GetCurrentProcess", w.HANDLE),
+    (adv, "CreateProcessAsUserW", w.BOOL, w.HANDLE, w.LPCWSTR, w.LPWSTR, PV, PV, w.BOOL, w.DWORD, PV, w.LPCWSTR, PV, PV),
     (iph, "GetAdaptersAddresses", w.ULONG, w.ULONG, w.ULONG, PV, PV, ctypes.POINTER(w.ULONG)),
     (iph, "GetExtendedUdpTable", w.DWORD, PV, ctypes.POINTER(w.DWORD), w.BOOL, w.ULONG, INT, w.ULONG),
     (nt, "NtQueryInformationProcess", w.LONG, w.HANDLE, INT, PV, w.ULONG, PV),
@@ -179,7 +188,7 @@ class Proceso:
 
     def __init__(self, pid):
         self.pid = pid
-        self.asa = k32.OpenProcess(0x101411, False, pid) or k32.OpenProcess(0x101000, False, pid)
+        self.asa = k32.OpenProcess(0x101C11, False, pid) or k32.OpenProcess(0x101000, False, pid)
 
     def __del__(self):
         if self.asa:
@@ -206,6 +215,15 @@ class Proceso:
         largo, donde = ctypes.c_ushort.from_buffer(b).value, ctypes.c_size_t.from_buffer(b, 8).value
         return ctypes.wstring_at(donde, largo // 2)
 
+    def elevado(self):
+        """Si corre como administrador; nada si no se puede saber."""
+        ficha, si, n = w.HANDLE(), w.DWORD(), w.DWORD()
+        if not adv.OpenProcessToken(self.asa, 8, byref(ficha)):
+            return None
+        bien = adv.GetTokenInformation(ficha, 20, byref(si), 4, byref(n))
+        k32.CloseHandle(ficha)
+        return bool(si.value) if bien else None
+
     def _tiempos(self):
         t = (ctypes.c_uint64 * 4)()
         k32.GetProcessTimes(self.asa, *(byref(t, 8 * i) for i in range(4)))
@@ -230,9 +248,41 @@ class Proceso:
             return []
         return [b.value for h in todas[:n.value // 8] if k32.K32GetModuleFileNameExW(self.asa, h, b, 1024)]
 
+    def detener(self):
+        nt.NtSuspendProcess(self.asa)
+
+    def seguir(self):
+        nt.NtResumeProcess(self.asa)
+
     def matar(self):
         k32.TerminateProcess(self.asa, 1)
         self.espera(10)
+
+
+def abrir_sin_permisos(programa):
+    """Lo abre como cualquier persona, sin permisos de administrador. En la máquina de GitHub el Explorador los tiene, y con él todo lo
+    que abre: ahí Windows nunca pregunta."""
+    def bien(r):
+        if not r:
+            raise ctypes.WinError(ctypes.get_last_error())
+    mia, suya, n = w.HANDLE(), w.HANDLE(), w.DWORD()
+    bien(adv.OpenProcessToken(k32.GetCurrentProcess(), 0xF01FF, byref(mia)))
+    bien(adv.CreateRestrictedToken(mia, 4, 0, None, 0, None, 0, None, byref(suya)))  # 4: como la que da Windows a un administrador
+    # Lo que abra es de la persona y no de los administradores, y corre con la confianza de siempre.
+    persona, letras, media, permisos, lista = ctypes.create_string_buffer(256), w.LPWSTR(), PV(), PV(), PV()
+    bien(adv.GetTokenInformation(mia, 1, persona, 256, byref(n)))
+    quien = PV.from_buffer(persona)
+    bien(adv.ConvertSidToStringSidW(quien, byref(letras)))
+    bien(adv.ConvertStringSidToSidW("S-1-16-8192", byref(media)))
+    bien(adv.ConvertStringSecurityDescriptorToSecurityDescriptorW(f"D:(A;;GA;;;{letras.value})(A;;GA;;;BA)(A;;GA;;;SY)", 1, byref(permisos), None))
+    bien(adv.GetSecurityDescriptorDacl(permisos, byref(w.BOOL()), byref(lista), byref(w.BOOL())))
+    for cual, dato in ((4, (PV * 1)(quien.value)), (6, (PV * 1)(lista.value)), (25, (PV * 2)(media.value, 0x20))):
+        bien(adv.SetTokenInformation(suya, cual, dato, sizeof(dato)))
+    arranque, salio = ctypes.create_string_buffer(104), (w.HANDLE * 3)()
+    arranque[0] = 104
+    bien(adv.CreateProcessAsUserW(suya, None, ctypes.create_unicode_buffer(f'"{programa}"'), None, None, False, 0, None, str(Path(programa).parent), arranque, salio))
+    for asa in (mia, suya, *salio[:2]):
+        k32.CloseHandle(asa)
 
 
 # Compilada, descargada e instalada.

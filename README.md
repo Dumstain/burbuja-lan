@@ -15,7 +15,8 @@ Guías: [jugar en LAN por internet](https://burbujalan.com/jugar-lan-por-interne
 1. **Abre tu burbuja.** Es un botón. Tu computadora se vuelve el punto de encuentro.
 2. **Manda el enlace.** Quien ya tiene Burbuja lo abre y entra; a los demás, el mismo enlace les dice cómo bajarla. Quien tenga el enlace entra
    sin tocar mientras tu burbuja esté abierta: mándalo por privado. A quien ya tengas agregado, arrástralo.
-3. **Abran el juego.** Si tiene modo LAN o red local, la partida aparece sola.
+3. **Abran el juego.** Elige uno en tu burbuja: quien toque **Alojar** primero crea la partida, haya abierto la burbuja o no. Si el juego tiene modo LAN o
+   red local, la partida les aparece sola a los demás.
 
 <p align="center"><img src="docs/imagenes/casa-es.webp" width="820" alt="Se toca «Abrir mi burbuja», la burbuja crece y tres amigos entran: a uno lo arrastran adentro, otra llega sola y a la última le abren cuando toca"></p>
 
@@ -54,8 +55,8 @@ Las computadoras se conectan directo entre ellas. Por eso es rápido, y por eso 
   herramientas de trabajo que Burbuja conoce, como las bases de datos más comunes; Java, Python, Node, .NET y Mono sí se abren, porque con ellos corren
   juegos. Instala solo cápsulas de gente en la que confías.
 
-No hay cuentas ni estadísticas. Lo único nuestro en internet, aparte de la página, es un servicio que reparte pases temporales para el faro de Cloudflare: Burbuja lo usa solo
-cuando dos computadoras no logran ir directo, nunca con la conexión en Oculta, y no guarda quién los pidió. Para que te encuentren por tu número, un directorio público guarda tu llave y el faro que usas; nunca
+No hay cuentas ni estadísticas. Nuestros en internet, aparte de la página, solo hay un servicio que reparte pases temporales para el faro de Cloudflare (Burbuja lo usa solo
+cuando dos computadoras no logran ir directo, y nunca con la conexión en Oculta) y, cuando está encendido, un faro con su directorio, que se usa además de los públicos. Ninguno guarda tu IP. Para que te encuentren por tu número, un directorio público guarda tu llave y el faro que usas; nunca
 tu nombre ni tu IP. Como cualquier servicio de internet, el faro y el directorio ven la IP desde la que te conectas, también con la conexión en Oculta. Quién
 recibe tu nombre, tu avatar y tu foto, y qué más se puede saber de ti: [privacidad](docs/privacidad.md).
 
@@ -65,7 +66,8 @@ Sirve para los que tienen modo LAN, red local o conexión por IP. Burbuja no tra
 servidores de su compañía. Burbuja no tiene relación con las compañías de los juegos; sus nombres son de sus dueños.
 
 ¿El juego pide algo más? Para eso están las **cápsulas**, que hace la comunidad: un archivo que trae las instrucciones, un servidor pequeño que
-corre encerrado en la PC del anfitrión, o la forma de encender un servidor que él ya tiene, si lo aprueba. Algunas te llevan de un toque a la partida de tu amigo.
+corre encerrado en la PC de quien abrió la burbuja, o la forma de encender un servidor que esa persona ya tiene, si lo aprueba. Algunas te llevan de un toque
+a la partida de tu amigo. Quien abrió la burbuja puede compartir la que esté en uso con todos a la vez, y cada quien decide si la instala.
 [Cómo hacer una](docs/capsulas.md).
 
 Es un programa joven. Ya se jugaron entre dos casas Blur, Digimon Rumble Arena 2 (en Dolphin) y God of War: Ascension (en Ascension-R); muchos otros juegos

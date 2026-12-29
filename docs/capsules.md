@@ -14,14 +14,18 @@ There are three kinds:
 | `kind` | What it is | Where it runs |
 |---|---|---|
 | [`recipe`](#a-recipe) | Only data: how to recognize the game, what steps to follow and what arguments to open it with | Nowhere: it has no code |
-| [`server`](#a-server) | A server written in JavaScript, for games that looked for one on the internet, or to translate a protocol | On the host's PC, sealed off: no disk, no internet, no other programs |
-| [`program`](#a-program) | Starts a server that the person **already has** on their PC | On the host's PC, like any program they open. That's why they pick the file and approve the command first |
+| [`server`](#a-server) | A server written in JavaScript, for games that looked for one on the internet, or to translate a protocol | On the PC of whoever opened the bubble, sealed off: no disk, no internet, no other programs |
+| [`program`](#a-program) | Starts a server that the person **already has** on their PC | On the PC of whoever opened the bubble, like any program they open. That's why they pick the file and approve the command first |
 
-The **host** is the PC the match runs on. For now that's always whoever opened the bubble. Later on, anyone in it will be able to host, so write
-your steps with `{host}` and not with "whoever opened the bubble". Everybody else is a **guest**. Only the host needs the capsule: Burbuja shows
-the guests their steps. The one exception is [going straight into the match](#straight-into-the-match).
+The **host** is the PC the match runs on: the PC of whoever presses **Host** first, whether or not they opened the bubble. So write your steps with
+`{host}` and not with "whoever opened the bubble". Only with a `server` or `program` capsule is the host always whoever opened the bubble, because
+the server runs on their PC. Everybody else is a **guest**.
 
-This format works from Burbuja 0.1.2 on.
+Whoever opened the bubble puts the capsule in it, and it's enough for that person to have it: Burbuja shows everyone else their steps. The others
+need it installed for only three things: [going straight into the match](#straight-into-the-match), hosting with the arguments in `launch.host`,
+and having [its ports](#ports) opened on their PC. You can [share it with everyone](#share-it) from the bubble.
+
+This format works from Burbuja 0.1.2 on. Letting anyone host, and sharing the capsule from the bubble, work from 0.1.3 on.
 
 ## Make one
 
@@ -30,7 +34,7 @@ This format works from Burbuja 0.1.2 on.
    `es` texts.
 3. [Check it](#check-it). You are told which field is wrong, and why.
 4. Zip the folder and change `.zip` to `.burbuja`.
-5. Drop the file on Burbuja's window, or go to **Games → Capsules → Install a capsule**. On Linux with Wayland, only the button works.
+5. Drop the file on Burbuja's window, or go to **Games → Capsules → Install**. On Linux with Wayland, only the button works.
 
 **An AI can write it for you.** Give it this whole page ([as plain text](https://raw.githubusercontent.com/Dumstain/burbuja-lan/main/docs/capsules.md)):
 everything it needs is here. Tell it what you know about the game: the name of its `.exe`, its Steam number, what its menus say, which ports it
@@ -84,7 +88,8 @@ copy = "{host_ip}"                      # adds a button that copies it
 ```
 
 - From `[game]` down, everything is optional: leave out what you don't need. The other two kinds take these same sections, plus one of their own.
-- With `[game]`, Burbuja uses the capsule by itself when the host picks that game. Without it, the host presses **Use in my bubble**.
+- With `[game]`, Burbuja uses the capsule by itself when whoever opened the bubble picks that game. Without it, they pick the capsule in
+  **Games → Capsules** and press **Use in my bubble**.
 - Keep the first seven keys above every `[section]`. In TOML, a key belongs to the last `[section]` before it.
 
 ## A server
@@ -157,7 +162,7 @@ This is everything your script can use, on top of plain JavaScript:
 | `every(ms, f)`, `after(ms, f)` | Runs `f` again and again, or once. Both return a function that stops it |
 | `log(...)` | Writes a line that the host sees in **How to play**, under **What the server says** |
 
-- **It runs while the host is using the capsule.** Burbuja opens the `listen` ports on the host's PC: don't repeat them in `network.ports`, which is
+- **It runs while the bubble is using the capsule.** Burbuja opens the `listen` ports on the host's PC: don't repeat them in `network.ports`, which is
   for the ports of the game itself.
 - **Data is always a `Uint8Array`**, both what arrives and what you send. To read numbers from it, use `new DataView(data.buffer)`.
 - **There is no** `fetch`, `require`, `import`, `process`, `console`, `setTimeout`, `Buffer` or `TextEncoder`, and it can't read files, not even the
@@ -232,8 +237,8 @@ copy = "{host_ip}:28960"
 
 [[steps]]
 who = "guest"
-en = "Press Join the match. If the game was already open, join it at this address."
-es = "Toca Entrar a la partida. Si el juego ya estaba abierto, entra en esta dirección."
+en = "Press Join {host}'s match. If the game was already open, join it at this address."
+es = "Toca Entrar a la partida de {host}. Si el juego ya estaba abierto, entra en esta dirección."
 copy = "{host_ip}:28960"
 ```
 
@@ -259,13 +264,13 @@ An unknown key is an error, so a typo never goes unnoticed. Errors count from 0:
 |---|---|---|
 | `format` | yes | Always `1` |
 | `id` | yes | 2 to 40 lowercase letters without accents, digits and hyphens, with no hyphen at either end. See [The `id`](#the-id) |
-| `name` | yes | The game's name, up to 60 characters. If the host uses the capsule before picking a game, each PC looks for the game by this name |
-| `author` | yes | Who made the capsule, not the game. Up to 60 characters |
+| `name` | yes | The game's name, up to 60 characters. If whoever opened the bubble uses the capsule before picking a game, each PC looks for the game by this name |
+| `author` | yes | Who made the capsule, not the game. Up to 60 characters. If it is signed as Burbuja, people are told it doesn't come with Burbuja |
 | `version` | yes | The capsule's. Up to 20 letters, digits, dots and hyphens, like `1.0.0` |
 | `license` | yes | The capsule's. Up to 40 characters, like `MIT` |
 | `kind` | yes | `recipe`, `server` or `program` |
 | `summary` | yes | What it's for, in `en`, `es` or both. Up to 400 characters each |
-| `game.executables` | | Up to 20 file names, without a folder. Capitals don't matter |
+| `game.executables` | | Up to 20 file names, without a folder. Capitals don't matter. If it has another name on Linux, list both: that's how everyone finds theirs |
 | `game.steam` | | Up to 20 Steam app numbers, without quotes. It's the number in the address of the game's store page |
 | `network.ports` | | Up to 32, like `udp/50001` or `tcp/3074`. One port per item: there are no ranges. See [Ports](#ports) |
 | `network.multicast` | | Up to 8 multicast addresses, like `224.0.2.60`. Not `224.0.0.x` or `239.255.255.250`: those belong to the system |
@@ -300,18 +305,29 @@ They work in the text and the `copy` of `steps`, in `launch` and in `program.arg
 places, any other `{` or `}` is an error when you install it, not a surprise when you play. In arguments, names keep only letters, digits, spaces,
 `.`, `_` and `-`, so that nobody's name can give orders to a game. If nothing is left, it's `player`.
 
+While nobody is hosting, `{host}` and `{host_ip}` are those of whoever opened the bubble.
+
 ### Straight into the match
 
-If `launch.guest` has `{host_ip}` in it, the guests' button says **Join the match** and their game opens already connected:
+If `launch.guest` has `{host_ip}` in it, the guests' button says **Join …'s match**, with the name of whoever is hosting, and their game opens
+already connected:
 
 ```toml
 [launch]
 guest = ["+connect", "{host_ip}:28960"]
 ```
 
+In a recipe, that button lights up when the host's game is listening on one of the ports in `network.ports`, or as soon as it's seen running if you
+wrote none. In the other two kinds, when the server is ready. After a minute it lights up anyway: that's the wait if the host doesn't have the
+capsule. Some games listen before the match exists: if yours does, say so in the step. If your capsule doesn't join directly, the ports aren't
+checked: it's enough that the host's game is seen running.
+
+If you write `launch.host`, people become the host the moment the game opens. Anyone who already has it open has to close it first, and Burbuja
+tells them so.
+
 This only works for guests who have the capsule installed too: arguments never come from someone else's PC. Burbuja tells the ones who don't
-have it, and shows them the steps. Always write how to get in by hand as well: Epic doesn't let arguments through, Steam asks before using them,
-and a game that was already open doesn't get them.
+have it, and gives them a button to ask whoever opened the bubble for it. Always write how to get in by hand as well: Epic doesn't let arguments
+through, Steam asks before using them, and a game that was already open doesn't get them.
 
 ### Ports
 
@@ -335,6 +351,7 @@ To improve one of the five, propose a change to its file in
 [Warcraft III](../crates/capsulas/incluidas/warcraft-iii/capsule.toml).
 
 If two capsules are for the same game, the Steam number beats the file name, and the one you installed beats the one that came with Burbuja.
+The one already in your bubble stays, if it's for that game too.
 
 ## Check it
 
@@ -355,14 +372,20 @@ cargo run -p capsulas --bin check-capsule -- path/to/my-game
 
 **Without Rust**, just install it: Burbuja does the same check. If something is wrong, it says what, and installs nothing.
 
-Then try it for real. Open your bubble, go to **Games → Capsules** and press **Use in my bubble**. **How to play** shows the host's steps. A guest's
-steps are seen by whoever enters your bubble, or by you with `check-capsule`. If you install a new version while the bubble is using the old one,
-press **Take out of the bubble** and use it again.
+Then try it for real. Open your bubble, pick your capsule in **Games → Capsules** and press **Use in my bubble**. As long as nobody else is hosting,
+**How to play** shows you the host's steps. A guest's steps are seen by whoever enters your bubble, or by you with `check-capsule`. If you install a
+new version while the bubble is using the old one, press **Take out of the bubble** and use it again.
 
 ## Share it
 
-Send the `.burbuja` file like any other file: whoever gets it installs it the same way. Before installing, Burbuja shows who made it, what it does
-and what it asks for. There is no such thing as a “safe capsule” seal: install only the ones from people you trust.
+**With the people in your bubble**, it takes one button: use the capsule, open **How to play** and press **Share with everyone**. Whoever doesn't
+have it, or has another version, gets it as an invitation, and so does anyone who enters later. Both PCs need Burbuja 0.1.3 or newer, and the
+capsule can't be over 250 KB zipped. The ones that come with Burbuja don't have that button: everyone already has them.
+
+**With anyone else**, send the `.burbuja` file like any other file. They install it the same way you did.
+
+Either way, before installing, Burbuja shows who made it, what it does and what it asks for, and nothing installs by itself. There is no such thing
+as a “safe capsule” seal: install only the ones from people you trust.
 
 To have it included in Burbuja, propose it in the [repository](https://github.com/Dumstain/burbuja-lan) ([how to help](../CONTRIBUTING.md#in-english)).
 

@@ -134,13 +134,10 @@ impl Cerebro {
             let abierta = loop {
                 tokio::select! {
                     biased;
-                    Some(a) = oye.recv() => { mandar(DeSala::AvisoTarjeta(intento, a)); }
+                    Some(a) = oye.recv() => mandar(DeSala::AvisoTarjeta(intento, a)),
                     t = &mut abrir => break t?,
                 }
             };
-            while let Ok(a) = oye.try_recv() {
-                mandar(DeSala::AvisoTarjeta(intento, a));
-            }
             mandar(abierta);
             while let Some(a) = oye.recv().await {
                 mandar(DeSala::AvisoTarjeta(intento, a));
@@ -154,9 +151,11 @@ impl Cerebro {
             return;
         };
         match a {
+            adaptador::Aviso::Murio(f) => self.sin_tarjeta(f),
+            // Se adelantó el resultado: lo que pasó al abrirla ya no importa.
+            _ if !matches!(s.puesta, Puesta::Abriendo { .. }) => {}
             adaptador::Aviso::PidiendoPermiso => s.puesta = Puesta::Abriendo { preguntando: true },
             adaptador::Aviso::Preparando => s.puesta = Puesta::Abriendo { preguntando: false },
-            adaptador::Aviso::Murio(f) => self.sin_tarjeta(f),
         }
     }
 
@@ -455,6 +454,7 @@ impl Cerebro {
         if s.escudo_pendiente {
             self.trabajar_escudo();
         }
+        self.mirar_si_contesta();
     }
 
     /// Mi lista de juegos es otra.

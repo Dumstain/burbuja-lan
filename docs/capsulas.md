@@ -15,14 +15,18 @@ español o en los dos. Hay tres clases:
 | `kind` | Qué es | Dónde corre |
 |---|---|---|
 | [`recipe`](#una-receta) | Solo datos: cómo reconocer el juego, qué pasos seguir y con qué argumentos abrirlo | En ningún lado: no tiene código |
-| [`server`](#un-servidor) | Un servidor escrito en JavaScript, para juegos que buscaban uno en internet o para traducir un protocolo | En la PC del anfitrión, encerrado: sin disco, sin internet, sin otros programas |
-| [`program`](#un-programa) | Enciende un servidor que la persona **ya tiene** en su PC | En la PC del anfitrión, como cualquier programa que ella abra. Por eso elige el archivo y aprueba la orden antes |
+| [`server`](#un-servidor) | Un servidor escrito en JavaScript, para juegos que buscaban uno en internet o para traducir un protocolo | En la PC de quien abrió la burbuja, encerrado: sin disco, sin internet, sin otros programas |
+| [`program`](#un-programa) | Enciende un servidor que la persona **ya tiene** en su PC | En la PC de quien abrió la burbuja, como cualquier programa que esa persona abra. Por eso elige el archivo y aprueba la orden antes |
 
-El **anfitrión** (`host`) es la PC donde corre la partida. Por ahora es siempre quien abrió la burbuja. Más adelante podrá alojar cualquiera, así
-que en tus pasos pon `{host}` y no «quien abrió la burbuja». Los demás son **invitados** (`guest`). Solo el anfitrión necesita la cápsula: a los
-invitados les llegan sus pasos solos. La única excepción es [entrar directo a la partida](#entrar-directo-a-la-partida).
+El **anfitrión** (`host`) es la PC donde corre la partida: la de quien toca **Alojar** primero, haya abierto la burbuja o no. Por eso en tus pasos
+pon `{host}` y no «quien abrió la burbuja». Solo con una cápsula `server` o `program` aloja siempre quien abrió la burbuja, porque el servidor corre
+en su PC. Los demás son **invitados** (`guest`).
 
-Este formato funciona desde Burbuja 0.1.2.
+La cápsula la pone quien abrió la burbuja, y basta con que esa persona la tenga: a los demás les llegan sus pasos solos. Cada quien la necesita
+instalada solo para tres cosas: [entrar directo a la partida](#entrar-directo-a-la-partida), alojar con los argumentos de `launch.host` y que
+[sus puertos](#puertos) se abran en su PC. Desde la burbuja se puede [compartir con todos](#compartirla).
+
+Este formato funciona desde Burbuja 0.1.2. Que aloje cualquiera, y compartir la cápsula desde la burbuja, desde la 0.1.3.
 
 ## Haz la tuya
 
@@ -30,7 +34,7 @@ Este formato funciona desde Burbuja 0.1.2.
 2. Copia uno de los tres ejemplos de abajo y cámbialo. Están completos: funcionan tal cual. Si no hablas inglés, quita los textos `en`.
 3. [Pruébala](#probarla). Te dice qué campo está mal y por qué.
 4. Comprime la carpeta en zip y cambia `.zip` por `.burbuja`.
-5. Suelta el archivo sobre la ventana de Burbuja, o ve a **Juegos → Cápsulas → Instalar una cápsula**. En Linux con Wayland solo sirve el botón.
+5. Suelta el archivo sobre la ventana de Burbuja, o ve a **Juegos → Cápsulas → Instalar**. En Linux con Wayland solo sirve el botón.
 
 **Una IA te la puede escribir.** Dale esta página completa ([en texto simple](https://raw.githubusercontent.com/Dumstain/burbuja-lan/main/docs/capsulas.md)):
 aquí está todo lo que necesita. Cuéntale lo que sepas del juego: cómo se llama su `.exe`, su número de Steam, qué dicen sus menús, qué puertos
@@ -84,7 +88,8 @@ copy = "{host_ip}"                      # adds a button that copies it
 ```
 
 - De `[game]` para abajo todo es opcional: quita lo que no necesites. Las otras dos clases llevan estas mismas secciones y una propia.
-- Con `[game]`, Burbuja usa sola la cápsula cuando el anfitrión elige ese juego. Sin él, el anfitrión toca **Usar en mi burbuja**.
+- Con `[game]`, Burbuja usa sola la cápsula cuando quien abrió la burbuja elige ese juego. Sin él, esa persona toca la cápsula en
+  **Juegos → Cápsulas** y luego **Usar en mi burbuja**.
 - Deja las primeras siete claves arriba de cualquier `[sección]`. En TOML, una clave es de la última `[sección]` que tenga antes.
 
 ## Un servidor
@@ -157,7 +162,7 @@ Esto es todo lo que puede usar tu guion, además del JavaScript de siempre:
 | `every(ms, f)`, `after(ms, f)` | Corre `f` una y otra vez, o una sola. Los dos devuelven una función que lo para |
 | `log(...)` | Escribe un renglón que el anfitrión ve en **Cómo jugar**, en **Lo que dice el servidor** |
 
-- **Corre mientras el anfitrión use la cápsula.** Burbuja abre los puertos de `listen` en la PC del anfitrión: no los repitas en `network.ports`, que
+- **Corre mientras la burbuja use la cápsula.** Burbuja abre los puertos de `listen` en la PC del anfitrión: no los repitas en `network.ports`, que
   es para los puertos del propio juego.
 - **Los datos siempre son un `Uint8Array`**, lo que llega y lo que mandas. Para leer números, usa `new DataView(data.buffer)`.
 - **No hay** `fetch`, `require`, `import`, `process`, `console`, `setTimeout`, `Buffer` ni `TextEncoder`, y no puede leer archivos, ni los de la
@@ -232,8 +237,8 @@ copy = "{host_ip}:28960"
 
 [[steps]]
 who = "guest"
-en = "Press Join the match. If the game was already open, join it at this address."
-es = "Toca Entrar a la partida. Si el juego ya estaba abierto, entra en esta dirección."
+en = "Press Join {host}'s match. If the game was already open, join it at this address."
+es = "Toca Entrar a la partida de {host}. Si el juego ya estaba abierto, entra en esta dirección."
 copy = "{host_ip}:28960"
 ```
 
@@ -259,13 +264,13 @@ Una clave que no existe es un error: así una falta de ortografía no pasa de la
 |---|---|---|
 | `format` | sí | Siempre `1` |
 | `id` | sí | De 2 a 40 letras minúsculas sin acento, números y guiones, sin guion en las orillas. Ver [El `id`](#el-id) |
-| `name` | sí | El nombre del juego, hasta 60 caracteres. Si el anfitrión usa la cápsula antes de elegir un juego, cada PC busca el suyo por este nombre |
-| `author` | sí | Quien hizo la cápsula, no el juego. Hasta 60 caracteres |
+| `name` | sí | El nombre del juego, hasta 60 caracteres. Si quien abrió la burbuja usa la cápsula antes de elegir un juego, cada PC busca el suyo por este nombre |
+| `author` | sí | Quien hizo la cápsula, no el juego. Hasta 60 caracteres. Si firma como Burbuja, al instalarla se avisa que no viene con Burbuja |
 | `version` | sí | La de la cápsula. Hasta 20 letras, números, puntos y guiones, como `1.0.0` |
 | `license` | sí | La de la cápsula. Hasta 40 caracteres, como `MIT` |
 | `kind` | sí | `recipe`, `server` o `program` |
 | `summary` | sí | Para qué es, en `en`, en `es` o en los dos. Hasta 400 caracteres cada uno |
-| `game.executables` | | Hasta 20 nombres de archivo, sin carpeta. Las mayúsculas no importan |
+| `game.executables` | | Hasta 20 nombres de archivo, sin carpeta. Las mayúsculas no importan. Si en Linux se llama distinto, pon los dos: así cada quien encuentra el suyo |
 | `game.steam` | | Hasta 20 números de aplicación de Steam, sin comillas. Es el número que lleva la dirección del juego en la tienda |
 | `network.ports` | | Hasta 32, como `udp/50001` o `tcp/3074`. Un puerto por elemento: no hay rangos. Ver [Puertos](#puertos) |
 | `network.multicast` | | Hasta 8 direcciones de multidifusión, como `224.0.2.60`. No `224.0.0.x` ni `239.255.255.250`: esas son del sistema |
@@ -300,18 +305,28 @@ Sirven en el texto y el `copy` de `steps`, en `launch` y en `program.args`, dond
 otra `{` o `}` es un error al instalar, no una sorpresa al jugar. En los argumentos, los nombres se quedan solo con letras, números, espacios, `.`,
 `_` y `-`, para que el nombre de nadie le dé órdenes a un juego. Si no queda nada, sale `player`.
 
+Mientras nadie aloja, `{host}` y `{host_ip}` son los de quien abrió la burbuja.
+
 ### Entrar directo a la partida
 
-Si `launch.guest` lleva `{host_ip}`, a los invitados el botón les dice **Entrar a la partida** y su juego se abre ya conectado:
+Si `launch.guest` lleva `{host_ip}`, a los invitados el botón les dice **Entrar a la partida de…**, con el nombre de quien aloja, y su juego se abre
+ya conectado:
 
 ```toml
 [launch]
 guest = ["+connect", "{host_ip}:28960"]
 ```
 
+En una receta, ese botón se enciende cuando el juego del anfitrión ya escucha en uno de los puertos de `network.ports`, o en cuanto se ve abierto si no
+escribiste ninguno. En las otras dos clases, cuando el servidor está listo. Si pasa un minuto, se enciende de todos modos: es lo que se espera si
+el anfitrión no tiene la cápsula. Algunos juegos escuchan antes de que exista la partida: si el tuyo es así, dilo en el paso. Sin entrada
+directa los puertos no se miran: basta con que el juego del anfitrión se vea abierto.
+
+Si escribes `launch.host`, se es anfitrión desde que se abre el juego. Quien ya lo tenga abierto primero tiene que cerrarlo, y Burbuja se lo dice.
+
 Solo vale para los invitados que también tienen la cápsula instalada: los argumentos nunca llegan de la PC de otra persona. A quien le falta,
-Burbuja se lo avisa y le enseña los pasos. Escribe siempre también cómo entrar a mano: Epic no deja pasar argumentos, Steam pregunta antes de
-usarlos y un juego que ya estaba abierto no los recibe.
+Burbuja se lo avisa y le da un botón para pedírsela a quien abrió la burbuja. Escribe siempre también cómo entrar a mano: Epic no deja pasar
+argumentos, Steam pregunta antes de usarlos y un juego que ya estaba abierto no los recibe.
 
 ### Puertos
 
@@ -335,6 +350,7 @@ ellos no se instala. Para mejorar una de las cinco, propón un cambio a su archi
 [Warcraft III](../crates/capsulas/incluidas/warcraft-iii/capsule.toml).
 
 Si dos cápsulas son del mismo juego, el número de Steam le gana al nombre del archivo, y la que instalaste le gana a la que venía con Burbuja.
+La que ya está puesta en tu burbuja se queda, si también es de ese juego.
 
 ## Probarla
 
@@ -355,14 +371,20 @@ cargo run -p capsulas --bin check-capsule -- path/to/my-game
 
 **Sin Rust**, instálala y ya: Burbuja revisa lo mismo. Si algo está mal, dice qué, y no instala nada.
 
-Después pruébala de verdad. Abre tu burbuja, ve a **Juegos → Cápsulas** y toca **Usar en mi burbuja**. En **Cómo jugar** salen los pasos del
-anfitrión. Los de un invitado los ve quien entre a tu burbuja, o tú con `check-capsule`. Si instalas una versión nueva mientras la burbuja usa la
-anterior, toca **Quitar de la burbuja** y úsala otra vez.
+Después pruébala de verdad. Abre tu burbuja, toca tu cápsula en **Juegos → Cápsulas** y luego **Usar en mi burbuja**. Mientras no aloje otra
+persona, en **Cómo jugar** salen los pasos del anfitrión. Los de un invitado los ve quien entre a tu burbuja, o tú con `check-capsule`. Si instalas
+una versión nueva mientras la burbuja usa la anterior, toca **Quitar de la burbuja** y úsala otra vez.
 
 ## Compartirla
 
-El archivo `.burbuja` se manda como cualquier archivo, y quien lo reciba lo instala igual que tú. Antes de instalar, Burbuja enseña quién la hizo, qué
-hace y qué pide. No existe un sello de «cápsula segura»: instala solo las de gente en la que confías.
+**A quienes están en tu burbuja**, con un botón: usa la cápsula, abre **Cómo jugar** y toca **Compartir con todos**. A quien no la tenga, o tenga otra
+versión, le llega como una invitación, y también a quien entre después. Hace falta Burbuja 0.1.3 o más nueva en las dos PC, y que la cápsula no pase
+de 250 KB comprimida. Las que vienen con Burbuja no traen ese botón: ya las tienen todos.
+
+**A los demás**, manda el archivo `.burbuja` como cualquier archivo. Lo instalan igual que tú.
+
+De las dos formas, antes de instalar Burbuja enseña quién la hizo, qué hace y qué pide, y nada se instala solo. No existe un sello de «cápsula
+segura»: instala solo las de gente en la que confías.
 
 Para que venga incluida en Burbuja, proponla en el [repositorio](https://github.com/Dumstain/burbuja-lan) ([cómo ayudar](../CONTRIBUTING.md)).
 

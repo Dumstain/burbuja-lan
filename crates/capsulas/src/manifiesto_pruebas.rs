@@ -44,6 +44,27 @@ fn sala(soy_anfitrion: bool) -> DatosSala {
 }
 
 #[test]
+fn reconoce_su_juego_por_el_numero_o_por_el_programa() {
+    let m = Manifiesto::leer(BUENA).unwrap();
+    assert!(m.dice_su_juego() && m.es_su_numero(Some(10)));
+    assert!(!m.es_su_numero(Some(11)) && !m.es_su_numero(None));
+    let programa = |ruta: &str| m.es_su_programa(Some(Path::new(ruta)));
+    assert!(programa("juegos/JUEGO.EXE") && programa("juego.exe"));
+    assert!(!programa("juego.exe/otro.exe") && !programa("mi juego.exe") && !programa(".."));
+    assert!(!m.es_su_programa(None));
+    for (lineas, lo_dice) in [
+        ("[game]\nsteam = [10]", true),
+        ("[game]\nexecutables = [\"j.exe\"]", true),
+        ("[game]", false),
+        ("", false),
+    ] {
+        let suyo = "[game]\nexecutables = [\"Juego.exe\"]\nsteam = [10]";
+        let m = Manifiesto::leer(&BUENA.replace(suyo, lineas)).unwrap();
+        assert_eq!(m.dice_su_juego(), lo_dice, "{lineas:?}");
+    }
+}
+
+#[test]
 fn lee_lo_bueno_y_lo_resuelve_para_cada_quien() {
     let m = Manifiesto::leer(BUENA).unwrap();
     let textos = |anfitrion, idioma| {
@@ -66,6 +87,7 @@ fn lee_lo_bueno_y_lo_resuelve_para_cada_quien() {
     assert_eq!(m.argumentos(&sala(false)), ["+connect", "192.168.213.1"]);
     let c = m.para_mostrar(Idioma::En, true);
     assert_eq!((c.resumen.as_str(), c.incluida), ("Hello", true));
+    assert!(c.directa, "al invitado se le abre con la dirección");
     assert_eq!(
         c.permisos,
         [

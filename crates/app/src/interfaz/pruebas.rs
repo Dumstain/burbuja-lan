@@ -9,9 +9,10 @@ use crate::{
 };
 use comun::api::{Idioma, Suceso};
 use eframe::egui::{
-    Event, Id, Key, Modifiers, MouseWheelSource, MouseWheelUnit, OutputCommand, PointerButton,
-    Pos2, RawInput, Shape, TouchPhase, accesskit, pos2, vec2,
+    Event, HoveredFile, Id, Key, Modifiers, MouseWheelSource, MouseWheelUnit, OutputCommand,
+    PointerButton, Pos2, RawInput, Shape, TouchPhase, accesskit, pos2, vec2,
 };
+use eframe::epaint::ClippedShape;
 use falsos::{Falsos, Titere};
 use mentira::Mentira;
 use servicios::{Avance, QueArchivo};
@@ -25,8 +26,12 @@ mod avatares;
 mod avisos;
 #[path = "pruebas_capsulas.rs"]
 mod capsulas;
+#[path = "pruebas_cerca.rs"]
+mod cerca;
 #[path = "pruebas_chica.rs"]
 mod chica;
+#[path = "pruebas_compartir.rs"]
+mod compartir;
 #[path = "pruebas_contrato.rs"]
 mod contrato;
 #[path = "pruebas_dobles.rs"]
@@ -37,14 +42,23 @@ mod enlaces;
 mod falsos;
 #[path = "pruebas_foco.rs"]
 mod foco;
+#[cfg(feature = "estudio")]
+#[path = "pruebas_gasto.rs"]
+mod gasto;
 #[path = "pruebas_guardada.rs"]
 mod guardada;
 #[path = "pruebas_horas.rs"]
 mod horas;
+#[path = "pruebas_instalar.rs"]
+mod instalar;
 #[path = "pruebas_juegos.rs"]
 mod juegos;
+#[path = "pruebas_momento.rs"]
+mod momento;
 #[path = "pruebas_novedad.rs"]
 mod novedad;
+#[path = "pruebas_partida.rs"]
+mod partida;
 #[path = "pruebas_preguntas.rs"]
 mod preguntas;
 #[path = "pruebas_quitar.rs"]
@@ -55,6 +69,8 @@ mod respiro;
 mod rotulos;
 #[path = "pruebas_sala.rs"]
 mod sala;
+#[path = "pruebas_soltando.rs"]
+mod soltando;
 #[path = "pruebas_sonidos.rs"]
 mod sonidos;
 #[path = "pruebas_tarjetas.rs"]
@@ -78,16 +94,25 @@ struct Mesa {
     anuncia: Vec<String>,
     /// Lo que se pintó de verdad, y si salió cortado con «…».
     pintado: Vec<(String, bool)>,
-    /// Todo lo que se pintó, con su lugar.
+    /// Todo lo que se pintó, con su lugar, y el recorte de cada cosa.
     formas: Vec<Shape>,
+    recortes: Vec<Rect>,
+    /// Cada letrero y el pedazo suyo que se ve: lo que se desplaza queda recortado.
+    a_la_vista: Vec<(String, Rect)>,
     /// Pidió cerrar la ventana.
     cerro: bool,
+    /// Con «menos movimiento».
+    quieto: bool,
     /// La última página que se abrió.
     pagina: String,
     /// Dibujar también el techo, y lo que se le pidió.
     con_techo: bool,
     al_techo: Option<Accion>,
+    /// El último cuadro pidió otro enseguida: algo se está moviendo.
+    pide: bool,
     medida: Vec2,
+    /// Lo que se trae arrastrando.
+    en_el_aire: Vec<HoveredFile>,
 }
 
 impl Mesa {
@@ -123,11 +148,16 @@ impl Mesa {
             anuncia: vec![],
             pintado: vec![],
             formas: vec![],
+            recortes: vec![],
+            a_la_vista: vec![],
             cerro: false,
+            quieto: false,
             pagina: String::new(),
             con_techo: false,
             al_techo: None,
+            pide: false,
             medida: vec2(1180., 760.),
+            en_el_aire: vec![],
         };
         m.pasar(0.1);
         m
@@ -139,6 +169,7 @@ impl Mesa {
         self.motor.avanzar(Duration::from_secs_f32(DT));
         Estilo {
             dt: DT,
+            quieto: self.quieto,
             ..Estilo::nuevo(Colores::dia(), Arc::default())
         }
         .poner(&self.ctx);
@@ -147,6 +178,7 @@ impl Mesa {
             screen_rect: Some(Rect::from_min_size(pos2(0., 0.), self.medida)),
             time: Some(self.reloj),
             events: eventos,
+            hovered_files: self.en_el_aire.clone(),
             focused: true,
             ..Default::default()
         };
@@ -176,6 +208,7 @@ impl Mesa {
             .viewport_output
             .values()
             .any(|v| v.commands.contains(&ViewportCommand::Close));
+        self.pide = (sale.viewport_output.values()).any(|v| v.repaint_delay.is_zero());
         self.pintado = sale
             .shapes
             .iter()
@@ -185,6 +218,15 @@ impl Mesa {
             })
             .collect();
         self.formas = sale.shapes.iter().map(|s| s.shape.clone()).collect();
+        self.recortes = sale.shapes.iter().map(|s| s.clip_rect).collect();
+        let se_ve = |s: &ClippedShape| match &s.shape {
+            Shape::Text(t) => {
+                let suyo = t.visual_bounding_rect().intersect(s.clip_rect);
+                (suyo.is_positive()).then(|| (t.galley.text().to_owned(), suyo))
+            }
+            _ => None,
+        };
+        self.a_la_vista = sale.shapes.iter().filter_map(se_ve).collect();
         self.sonidos.extend(self.i.sonidos().iter().map(|s| s.0));
         if let Some(arbol) = &sale.platform_output.accesskit_update {
             let nodo = |n: &accesskit::Node| {
@@ -260,8 +302,10 @@ impl Mesa {
         self.cuadro(vec![boton(p, false)]);
     }
 
+    /// Si hay dos, el que contesta: el otro está detrás de la hoja.
     fn caja(&self, nombre: &str) -> Rect {
-        let suyo = self.leido.iter().find(|n| n.1 == nombre);
+        let suyos = self.leido.iter().filter(|n| n.1 == nombre);
+        let suyo = suyos.min_by_key(|n| !n.3);
         suyo.unwrap_or_else(|| panic!("no hay «{nombre}»")).2
     }
 
@@ -446,12 +490,7 @@ fn un_enlace_roto_solo_avisa() {
 #[test]
 fn el_enlace_espera_a_que_tenga_nombre() {
     let mut m = Mesa::nueva("nacer");
-    m.i.enlace_de_fuera(comun::enlace::de_amistad(
-        &Persona([9; 32]),
-        "Alguien",
-        &Default::default(),
-        Idioma::Es,
-    ));
+    m.llega_un_enlace(9);
     m.pasar(0.5);
     assert_eq!(m.hoja(), None);
     m.escribir("Ana");
@@ -608,6 +647,7 @@ fn ninguna_hoja_se_cae_en_ninguna_escena() {
             Hoja::Persona(Persona([200; 32])),
             Hoja::Juegos,
             Hoja::UnJuego,
+            Hoja::UnaCapsula,
             Hoja::InstalarCapsula,
             Hoja::ProgramaCapsula,
             Hoja::Atajo,

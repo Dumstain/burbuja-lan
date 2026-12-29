@@ -5,7 +5,7 @@ use crate::{
     freno::Freno,
     llave::{a_iroh, id_de},
     prestada::{Pases, atender as atender_faro},
-    puentes::solo_por_puente,
+    puentes::{cuidar_la_casa, solo_por_puente},
     registro::Registro,
     senas::{Secreto, privada, protocolo},
 };
@@ -97,10 +97,11 @@ impl Cable {
         let mut secreto = Secreto::default();
         secreto.copy_from_slice(&Llave::nueva().secreto()[..16]);
         let registro = Registro::nuevo(false, Limites::default(), HashSet::new());
+        let nuestro = o.puentes.nuestro_puente().await;
         let armar = |puerto: Option<u16>| -> Result<Builder, Error> {
             let b = o
                 .puentes
-                .constructor(&llave, &protocolo(&secreto), transporte())
+                .constructor(&llave, &protocolo(&secreto), transporte(), nuestro.as_ref())
                 .hooks(Portero(registro.clone()));
             if o.ocultar_ip {
                 return Ok(solo_por_puente(b));
@@ -128,6 +129,8 @@ impl Cable {
         let (tx, llegan) = mpsc::channel(16);
         let mut tareas = JoinSet::new();
         tareas.spawn(atender(ep.clone(), registro.clone(), tx));
+        let tiene = nuestro.is_some();
+        tareas.spawn(cuidar_la_casa(ep.clone(), o.puentes.clone(), tiene));
         Ok(Cable {
             ep,
             puentes: o.puentes,
@@ -175,7 +178,7 @@ impl Cable {
         }
     }
 
-    /// Las señas de ahora, si desde `antes` este cable sale a internet por otra IP: se encendió una VPN, se reinició el módem.
+    /// Las señas de ahora, si desde `antes` este cable cambió de puente, o sale a internet por otra IP: se encendió una VPN, se reinició el módem.
     pub fn senas_si_cambio(&self, antes: &Senas) -> Option<Senas> {
         let prueba = self.puentes.es_prueba();
         let ahora = Senas::de(&self.aqui(), self.secreto, prueba);
@@ -183,8 +186,8 @@ impl Cable {
             let mut suyas = antes.directas(prueba);
             a.is_ipv4() && !privada(a.ip()) && !suyas.any(|b| b.ip() == a.ip())
         };
-        let cambio = ahora.puente().is_some() && ahora.directas(prueba).any(es_nueva);
-        cambio.then_some(ahora)
+        let cambio = ahora.puente() != antes.puente() || ahora.directas(prueba).any(es_nueva);
+        (cambio && ahora.puente().is_some()).then_some(ahora)
     }
 
     /// Dónde está este cable, sin la dirección prestada: esa la avisa iroh, y solo a quien ya está conectado.

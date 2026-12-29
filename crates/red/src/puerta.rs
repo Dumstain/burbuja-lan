@@ -2,15 +2,14 @@
 use crate::{
     Hilo, Limites, Llave, Numero, Puentes,
     cierre::{Error, ErrorNumero},
-    directorio::Directorio,
+    directorio::{Directorio, Directorios},
     llave::{a_iroh, id_de},
-    puentes::solo_por_puente,
+    puentes::{cuidar_la_casa, solo_por_puente},
     registro::{Registro, Turno, candado},
 };
 use comun::{Id, api::Conexion};
 use iroh::{
     Endpoint, EndpointAddr, RelayUrl, TransportAddr, Watcher,
-    address_lookup::PkarrPublisher,
     endpoint::{Incoming, IncomingAddr, QuicTransportConfig, RelayStatus},
 };
 use std::{
@@ -63,7 +62,7 @@ pub struct Puerta {
     ep: Endpoint,
     puentes: Puentes,
     registro: Arc<Registro>,
-    directorio: Arc<Directorio>,
+    directorio: Directorios,
     /// El último puente donde se vio a cada persona, por si el directorio falla.
     vistos: Mutex<HashMap<Id, RelayUrl>>,
     llegan: MutexAsync<mpsc::Receiver<Hilo>>,
@@ -80,13 +79,12 @@ impl Puerta {
             .stream_receive_window(VENTANA.into())
             .datagram_receive_buffer_size(None)
             .build();
-        let pkarr = o.puentes.pkarr().parse().map_err(|_| Error::SinRed)?;
-        let ep = solo_por_puente(o.puentes.constructor(&o.llave, PROTOCOLO, q))
-            .address_lookup(PkarrPublisher::builder(pkarr))
-            .bind()
-            .await
-            .map_err(|_| Error::SinRed)?;
-        let directorio = Arc::new(o.puentes.directorio(&ep).ok_or(Error::SinRed)?);
+        // La puerta espera en un puente de n0 mientras haya alguno: la 0.1.1 y la 0.1.2 no llaman a quien espere en el nuestro. Es su repuesto: ver
+        // `cuidar_la_casa`.
+        let b = o.puentes.constructor(&o.llave, PROTOCOLO, q, None);
+        let ep = o.puentes.anunciarse(solo_por_puente(b)).bind().await;
+        let ep = ep.map_err(|_| Error::SinRed)?;
+        let directorio = o.puentes.directorios(&ep).ok_or(Error::SinRed)?;
         let registro = Registro::nuevo(true, o.limites, o.amigos);
         let (tx_llegan, llegan) = mpsc::channel(16);
         let (tx_conexion, conexion) = watch::channel(Conexion::Buscando);
@@ -94,6 +92,7 @@ impl Puerta {
         let mut tareas = JoinSet::new();
         tareas.spawn(atender(ep.clone(), registro.clone(), tx_llegan));
         tareas.spawn(vigilar_conexion(ep.home_relay_status(), tx_conexion));
+        tareas.spawn(cuidar_la_casa(ep.clone(), o.puentes.clone(), false));
         let (r, cada) = (
             registro.clone(),
             (o.limites.callado / 4).min(Duration::from_secs(2)),
@@ -105,11 +104,9 @@ impl Puerta {
             }
         });
         if o.anunciar_numero {
-            tareas.spawn(anunciar(
-                directorio.clone(),
-                id_de(ep.id()),
-                conexion.clone(),
-            ));
+            for d in directorio.cada_uno() {
+                tareas.spawn(anunciar(d.clone(), id_de(ep.id()), conexion.clone()));
+            }
         }
         Ok(Puerta {
             ep,
@@ -184,7 +181,7 @@ impl Puerta {
         Numero::de(&self.id()).await
     }
 
-    /// Anuncia nuestro número en el directorio público. Solo hace falta a mano si no se pidió `anunciar_numero`.
+    /// Anuncia nuestro número en los directorios. Solo hace falta a mano si no se pidió `anunciar_numero`.
     pub async fn publicar_numero(&self) -> Result<(), ErrorNumero> {
         self.directorio
             .publicar(self.mi_numero().await, &self.id())
@@ -206,7 +203,7 @@ impl Puerta {
         &self.ep
     }
     #[cfg(test)]
-    pub(crate) fn directorio(&self) -> &Directorio {
+    pub(crate) fn directorio(&self) -> &Directorios {
         &self.directorio
     }
     #[cfg(test)]
@@ -296,7 +293,7 @@ async fn vigilar_conexion(
     }
 }
 
-async fn anunciar(directorio: Arc<Directorio>, id: Id, mut conexion: watch::Receiver<Conexion>) {
+async fn anunciar(directorio: Directorio, id: Id, mut conexion: watch::Receiver<Conexion>) {
     let numero = Numero::de(&id).await;
     let mut fallos = 0;
     loop {

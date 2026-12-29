@@ -6,4 +6,6 @@
 #[cfg_attr(not(windows), path = "linux.rs")]
 mod sistema;
 
-pub use sistema::{borrar_al_terminar, copia, instalar, quitar, se_puede_quitar};
+pub use sistema::{
+    borrar_al_terminar, copia, instalar, limpiar, pasar_a_la_instalada, quitar, se_puede_quitar,
+};

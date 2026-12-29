@@ -2,9 +2,10 @@
 use super::{
     Interfaz, OLVIDA,
     escenario::{Quien, adentro},
-    hojas::Hoja,
-    identidad::{llamar, nombre, numero, se_conoce},
+    hojas::pedirla,
+    identidad::{en_medio, llamar, nombre, numero, se_conoce},
     mandados::Asunto,
+    palabras::aloja,
     servicios::Copia,
 };
 use crate::{
@@ -13,7 +14,9 @@ use crate::{
 };
 use comun::{
     Id as Persona,
-    api::{Ajustes, Entrada, Estado, Motivo, Orden, Problema, Suceso},
+    api::{
+        Ajustes, CapsulaEnSala, Codigo, Entrada, Estado, Idioma, Motivo, Orden, Problema, Suceso,
+    },
 };
 use eframe::egui::Context;
 use sonido::Sonido;
@@ -23,20 +26,31 @@ use textos::Frases;
 /// una sola vez.
 const SEGUIDO: f64 = 1.;
 
-/// De quién sonó algo hace poco, y cuándo.
 #[derive(Default)]
-pub struct Recientes(Vec<(Persona, f64)>);
+pub struct Recientes {
+    /// De quién sonó algo hace poco, y cuándo.
+    de: Vec<(Persona, f64)>,
+    /// Quién más empezó a alojar estando yo adentro, y cuándo.
+    aloja: Option<(Persona, f64)>,
+}
 
 impl Recientes {
     /// Despertar no calla a lo que venga: quien se conecta para invitarme tiene que sonar.
     fn es_nuevo(&mut self, s: &Suceso, ahora: f64) -> bool {
-        let Some(de) = de_quien(s) else { return true };
-        self.0.retain(|(_, cuando)| ahora - cuando < SEGUIDO);
-        let nuevo = !self.0.iter().any(|(quien, _)| *quien == de);
+        let hace_poco = |cuando: f64| ahora - cuando < SEGUIDO;
+        let Some(de) = de_quien(s) else {
+            // «A jugar» llega pegado a quien empieza a alojar.
+            return *s != Suceso::AJugar || !self.aloja.is_some_and(|(_, t)| hace_poco(t));
+        };
+        self.de.retain(|(_, cuando)| hace_poco(*cuando));
+        let nuevo = !self.de.iter().any(|(quien, _)| *quien == de);
         if nuevo && !matches!(s, Suceso::Desperto(_)) {
-            self.0.push((de, ahora));
+            self.de.push((de, ahora));
         }
         nuevo
+    }
+    pub fn vi_empezar(&self, quien: Persona) -> bool {
+        self.aloja.is_some_and(|(de, _)| de == quien)
     }
 }
 
@@ -49,6 +63,8 @@ fn de_quien(s: &Suceso) -> Option<Persona> {
         | Suceso::Entro(de)
         | Suceso::Salio(de)
         | Suceso::Desperto(de)
+        | Suceso::Aloja(de)
+        | Suceso::Comparte(de)
         | Suceso::Dijo { de, .. } => Some(*de),
         Suceso::AJugar | Suceso::Revento { .. } => None,
     }
@@ -59,6 +75,8 @@ fn de_quien(s: &Suceso) -> Option<Persona> {
 pub enum Pregunta {
     /// El Escudo calló a un programa que ya corría al entrar: si es el juego, hay que dejarlo pasar.
     Programa(String),
+    /// Esa persona me pide esta cápsula, que es la mía.
+    LaPiden(Persona, String),
     /// Con esta cápsula entraría directo, y aquí no está.
     Capsula(String),
     /// Un corte dejó puesta la regla del firewall.
@@ -72,8 +90,25 @@ pub enum Pregunta {
 }
 impl Pregunta {
     fn de_sala(&self) -> bool {
-        matches!(self, Pregunta::Programa(_) | Pregunta::Capsula(_))
+        matches!(
+            self,
+            Pregunta::Programa(_) | Pregunta::LaPiden(..) | Pregunta::Capsula(_)
+        )
     }
+}
+
+/// Puedo compartirle la de mi burbuja, y no la tiene.
+fn le_falta(c: &CapsulaEnSala, de: Persona) -> bool {
+    let r = c.reparto.as_ref().filter(|r| !r.ofrecida);
+    r.is_some_and(|r| !r.tienen.contains(&de) && !r.no_pueden.contains(&de))
+}
+
+/// Pedirla es decirlo en la burbuja, y cada Burbuja lo dice en el idioma de su dueño.
+fn me_la_pide(e: &Estado, de: Persona, dice: &str) -> Option<Pregunta> {
+    let c = e.sala.as_ref()?.capsula.as_ref()?;
+    let mut idiomas = [Idioma::Es, Idioma::En].into_iter();
+    let pide = idiomas.any(|i| textos::para(i).me_la_compartes(&c.nombre) == dice);
+    (pide && le_falta(c, de)).then(|| Pregunta::LaPiden(de, c.id.clone()))
 }
 
 impl Interfaz {
@@ -122,6 +157,18 @@ impl Interfaz {
             Suceso::Entro(_) => suena(Sonido::Entrar),
             Suceso::Salio(_) => suena(Sonido::Salir),
             Suceso::AJugar => suena(Sonido::Jugar),
+            // Cuando alojo yo suena «a jugar».
+            Suceso::Aloja(de) if de == e.yo.id => {}
+            Suceso::Aloja(de) => {
+                suena(Sonido::Invitacion);
+                self.recientes.aloja = Some((de, ahora));
+            }
+            Suceso::Comparte(de) => {
+                suena(Sonido::Invitacion);
+                let oferta = e.sala.as_ref().and_then(|s| s.oferta.as_ref());
+                let capsula = oferta.map_or("", |o| &o.nombre);
+                llama(de, &|n| t.comparte(n, capsula));
+            }
             Suceso::Desperto(_) => suena(Sonido::Despertar),
             Suceso::Dijo { de, texto } => {
                 let (quien, como) = if de == e.yo.id {
@@ -130,6 +177,11 @@ impl Interfaz {
                     (Quien::Persona(de), Sonido::Mensaje)
                 };
                 suena(como);
+                // Lo dicho se va en unos segundos. Se le llama una vez, aunque insista.
+                if let Some(p) = me_la_pide(e, de, &texto).filter(|p| !self.piden.contains(p)) {
+                    self.atencion = true;
+                    self.piden.push(p);
+                }
                 self.mundo.dijo(quien, texto, ahora);
             }
             Suceso::Revento { por } => {
@@ -161,6 +213,7 @@ impl Interfaz {
         if dentro(e) && !dentro(&antes) {
             self.sonidos.push((Sonido::Inflar, 0.));
             self.me_salgo = false;
+            self.recientes.aloja = None;
         }
         if let (Some(a), Some(b)) = (&antes.sala, &e.sala) {
             // Quien ya estaba listo cuando entré, o llegó así, no acaba de decirlo.
@@ -180,6 +233,7 @@ impl Interfaz {
         let donde = |e: &Estado| e.sala.as_ref().map(|s| s.anfitrion);
         if donde(e) != donde(&antes) {
             self.contestadas.retain(|p| !p.de_sala());
+            self.piden.clear();
         }
         if !e.restos {
             self.contestadas.retain(|p| *p != Pregunta::Restos);
@@ -187,6 +241,8 @@ impl Interfaz {
         if e.problema != antes.problema {
             self.olvidar_problema = None;
             if let Some(p) = &e.problema {
+                // Puede estar viendo cómo se actualiza su juego, y no esta ventana.
+                self.atencion |= p.codigo == Codigo::JuegoTarda;
                 self.quejarse(ctx, &t.problema(p));
                 self.olvidar_problema = Some(ahora + OLVIDA);
             }
@@ -238,6 +294,16 @@ impl Interfaz {
                 esperan.sort_by_key(|p| Some(p) != self.pregunta.as_ref());
             }
             let capsula = s.capsula.as_ref();
+            let espera = |p: &&Pregunta| match p {
+                Pregunta::LaPiden(de, id) => {
+                    capsula.is_some_and(|c| c.id == *id && le_falta(c, *de))
+                        && s.gente.iter().any(|m| m.id == *de)
+                }
+                _ => false,
+            };
+            esperan.extend(self.piden.iter().filter(espera).cloned());
+            // Si me la comparten ya lo dice su tarjeta, y quien dijo «Ahora no» ya contestó.
+            let capsula = capsula.filter(|_| s.oferta.is_none());
             let falta = capsula.filter(|c| c.entrada == Entrada::FaltaCapsula);
             esperan.extend(falta.map(|c| Pregunta::Capsula(c.id.clone())));
         }
@@ -252,18 +318,31 @@ impl Interfaz {
     }
 
     fn oferta(&self, p: &Pregunta) -> Oferta {
-        let t = self.frases();
+        let (e, t) = (&self.visto, self.frases());
+        let sala = e.sala.as_ref();
+        let capsula = sala.and_then(|s| s.capsula.as_ref());
+        let capsula = capsula.map_or("", |c| c.nombre.as_str());
         let (texto, boton) = match p {
             Pregunta::Version => return self.novedad.oferta(t),
-            Pregunta::Programa(programa) => (t.la_sala_no_ve(programa), t.dejar_pasar_programa),
-            Pregunta::Capsula(_) => {
-                let capsula = self.visto.sala.as_ref().and_then(|s| s.capsula.as_ref());
-                let nombre = capsula.map_or("", |c| c.nombre.as_str());
-                (t.te_falta_capsula(nombre), t.ver_pasos)
+            Pregunta::Programa(programa) => {
+                (t.la_sala_no_ve(programa), t.dejar_pasar_programa.into())
             }
-            Pregunta::Restos => (t.restos.into(), t.quitar_restos),
-            Pregunta::Oculta => (t.vas_oculta.into(), t.pasar_a_rapida),
-            Pregunta::Copia => (t.copia_vieja.into(), t.actualizar_copia),
+            Pregunta::LaPiden(de, _) => (
+                t.te_la_piden(&llamar(e, *de, t), capsula),
+                t.compartir_con_todos.into(),
+            ),
+            Pregunta::Capsula(_) => {
+                let de = sala.map_or(String::new(), |s| en_medio(e, s.anfitrion, t));
+                let dice = if sala.is_some_and(|s| aloja(s, e.yo.id)) {
+                    t.te_falta_para_alojar(capsula)
+                } else {
+                    t.te_falta_capsula(capsula)
+                };
+                (dice, t.pedirsela(&de))
+            }
+            Pregunta::Restos => (t.restos.into(), t.quitar_restos.into()),
+            Pregunta::Oculta => (t.vas_oculta.into(), t.pasar_a_rapida.into()),
+            Pregunta::Copia => (t.copia_vieja.into(), t.actualizar_copia.into()),
         };
         Oferta {
             icono: Icono::Atencion,
@@ -299,7 +378,11 @@ impl Interfaz {
             Pregunta::Programa(programa) => {
                 self.mandar(Orden::PasarPrograma { programa }, Asunto::Nada)
             }
-            Pregunta::Capsula(_) => self.abrir(ctx, Hoja::ComoJugar),
+            Pregunta::LaPiden(..) => self.mandar(Orden::CompartirCapsula, Asunto::Nada),
+            Pregunta::Capsula(_) => {
+                let (orden, asunto) = pedirla(&self.visto, self.frases());
+                self.mandar(orden, asunto);
+            }
             Pregunta::Restos => self.mandar(Orden::LimpiarRestos, Asunto::Nada),
             Pregunta::Oculta => {}
             Pregunta::Copia => self.instalarse(ctx),

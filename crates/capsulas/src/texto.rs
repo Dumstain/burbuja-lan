@@ -59,8 +59,9 @@ pub(crate) fn limpio(campo: &str, s: &str, tope: usize) -> Resultado<()> {
 /// Lo que se sabe de la sala al enseñar los pasos o abrir el juego.
 #[derive(Clone, Debug)]
 pub struct DatosSala {
+    /// Yo alojo la partida: la PC donde corre es la mía.
     pub soy_anfitrion: bool,
-    /// Nombre de quien abrió la burbuja.
+    /// Nombre de quien la aloja.
     pub anfitrion: String,
     pub ip_anfitrion: Ipv4Addr,
     pub mi_nombre: String,

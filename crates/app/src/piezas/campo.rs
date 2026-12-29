@@ -7,8 +7,8 @@ use crate::{
     vidrio::Vidrio,
 };
 use eframe::egui::{
-    Align2, Color32, Frame, Id, Margin, Rect, Response, RichText, Role, Sense, TextEdit, Ui,
-    UiBuilder, Widget, WidgetInfo, vec2,
+    Align2, Frame, Id, Margin, Rect, Response, RichText, Role, Sense, TextEdit, Ui, UiBuilder,
+    Widget, WidgetInfo, vec2,
 };
 
 pub struct Campo<'a> {
@@ -110,11 +110,11 @@ impl Widget for Campo<'_> {
         )
         .translate(vec2(0., crate::letra::ajuste_optico(self.talla).round()));
         let fuente = Peso::Normal.id(self.talla);
-        let gris = mezclar(Color32::TRANSPARENT, e.c.suave, 0.85);
         // Vacío y centrado, el cursor va antes de la pista y no a la mitad de ella: se corre el renglón de edición.
         let mut dentro = dentro;
         let pista_suelta = self.centrado && self.texto.is_empty();
         if pista_suelta {
+            let gris = e.c.suave;
             let g = ui
                 .painter()
                 .layout_no_wrap(self.pista.into(), fuente.clone(), gris);
@@ -127,11 +127,7 @@ impl Widget for Campo<'_> {
             .id(id)
             .font(fuente.clone())
             .text_color(e.c.tinta)
-            .hint_text(
-                RichText::new(if pista_suelta { "" } else { self.pista })
-                    .font(fuente)
-                    .color(gris),
-            )
+            .hint_text(RichText::new(if pista_suelta { "" } else { self.pista }).font(fuente))
             .frame(Frame::NONE)
             .margin(Margin::ZERO)
             .desired_width(dentro.width())

@@ -40,9 +40,12 @@ pub fn libre() -> u16 {
     loop {
         let puerto = 21000
             + ((std::process::id() + SIGUIENTE.fetch_add(1, Ordering::Relaxed)) % 7000) as u16;
-        if std::net::UdpSocket::bind((YO, puerto)).is_ok()
-            && std::net::TcpListener::bind((YO, puerto)).is_ok()
-        {
+        let nadie_lo_usa = || {
+            std::net::UdpSocket::bind((YO, puerto)).is_ok()
+                && std::net::TcpListener::bind((YO, puerto)).is_ok()
+        };
+        // Dos veces: en Linux, el proceso que otra prueba lance justo al mirarlo se lo queda un instante.
+        if nadie_lo_usa() && nadie_lo_usa() {
             return puerto;
         }
     }

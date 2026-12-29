@@ -1,6 +1,7 @@
 //! Cada orden, contestada como lo haría el motor de verdad.
 use crate::{
     agenda::Accion,
+    capsulas,
     datos::{self, Persona},
     mundo::Mundo,
 };
@@ -51,6 +52,8 @@ impl Mundo {
                 return self.dentro_de(1_400, Accion::ProbarRed(responde));
             }
             Orden::ProbarRed => falla(Codigo::SalaCerrada),
+            // La cápsula viene de otra PC.
+            Orden::MirarOferta => return self.dentro_de(800, Accion::MirarOferta(responde)),
 
             Orden::PonerNombre(nombre) => self.poner_nombre(&nombre),
             Orden::PonerFigura(figura) => self.poner_figura(figura),
@@ -115,6 +118,7 @@ impl Mundo {
             Orden::ElegirJuego(id) => self.elegir_juego(&id),
             Orden::QuitarJuego => self.quitar_juego(),
             Orden::Jugar => self.jugar(),
+            Orden::Alojar => self.alojar(),
 
             Orden::Puerta {
                 puerto,
@@ -124,13 +128,22 @@ impl Mundo {
             Orden::PasarPrograma { programa } => self.pasar_programa(&programa),
 
             Orden::MirarCapsula(ruta) => self.mirar_capsula(ruta),
-            Orden::InstalarCapsula(ruta) => self.instalar_capsula(&ruta),
+            Orden::InstalarCapsula(ruta) => self.instalar_capsula(Some(&ruta)),
             Orden::QuitarCapsula(id) => self.quitar_capsula(&id),
             Orden::MirarPrograma { id, programa } => self.mirar_programa(&id, &programa),
             Orden::UsarCapsula { id, programa } => self.usar_capsula(&id, programa),
             Orden::SoltarCapsula => {
                 if self.estado.sala.as_ref().is_some_and(|s| s.soy_anfitrion) {
                     self.soltar_capsula();
+                }
+                HECHO
+            }
+            Orden::CompartirCapsula => self.compartir_capsula(),
+            Orden::InstalarOferta => self.instalar_capsula(None),
+            Orden::RechazarOferta => {
+                let sala = self.estado.sala.as_mut();
+                if let Some(o) = sala.and_then(|s| s.oferta.as_mut()) {
+                    o.apartada = true;
                 }
                 HECHO
             }
@@ -194,9 +207,11 @@ impl Mundo {
         }
         self.estado.ajustes = ajustes;
         self.rehacer_enlaces();
-        for c in datos::capsulas(self.en_ingles()) {
-            if let Some(mia) = self.estado.capsulas.iter_mut().find(|m| m.id == c.id) {
-                mia.resumen = c.resumen;
+        for c in capsulas::todas(self.en_ingles()) {
+            let mias = self.estado.capsulas.iter_mut().chain(&mut self.capsula);
+            for mia in mias.filter(|m| (&m.id, &m.version) == (&c.id, &c.version)) {
+                mia.resumen.clone_from(&c.resumen);
+                mia.permisos.clone_from(&c.permisos);
             }
         }
         HECHO
@@ -404,7 +419,7 @@ impl Mundo {
         };
         sala.listo = listo;
         let espera_al_anfitrion =
-            !sala.soy_anfitrion && sala.juego.as_ref().is_some_and(|j| !j.en_marcha);
+            !sala.soy_anfitrion && sala.juego.is_some() && sala.aloja.is_none();
         self.agenda
             .olvidar(|a| matches!(a, Accion::EmpiezaAnfitrion));
         if listo && espera_al_anfitrion {

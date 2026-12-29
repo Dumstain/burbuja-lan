@@ -1,17 +1,24 @@
 //! Estados listos por nombre: ya puestos, sin esperar a que pase nada.
 use crate::{
     agenda::Accion,
+    capsulas,
     datos::{
-        self, BRUNO, DIEGO, INES, MARISOL, MATEO, MAXIMILIANO, OTRA_MARISOL, OTRO_DIEGO, VALENTINA,
+        self, BRUNO, DIEGO, INES, MARISOL, MATEO, MAXIMILIANO, OTRA_MARISOL, OTRO_DIEGO, Persona,
+        VALENTINA,
     },
     mundo::Mundo,
 };
-use comun::api::{
-    Camino, Codigo, Conexion, Entrada, Enviada, Escudo, EstadoServidor, Fase, Invitacion, Motivo,
-    Origen, PasoEnviada, Presencia, Problema, Puerta, Suceso,
+use comun::{
+    Id,
+    api::{
+        Aloja, Camino, Codigo, Conexion, Enviada, Escudo, EstadoServidor, Fase, Invitacion, Motivo,
+        Oferta, Origen, PasoEnviada, Presencia, Problema, Puerta, Suceso,
+    },
 };
 
-pub const ESCENAS: [&str; 26] = [
+mod con_capsulas;
+
+pub const ESCENAS: [&str; 50] = [
     "nacer",
     "casa-sola",
     "casa",
@@ -36,8 +43,32 @@ pub const ESCENAS: [&str; 26] = [
     "sala-sin-nombre",
     "entrar-directo",
     "falta-capsula",
+    "alojar",
+    "alojar-mia",
+    "creando",
+    "creada",
+    "creada-por-pasos",
+    "alojo",
+    "oferta",
+    "comparto",
+    "comparto-vieja",
     "escudo",
     "escudo-pregunta",
+    "sin-capsulas",
+    "una-capsula",
+    "cinco-capsulas",
+    "ocho-capsulas",
+    "ocho-en-casa",
+    "ocho-en-uso",
+    "ocho-sin-juego",
+    "ocho-ajena",
+    "muchas-capsulas",
+    "por-compartir",
+    "por-compartir-vieja",
+    "oferta-servidor",
+    "oferta-reemplaza",
+    "oferta-tramposa",
+    "capsulas-tramposas",
 ];
 
 /// Ya elegí nombre y tengo juegos, pero todavía no tengo amigos.
@@ -47,7 +78,7 @@ fn casa_sola() -> Mundo {
     m.estado.ajustes.leyo_confianza = true;
     m.estado.red = Conexion::Lista;
     m.estado.juegos = datos::juegos();
-    m.estado.capsulas = datos::capsulas(false);
+    m.estado.capsulas = capsulas::de_siempre(false);
     m
 }
 
@@ -127,31 +158,105 @@ fn con_valentina() -> Mundo {
     m
 }
 
-/// Valentina ya dijo «a jugar», y su cápsula mete directo a quien la tenga.
-fn entrar_directo() -> Mundo {
-    let mut m = con_valentina();
-    let capsula = m.capsula_de_sala(&datos::clave(datos::JUEGO_DE_VALENTINA));
+/// Alguien ya aloja la partida. `lista`: se puede entrar.
+fn aloja(mut m: Mundo, quien: Id, lista: bool) -> Mundo {
     if let Some(sala) = &mut m.estado.sala {
-        sala.listo = true;
-        sala.gente
-            .iter_mut()
-            .for_each(|x| (x.listo, x.jugando) = (true, x.anfitrion));
-        sala.capsula = capsula;
-        if let Some(c) = &mut sala.capsula {
-            c.servidor = c.servidor.map(|_| EstadoServidor::Listo);
-        }
-        if let Some(j) = &mut sala.juego {
-            j.en_marcha = true;
+        sala.aloja = Some(Aloja { quien, lista });
+        sala.juego.iter_mut().for_each(|j| j.en_marcha = true);
+        for x in sala.gente.iter_mut().filter(|x| x.id == quien) {
+            x.jugando = lista;
         }
     }
     m
 }
 
-fn falta_capsula() -> Mundo {
-    let mut m = entrar_directo();
+/// Todos dijeron que están listos.
+fn listos(mut m: Mundo) -> Mundo {
+    if let Some(sala) = &mut m.estado.sala {
+        sala.listo = true;
+        sala.gente.iter_mut().for_each(|x| x.listo = true);
+    }
+    m
+}
+
+/// Valentina aloja, y su cápsula mete directo a quien la tenga.
+fn entrar_directo() -> Mundo {
+    let mut m = listos(aloja(con_valentina(), VALENTINA.id(), true));
+    let suya = datos::clave(datos::JUEGO_DE_VALENTINA);
+    if let Some(c) = m.estado.capsulas.iter().find(|c| c.id == suya).cloned() {
+        m.poner_en_sala(c);
+    }
     if let Some(c) = m.estado.sala.as_mut().and_then(|s| s.capsula.as_mut()) {
-        c.entrada = Entrada::FaltaCapsula;
+        c.servidor = Some(EstadoServidor::Listo);
+    }
+    m
+}
+
+/// La cápsula de la sala no es de las mías.
+fn sin_capsula(mut m: Mundo) -> Mundo {
+    if let Some(c) = &m.capsula {
         m.estado.capsulas.retain(|x| x.id != c.id);
+    }
+    m
+}
+
+/// Un juego que cualquiera puede alojar, con una cápsula de la comunidad que mete directo.
+fn con_canicas(mut m: Mundo) -> Mundo {
+    let capsula = capsulas::de_todos(false);
+    let mut mio = datos::juego(datos::JUEGO_DE_TODOS, Origen::Steam);
+    mio.capsula = Some(capsula.id.clone());
+    m.estado.juegos.insert(0, mio);
+    m.estado.capsulas.push(capsula.clone());
+    m.juego_de_sala(datos::JUEGO_DE_TODOS);
+    m.poner_en_sala(capsula);
+    m
+}
+
+/// En la burbuja de Valentina, con un juego que tengo y una cápsula incluida que no mete directo.
+fn con_carreras() -> Mundo {
+    let mut m = con_valentina();
+    m.juego_de_sala("Carrera Lunar");
+    if let Some(c) = m.estado.capsulas.iter().find(|c| c.incluida).cloned() {
+        m.poner_en_sala(c);
+    }
+    m
+}
+
+/// Soy invitado y alojo yo: los demás ya entraron.
+fn alojo() -> Mundo {
+    let m = con_canicas(con_valentina());
+    let yo = m.estado.yo.id;
+    let mut m = aloja(m, yo, true);
+    if let Some(sala) = &mut m.estado.sala {
+        sala.gente.iter_mut().for_each(|x| x.jugando = true);
+    }
+    m.abrir_juego();
+    m
+}
+
+/// Valentina me comparte la cápsula de su burbuja.
+fn me_ofrece(mut m: Mundo) -> Mundo {
+    let de = VALENTINA.id();
+    if let (Some(sala), Some(c)) = (&mut m.estado.sala, &m.capsula) {
+        sala.oferta = Some(Oferta {
+            de,
+            id: c.id.clone(),
+            nombre: c.nombre.clone(),
+            version: c.version.clone(),
+            tengo_otra: m.estado.capsulas.iter().any(|x| x.id == c.id),
+            apartada: false,
+        });
+    }
+    m.suceder(Suceso::Comparte(de));
+    m
+}
+
+/// La cápsula de mi burbuja la tienen dos y a Bruno le falta. `ofrecida`: ya toqué «Compartir con todos».
+fn la_tienen_dos(mut m: Mundo, ofrecida: bool, no_pueden: &[Persona]) -> Mundo {
+    if let Some(r) = m.reparto() {
+        r.ofrecida = ofrecida;
+        r.tienen = vec![MARISOL.id(), DIEGO.id()];
+        r.no_pueden = no_pueden.iter().map(|p| p.id()).collect();
     }
     m
 }
@@ -204,13 +309,12 @@ fn me_invita_valentina(m: &mut Mundo) {
 }
 
 fn jugando() -> Mundo {
-    let mut m = juego();
+    let m = juego();
+    let yo = m.estado.yo.id;
+    let mut m = aloja(m, yo, true);
     if let Some(sala) = &mut m.estado.sala {
         for x in &mut sala.gente {
             (x.listo, x.jugando) = (true, true);
-        }
-        if let Some(j) = &mut sala.juego {
-            j.en_marcha = true;
         }
     }
     m.abrir_juego();
@@ -358,10 +462,22 @@ pub(crate) fn montar(nombre: &str) -> Option<Mundo> {
         "sin-nombre" => sin_nombre(),
         "sala-sin-nombre" => sala_sin_nombre(),
         "entrar-directo" => entrar_directo(),
-        "falta-capsula" => falta_capsula(),
+        "falta-capsula" => sin_capsula(entrar_directo()),
+        // Nadie aloja: en la burbuja de Valentina, y en la mía.
+        "alojar" => con_canicas(con_valentina()),
+        "alojar-mia" => con_canicas(sala()),
+        // En mi burbuja aloja Marisol, y su juego todavía no contesta.
+        "creando" => aloja(con_canicas(sala()), MARISOL.id(), false),
+        // En la de Valentina aloja Mateo, y ya se puede entrar: con la cápsula, o siguiendo los pasos.
+        "creada" => aloja(con_canicas(con_valentina()), MATEO.id(), true),
+        "creada-por-pasos" => aloja(con_carreras(), MATEO.id(), true),
+        "alojo" => alojo(),
+        "oferta" => me_ofrece(sin_capsula(con_canicas(con_valentina()))),
+        "comparto" => la_tienen_dos(con_canicas(sala()), true, &[]),
+        "comparto-vieja" => la_tienen_dos(con_canicas(sala()), true, &[BRUNO]),
         "escudo" => escudo(),
         "escudo-pregunta" => escudo_pregunta(),
-        _ => return None,
+        _ => return con_capsulas::montar(nombre),
     };
     Some(m)
 }

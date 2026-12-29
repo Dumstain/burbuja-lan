@@ -1,11 +1,14 @@
-use super::*;
-use comun::api::Conexion;
+//! Con los puentes y los directorios de verdad. Necesitan internet y se piden a mano: `cargo test -p red -- --ignored --nocapture`.
+use super::{nuestro::abrir_cable, *};
+use crate::{
+    directorio::{Directorio, semana},
+    puentes::{DIRECTORIO, PUENTE},
+};
+use std::time::Instant;
 
-/// Con los puentes y el directorio de verdad. Necesita internet: `cargo test -p red -- --ignored --nocapture`.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "usa internet"]
 async fn con_los_puentes_publicos() {
-    let espera = Duration::from_secs(60);
     let (la, lb) = (Llave::nueva(), Llave::nueva());
     let abrir = async |l: &Llave, otro: &Llave| {
         let o = OpcionesPuerta::nuevas(
@@ -15,58 +18,62 @@ async fn con_los_puentes_publicos() {
         );
         Puerta::abrir(o).await.unwrap()
     };
-    let ahora = std::time::Instant::now();
+    let ahora = Instant::now();
     let (a, b) = (abrir(&la, &lb).await, abrir(&lb, &la).await);
-    for p in [&a, &b] {
-        tokio::time::timeout(espera, p.conexion().wait_for(|c| *c == Conexion::Lista))
-            .await
-            .unwrap()
-            .unwrap();
-    }
+    lista(&a).await;
+    lista(&b).await;
     println!("las dos puertas listas en {:?}", ahora.elapsed());
     let numero = b.mi_numero().await;
-    let ahora = std::time::Instant::now();
-    let hallado = tokio::time::timeout(espera, async {
-        loop {
-            match a.buscar_numero(numero).await {
-                Ok(id) => return id,
-                Err(e) => println!("todavía no: {e:?}"),
-            }
-            tokio::time::sleep(Duration::from_secs(2)).await;
-        }
+    let ahora = Instant::now();
+    hasta("el número está en el directorio", async || {
+        a.buscar_numero(numero).await == Ok(lb.id())
     })
-    .await
-    .unwrap();
-    assert_eq!(hallado, lb.id());
+    .await;
     println!("número encontrado en {:?}", ahora.elapsed());
-    let ahora = std::time::Instant::now();
-    let (ha, hb) = tokio::time::timeout(espera, async {
-        tokio::join!(a.llamar(hallado), b.contestar())
-    })
-    .await
-    .unwrap();
-    let (ha, hb) = (ha.unwrap(), hb.unwrap());
+    let ahora = Instant::now();
+    hilo_entre(&a, &b).await;
     println!("amigo llamado en {:?}", ahora.elapsed());
+    por_puente(Puentes::Publicos).await;
+}
 
-    // Con la IP oculta: así no hay que abrir puertos en la PC donde se prueba.
-    let opciones = || OpcionesCable {
-        ocultar_ip: true,
-        ..OpcionesCable::default()
-    };
-    let (ca, cb) = (
-        Cable::abrir(opciones()).await.unwrap(),
-        Cable::abrir(opciones()).await.unwrap(),
-    );
-    ha.mandar(&ca.senas().await.unwrap()).await.unwrap();
-    hb.mandar(&cb.senas().await.unwrap()).await.unwrap();
-    let (sa, sb): (Senas, Senas) = (hb.recibir().await.unwrap(), ha.recibir().await.unwrap());
+/// ¿Contesta la máquina de Burbuja, y en cuántos milisegundos? Es lo que usa el programa, sin los de n0 detrás:
+/// `cargo test -p red -- --ignored --nocapture el_faro_de_burbuja`. Otro faro se mira con `examples/faro.rs`.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "usa internet, y que esté encendida"]
+async fn el_faro_de_burbuja() {
+    let ahora = Instant::now();
+    let contesta = Puentes::Publicos.nuestro_puente().await.is_some();
+    assert!(contesta, "{PUENTE} no contesta");
+    println!("{PUENTE} contesta en {:?}", ahora.elapsed());
+    let solo_el = Puentes::de_ajuste(Some(PUENTE)).unwrap();
+    por_puente(solo_el.clone()).await;
+
+    let quien = Llave::nueva();
+    let mut o = OpcionesPuerta::nuevas(quien.clone(), solo_el, HashSet::new());
+    o.anunciar_numero = false;
+    let ahora = Instant::now();
+    let p = Puerta::abrir(o).await.unwrap();
+    lista(&p).await;
+    println!("una puerta, lista en {:?}", ahora.elapsed());
+    let d = Directorio::nuevo(p.extremo(), DIRECTORIO, None).unwrap();
+    let numero = p.mi_numero().await;
+    let ahora = Instant::now();
+    assert_eq!(d.publicar(numero, &quien.id()).await, Ok(()));
+    println!("{DIRECTORIO} apunta un número en {:?}", ahora.elapsed());
+    let ahora = Instant::now();
+    assert_eq!(d.buscar_en(semana(), numero).await, Ok(quien.id()));
+    println!("y lo encuentra en {:?}", ahora.elapsed());
+}
+
+/// Dos cables con la IP oculta: así no hay que abrir puertos en la PC donde se prueba.
+async fn por_puente(puentes: Puentes) {
+    let ahora = Instant::now();
+    let (ca, sa) = abrir_cable(puentes.clone(), true).await;
+    println!("cable listo en {:?}", ahora.elapsed());
+    let (cb, sb) = abrir_cable(puentes, true).await;
     ca.permitir(&sb);
     cb.permitir(&sa);
-    let (ea, eb) = tokio::time::timeout(espera, async {
-        tokio::join!(ca.llamar(&sb), cb.contestar())
-    })
-    .await
-    .unwrap();
+    let (ea, eb) = pronto(async { tokio::join!(ca.llamar(&sb), cb.contestar()) }).await;
     let (ea, eb) = (ea.unwrap(), eb.unwrap());
     println!(
         "cables enlazados; ida y vuelta {:?}",
@@ -79,9 +86,6 @@ async fn con_los_puentes_publicos() {
             .await
             .is_ok() as u32;
     }
-    println!(
-        "por el puente público: {:?}, llegaron {llegaron} de 50",
-        ea.vista()
-    );
+    println!("por el puente: {:?}, llegaron {llegaron} de 50", ea.vista());
     assert!(llegaron > 40);
 }

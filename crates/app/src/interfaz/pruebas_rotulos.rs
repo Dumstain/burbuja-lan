@@ -91,7 +91,7 @@ fn ningun_nombre_se_arrima_a_la_palomita_de_otra_persona() {
             let cortados = m.pintado.iter().filter(|p| p.1).count();
             assert_eq!(cortados, 0, "{medida:?}");
             let burbujas = m.burbujas();
-            let (p, d) = burbujas.iter().find(|b| b.0.listo).unwrap();
+            let (p, d) = burbujas.iter().find(|b| b.0.insignia.is_some()).unwrap();
             let palomita = d.meta + Vec2::angled(-0.72) * d.meta_r * 0.96;
             let lado = (d.meta_r * 0.52).clamp(20., 32.);
             let palomita = Rect::from_center_size(palomita, vec2(lado + 2. * AIRE, lado));

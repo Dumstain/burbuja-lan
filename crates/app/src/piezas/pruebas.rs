@@ -6,12 +6,15 @@ use eframe::egui::{
 };
 use std::{cell::Cell, sync::Arc};
 
+mod botones;
 mod hojas;
+mod partes;
 
-/// Una ventana de 1180×760 sin gráficos.
+/// Una ventana sin gráficos.
 struct Mesa {
     ctx: Context,
     t: f64,
+    medida: Vec2,
     quieto: bool,
 }
 
@@ -23,6 +26,7 @@ impl Mesa {
         Mesa {
             ctx,
             t: 0.,
+            medida: vec2(1180., 760.),
             quieto: false,
         }
     }
@@ -41,7 +45,7 @@ impl Mesa {
         }
         .poner(&self.ctx);
         let entrada = RawInput {
-            screen_rect: Some(Rect::from_min_size(pos2(0., 0.), vec2(1180., 760.))),
+            screen_rect: Some(Rect::from_min_size(pos2(0., 0.), self.medida)),
             time: Some(self.t),
             events: eventos,
             focused: true,
@@ -289,7 +293,7 @@ fn un_aviso_con_accion_espera_la_respuesta() {
     let oferta = Oferta {
         icono: Icono::Atencion,
         texto: "Quedó algo puesto y hace falta que alguien diga qué hacer con ello.".into(),
-        boton: Some("Quitarla"),
+        boton: Some("Quitarla".into()),
         cerrar: "Cerrar",
     };
     for (toca, espera) in [("Quitarla", true), ("Cerrar", false)] {
@@ -379,8 +383,12 @@ fn un_aviso_que_cuenta_como_va_no_se_mueve() {
 fn la_visita_contesta_y_sus_botones_caben_en_la_tarjeta() {
     let suyo = Some("4539 1488 0343 6467");
     let nota = Some("Ya tienes a otra persona con ese nombre.");
+    let comparte = "Lucía te comparte la cápsula de «Torneo de Canicas».";
+    let confianza = Some("Solo acéptala de alguien de confianza.");
     for (angosta, frase, numero, nota) in [
         (false, "Lucía quiere entrar", None, None),
+        (false, comparte, None, confianza),
+        (true, comparte, None, confianza),
         (
             false,
             "Alguien con un nombre muy largo quiere entrar",
@@ -410,6 +418,7 @@ fn la_visita_contesta_y_sus_botones_caben_en_la_tarjeta() {
                 frase,
                 numero,
                 nota,
+                encima: (frase == comparte).then_some(&capsula::Adentro::Nada),
                 si: "Dejar pasar",
                 no: "Ahora no",
                 angosta,
@@ -436,6 +445,32 @@ fn la_visita_contesta_y_sus_botones_caben_en_la_tarjeta() {
         assert_eq!(r.take(), Some(RespuestaVisita::Si));
         m.tocar(no.center(), pinta);
         assert_eq!(r.take(), Some(RespuestaVisita::No));
+    }
+}
+
+/// Lo que se asoma cuenta en lo que mide, para que quien la acomoda no la ponga encima de nadie. En la angosta no cabe.
+#[test]
+fn la_capsula_que_se_asoma_cuenta_en_la_medida_de_la_visita() {
+    let mut m = Mesa::nueva();
+    for (angosta, espera) in [(false, 44. + 35. - 18.), (true, 0.)] {
+        m.pasar(0.1, |ui| {
+            let mide = |encima| {
+                let v = Visita {
+                    id: Id::unique("visita"),
+                    frase: "Lucía comparte la cápsula Torneo de Canicas",
+                    numero: None,
+                    nota: None,
+                    encima,
+                    si: "Ver",
+                    no: "Ahora no",
+                    angosta,
+                    leida: true,
+                };
+                v.medida(ui)
+            };
+            let crece = mide(Some(&capsula::Adentro::Nada)) - mide(None);
+            assert_eq!(crece, vec2(0., espera), "{angosta}");
+        });
     }
 }
 
@@ -509,15 +544,13 @@ fn doscientas_letras_caben_en_un_dicho() {
 }
 
 #[test]
-fn un_detalle_largo_ocupa_dos_renglones_y_completo_se_lee_encima() {
+fn un_detalle_largo_se_corta_y_completo_se_lee_encima() {
     let largo = "palabras y más palabras ".repeat(20);
     let mut m = Mesa::nueva();
-    let alto = Cell::new(0.);
     let pinta = |ui: &mut Ui| {
-        let r = Renglon::icono(Icono::Mando, "Juego")
+        Renglon::icono(Icono::Mando, "Juego")
             .detalle(&largo)
-            .largo();
-        alto.set(r.ver(ui).rect.height());
+            .ver(ui);
     };
     let textos = |sale: &FullOutput| -> Vec<(usize, bool)> {
         let de = |s: &epaint::ClippedShape| match &s.shape {
@@ -527,20 +560,12 @@ fn un_detalle_largo_ocupa_dos_renglones_y_completo_se_lee_encima() {
         sale.shapes.iter().filter_map(de).collect()
     };
     let sale = m.cuadro(vec![], 0.01, pinta);
-    assert!(textos(&sale).contains(&(2, true)) && alto.get() > Renglon::ALTO);
+    assert!(textos(&sale).contains(&(1, true)));
     m.cuadro(vec![Event::PointerMoved(pos2(200., 30.))], 0.1, pinta);
     m.pasar(1.5, pinta);
     let sale = m.cuadro(vec![], 0.01, pinta);
-    let entero = textos(&sale).into_iter().find(|t| t.0 > 2);
+    let entero = textos(&sale).into_iter().find(|t| t.0 > 1);
     assert_eq!(entero.map(|t| t.1), Some(false));
-    // Si el nombre no cabe, sale completo y el detalle cede su segundo renglón.
-    let nombre = "palabra ".repeat(20);
-    let sale = m.cuadro(vec![], 0.01, |ui| {
-        let r = Renglon::icono(Icono::Mando, &nombre).detalle(&largo);
-        r.largo().ver(ui);
-    });
-    let v = textos(&sale);
-    assert!(v.contains(&(2, false)) && v.contains(&(1, true)), "{v:?}");
 }
 
 #[test]

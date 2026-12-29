@@ -1,5 +1,5 @@
 """La máquina desechable puesta como la PC de una casa, y las cosas de mentira de la prueba: el juego y los enlaces."""
-import base64, ctypes, os, shutil, sys, time
+import base64, ctypes, os, shutil, sys, time, winreg
 from ctypes import byref, sizeof, wintypes as w
 from pathlib import Path
 
@@ -9,7 +9,7 @@ from ventana_comun import esperar
 
 from windows.ojos import mundo
 from windows.puesto import HKLM, inventario
-from windows.sistema import PV, clave, correr, k32, procesos, ps, u32, ventanas
+from windows.sistema import NoEsta, PV, Proceso, Ventana, abrir_sin_permisos, clave, correr, k32, procesos, ps, u32, ventanas
 
 JUEGO, PUERTO = "Carrera Lunar", 47777
 DEL_JUEGO = Path(r"C:\Juegos\Carrera Lunar\CarreraLunar.exe")
@@ -74,6 +74,31 @@ def area_libre():
     r = w.RECT()
     u32.SystemParametersInfoW(0x30, 0, byref(r), 0)
     return r.left, r.top, r.right, r.bottom
+
+
+def explorador():
+    """El proceso de la barra de tareas."""
+    h = u32.FindWindowW("Shell_TrayWnd", None)
+    return Proceso(Ventana(h).pid) if h else None
+
+
+def explorador_de_casa():
+    """Aquí el Explorador corre como administrador, y con él todo lo que abre. Lo cambia por uno sin esos permisos, como el de cualquier
+    PC. No basta con abrir así solo a Burbuja: Windows no deja que quien no los tiene le hable a quien sí, y se queda sin botón en la barra.
+    La primera vez se cierra solo a los dos segundos, así que se abre hasta que se quede. Con él ya no sale Win+R."""
+    if (e := explorador()) and e.elevado() is False:
+        return
+    with winreg.OpenKey(HKLM, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon", 0, winreg.KEY_SET_VALUE) as k:
+        winreg.SetValueEx(k, "AutoRestartShell", 0, winreg.REG_DWORD, 0)  # que Windows no abra otro con permisos
+    for _ in range(4):
+        for pid, n in procesos():
+            if n.lower() == "explorer.exe":
+                Proceso(pid).matar()
+        esperar(lambda: not explorador(), 10)
+        abrir_sin_permisos(Path(os.environ["SystemRoot"]) / "explorer.exe")
+        if esperar(explorador, 20) and not esperar(lambda: not explorador(), 8) and explorador().elevado() is False:
+            return
+    raise NoEsta("el Explorador no se quedó abierto sin permisos de administrador")
 
 
 # --- El juego ---

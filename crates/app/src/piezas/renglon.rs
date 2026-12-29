@@ -1,10 +1,10 @@
 //! Un renglón de lista: cara, nombre, detalle y una acción a la derecha.
-use super::{Cara, Imagen, Toque, cara, estampa, parrafo, poner};
+use super::{Cara, Imagen, Toque, cara, estampa, parrafo, poner, renglon_de};
 use crate::{
     iconos::{self, Icono, TRAZO},
-    letra::{Peso, trabajo},
-    tema::{Estilo, con, letra, mezclar},
-    vidrio::{Sombra, Vidrio},
+    letra::Peso,
+    tema::{Estilo, con, letra},
+    vidrio::Vidrio,
 };
 use eframe::egui::{
     Align, Align2, Color32, Id, Layout, Painter, Pos2, Rect, Response, Role, Sense, Ui, UiBuilder,
@@ -18,16 +18,12 @@ enum Figura {
     Icono(Icono),
     /// La portada de un juego, en redondo.
     Portada(Imagen),
-    /// La misma, dentro de una cápsula de vidrio.
-    Capsula(Imagen),
 }
 
 pub struct Renglon<'a> {
     figura: Figura,
     nombre: &'a str,
     detalle: Option<(&'a str, Option<Color32>)>,
-    /// El nombre o el detalle, el que lo necesite, ocupa hasta dos renglones.
-    largo: bool,
     tocable: bool,
     id: Option<Id>,
 }
@@ -40,7 +36,6 @@ impl<'a> Renglon<'a> {
             figura,
             nombre,
             detalle: None,
-            largo: false,
             tocable: false,
             id: None,
         }
@@ -58,13 +53,7 @@ impl<'a> Renglon<'a> {
             ..self
         }
     }
-    /// Como [`Renglon::portada`], metida en una cápsula.
-    pub fn en_capsula(self, imagen: Option<Imagen>) -> Self {
-        Renglon {
-            figura: imagen.map_or(self.figura, Figura::Capsula),
-            ..self
-        }
-    }
+    /// Lo que no cabe se lee completo al pasar encima.
     pub fn detalle(self, texto: &'a str) -> Self {
         Renglon {
             detalle: Some((texto, None)),
@@ -74,13 +63,6 @@ impl<'a> Renglon<'a> {
     pub fn detalle_de(self, texto: &'a str, color: Color32) -> Self {
         Renglon {
             detalle: Some((texto, Some(color))),
-            ..self
-        }
-    }
-    /// Para un nombre o un detalle que pasan de un renglón. Lo que ni así cabe del detalle se lee completo al pasar encima.
-    pub fn largo(self) -> Self {
-        Renglon {
-            largo: true,
             ..self
         }
     }
@@ -105,12 +87,7 @@ impl<'a> Renglon<'a> {
     /// Con algo a la derecha: un botón, un interruptor, una palabra.
     pub fn con(self, ui: &mut Ui, accion: impl FnOnce(&mut Ui)) -> Response {
         let e = Estilo::de(ui.ctx());
-        let (renglones, crece) = if self.largo {
-            (2, (letra::DETALLE * 1.35).round())
-        } else {
-            (1, 0.)
-        };
-        let mide = vec2(ui.available_width(), Self::ALTO + crece);
+        let mide = vec2(ui.available_width(), Self::ALTO);
         let (hueco, base) = ui.allocate_exact_size(mide, Sense::hover());
         // El resalte sale 10 a cada lado para que la cara quede alineada con el título de la hoja.
         let caja = hueco.expand2(vec2(10., 0.));
@@ -151,14 +128,8 @@ impl<'a> Renglon<'a> {
             pos2(hueco.left() + 26., hueco.center().y),
         );
         let x = hueco.left() + 52. + 14.;
-        let ancho = (fin - x).max(0.);
-        let fuente = Peso::Normal.id(letra::NOMBRE);
-        let nombre = p.layout_job(trabajo(self.nombre, fuente, e.c.tinta, ancho, renglones));
-        // El nombre completo vale más que el segundo renglón del detalle.
-        let (renglones, baja) = match nombre.rows.len() {
-            0 | 1 => (renglones, 0.),
-            _ => (1, nombre.size().y / 4.),
-        };
+        let renglon = |dice, talla, color| renglon_de(p, dice, Peso::Normal, talla, color, fin - x);
+        let nombre = renglon(self.nombre, letra::NOMBRE, e.c.tinta);
         let mut cortado = None;
         match self.detalle {
             None => {
@@ -173,13 +144,11 @@ impl<'a> Renglon<'a> {
             }
             Some((d, color)) => {
                 let color = color.unwrap_or(e.c.suave);
-                let fuente = Peso::Normal.id(letra::DETALLE);
-                let g = p.layout_job(trabajo(d, fuente, color, ancho, renglones));
+                let g = renglon(d, letra::DETALLE, color);
                 cortado = g.elided.then_some(d);
-                let sube = if g.rows.len() > 1 { crece / 2. } else { 0. };
                 poner(
                     p,
-                    pos2(x, hueco.center().y - 10.5 - sube),
+                    pos2(x, hueco.center().y - 10.5),
                     Align2::LEFT_CENTER,
                     nombre,
                     letra::NOMBRE,
@@ -187,7 +156,7 @@ impl<'a> Renglon<'a> {
                 );
                 poner(
                     p,
-                    pos2(x, hueco.center().y + 13.5 + baja),
+                    pos2(x, hueco.center().y + 13.5),
                     Align2::LEFT_CENTER,
                     g,
                     letra::DETALLE,
@@ -225,7 +194,6 @@ fn pintar_figura(p: &Painter, e: &Estilo, figura: Figura, centro: Pos2) {
             }
             .pintar(p, &e.vidriera, caja);
         }
-        Figura::Capsula(imagen) => capsula(p, e, centro, imagen),
     }
 }
 
@@ -234,35 +202,4 @@ fn disco(e: &Estilo) -> Vidrio {
         filo: (1., e.c.linea),
         ..Vidrio::liso(26., e.c.bruma)
     }
-}
-
-/// Una cápsula de vidrio con la portada adentro: se ve el canto alrededor y la luz de arriba por encima.
-fn capsula(p: &Painter, e: &Estilo, centro: Pos2, imagen: Imagen) {
-    const MIDE: Vec2 = vec2(42., 58.);
-    let caja = Rect::from_center_size(centro, MIDE);
-    let blanco = |a| con(Color32::WHITE, a);
-    let radio = MIDE.x / 2.;
-    Vidrio {
-        linea: (0., 1., con(e.c.honda, 0.35)),
-        sombras: [
-            Sombra::nueva(con(e.c.honda, 0.28), 2., 7.),
-            Sombra::NO,
-            Sombra::NO,
-        ],
-        ..Vidrio::liso(radio, mezclar(e.c.clara, Color32::WHITE, 0.5))
-    }
-    .pintar(p, &e.vidriera, caja);
-    estampa(p, caja.shrink(4.), radio - 4., imagen);
-    Vidrio {
-        paradas: [
-            (0., blanco(0.55)),
-            (0.30, blanco(0.10)),
-            (0.60, blanco(0.)),
-            (1., blanco(0.30)),
-        ],
-        filo: (1.5, blanco(0.8)),
-        reflejo: 0.7,
-        ..Vidrio::liso(radio, Color32::TRANSPARENT)
-    }
-    .pintar(p, &e.vidriera, caja);
 }

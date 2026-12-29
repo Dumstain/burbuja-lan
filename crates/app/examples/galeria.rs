@@ -23,13 +23,15 @@ fn main() -> anyhow::Result<()> {
     if filtro == "video" {
         return filmar(&carpeta.join("hoja.mp4"));
     }
-    let paginas: [(&str, Vec2, Dibujo); 6] = [
+    let paginas: [(&str, Vec2, Dibujo); 8] = [
         ("botones", vec2(1180., 760.), botones),
         ("elegir", vec2(1180., 760.), elegir),
         ("hoja", vec2(1180., 760.), hoja),
         ("iconos", vec2(1180., 560.), iconos_),
         ("letra", vec2(1180., 700.), letras),
         ("minima", vec2(900., 600.), hoja),
+        ("partes", vec2(1180., 760.), partes),
+        ("partes-minima", vec2(900., 600.), partes),
     ];
     for (nombre, medida, pagina) in paginas {
         for (noche, luz) in [(0., "dia"), (1., "noche")] {
@@ -114,7 +116,7 @@ fn preparar(
     }
     // Un cuadro en vacío para que las burbujas existan antes de ponerles cara.
     e.cuadro(0., |ui, fondo| {
-        if std::ptr::fn_addr_eq(pagina, hoja as Dibujo) {
+        if [hoja as Dibujo, partes].map(|p| std::ptr::fn_addr_eq(pagina, p)) != [false; 2] {
             poblar(fondo);
             fondo.pintar(ui, &Estilo::de(ui.ctx()).c, false, 0.);
         }
@@ -198,6 +200,7 @@ fn botones(ui: &mut Ui, _: &Fondo, m: &mut Memoria) {
         mota(ui, x + 4., 22., nombre);
         for f in [
             "gel", "chico", "blanco", "peligro", "icono", "gema", "cara", "lado", "redondo",
+            "suelto",
         ] {
             fingir(ui.ctx(), id(f, i), que);
         }
@@ -238,6 +241,10 @@ fn botones(ui: &mut Ui, _: &Fondo, m: &mut Memoria) {
             en(x + 160., 286., 44., 44.),
             Redondo::nuevo("Cerrar", Icono::Cerrar).id(id("redondo", i)),
         );
+        ui.place(
+            en(x, 430., 265., 28.),
+            Suelto::nuevo("Quitar de esta PC", Icono::Basura).id(id("suelto", i)),
+        );
         Lateral::nuevo("Juegos", Adorno::Icono(Icono::Mando))
             .id(id("lado", i))
             .en(ui, pos2(x, 390.), Lado::Izquierda, 260.);
@@ -245,24 +252,24 @@ fn botones(ui: &mut Ui, _: &Fondo, m: &mut Memoria) {
             .id(id("lado", i).with("d"))
             .en(ui, pos2(x + 262., 390.), Lado::Derecha, 100.);
     }
-    mota(ui, 34., 452., "apagados y textos largos");
+    mota(ui, 34., 486., "apagados y textos largos");
     ui.place(
-        Rect::from_min_size(pos2(30., 470.), vec2(312., 66.)),
+        Rect::from_min_size(pos2(30., 504.), vec2(312., 66.)),
         Gel::nuevo("Esperando el juego").activo(false),
     );
     ui.place(
-        Rect::from_min_size(pos2(360., 470.), vec2(400., 66.)),
-        Gel::nuevo("Jugar Reinos de Arena II: Definitive Edition").ancho(312., 400.),
+        Rect::from_min_size(pos2(360., 504.), vec2(400., 66.)),
+        Gel::nuevo("Abrir Reinos de Arena II: Definitive Edition").ancho(312., 400.),
     );
     ui.place(
-        Rect::from_min_size(pos2(780., 478.), vec2(140., 50.)),
+        Rect::from_min_size(pos2(780., 512.), vec2(140., 50.)),
         Gel::chico("Agregar").activo(false),
     );
     ui.place(
-        Rect::from_min_size(pos2(930., 479.), vec2(120., 48.)),
+        Rect::from_min_size(pos2(930., 513.), vec2(120., 48.)),
         Blanco::nuevo("Invitado").activo(false),
     );
-    mota(ui, 34., 580., "todas las gemas");
+    mota(ui, 34., 604., "todas las gemas");
     for (i, ic) in [
         Icono::Puerta,
         Icono::Escudo,
@@ -283,7 +290,7 @@ fn botones(ui: &mut Ui, _: &Fondo, m: &mut Memoria) {
     .enumerate()
     {
         ui.place(
-            Rect::from_min_size(pos2(30. + 78. * i as f32, 610.), Vec2::splat(56.)),
+            Rect::from_min_size(pos2(30. + 78. * i as f32, 632.), Vec2::splat(56.)),
             Gema::nueva("", Adorno::Icono(ic)),
         );
     }
@@ -409,7 +416,7 @@ fn casa(ui: &mut Ui, fondo: &Fondo, m: &mut Memoria) {
         ui,
         Lateral::nuevo("Tú", Adorno::Cara(Cara::nueva(m.caras[0].id()))),
     );
-    o.centro(ui, Gel::nuevo("Abrir mi burbuja"), None);
+    o.centro(ui, Gel::nuevo("Abrir mi burbuja"), None, None);
     o.derecha(ui, Lateral::nuevo("Juegos", Adorno::Icono(Icono::Mando)));
 }
 
@@ -445,9 +452,9 @@ fn hoja(ui: &mut Ui, fondo: &Fondo, m: &mut Memoria) {
         |_| Pagina {
             titulo: "Invitar".into(),
             cerrar: "Cerrar".into(),
-            sin_techo: false,
+            ..Pagina::default()
         },
-        |ui, _| {
+        |ui, _, _| {
             lista(ui, |ui| renglones(ui, m));
             let c = Estilo::de(ui.ctx()).c;
             ui.add_space(6.);
@@ -463,6 +470,42 @@ fn hoja(ui: &mut Ui, fondo: &Fondo, m: &mut Memoria) {
                 letra::DETALLE,
                 c.suave,
             );
+        },
+    );
+    m.hojas = hojas;
+    cubrir(ui);
+}
+
+/// Lo que una hoja puede llevar de más: flecha para volver, botones que no se desplazan, y un final que hay que ver.
+fn partes(ui: &mut Ui, fondo: &Fondo, m: &mut Memoria) {
+    casa(ui, fondo, m);
+    let ctx = ui.ctx().clone();
+    match m.cuadro {
+        4 => m.hojas.abrir(&ctx, 0, Rect::ZERO),
+        5 => m.hojas.preguntar(&ctx, 1),
+        _ => {}
+    }
+    let mut hojas = std::mem::take(&mut m.hojas);
+    hojas.mostrar(
+        &ctx,
+        |_| Pagina {
+            titulo: "Invitar".into(),
+            cerrar: "Cerrar".into(),
+            pie: Some(BOTONES),
+            volver: Some("Volver".into()),
+            hasta_el_final: Some("Ver a todos".into()),
+            ..Pagina::default()
+        },
+        |ui, _, parte| match parte {
+            Parte::Cabeza => {}
+            Parte::Cuerpo => {
+                lista(ui, |ui| renglones(ui, m));
+                lista(ui, |ui| renglones(ui, m));
+            }
+            Parte::Pie { visto } => {
+                ui.add(Gel::chico("Invitar").activo(visto));
+                ui.add(Blanco::nuevo("Ahora no"));
+            }
         },
     );
     m.hojas = hojas;

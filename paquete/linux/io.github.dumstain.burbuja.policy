@@ -16,7 +16,7 @@
       <!-- Se recuerda unos minutos: abrir otra burbuja enseguida no vuelve a preguntar. -->
       <allow_active>auth_admin_keep</allow_active>
     </defaults>
-    <!-- Solo para `burbuja --adaptador`, el ayudante, que desconfía de todo lo que le llega. -->
+    <!-- Solo para el ayudante, que desconfía de todo lo que le llega. -->
     <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/burbuja</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">--adaptador</annotate>
   </action>

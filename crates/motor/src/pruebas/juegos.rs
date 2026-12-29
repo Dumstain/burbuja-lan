@@ -325,6 +325,197 @@ fn mi_lista_de_juegos() {
     );
 }
 
+/// Una cápsula que dice así cuál es su juego.
+fn capsula_de(id: &str, juego: &str) -> Carpeta {
+    let carpeta = Carpeta::nueva(id);
+    let ficha = format!(
+        "format = 1\nid = \"{id}\"\nname = \"{id}\"\nauthor = \"yo\"\nversion = \"1\"\nlicense = \"MIT\"\n\
+         kind = \"recipe\"\n[summary]\nes = \"Prueba\"\n[game]\n{juego}"
+    );
+    std::fs::write(carpeta.ruta().join("capsule.toml"), ficha).unwrap();
+    carpeta
+}
+
+/// A cada cápsula se le dice si me falta su juego, desde que se mira. Dos del mismo emulador no se quitan el suyo, aunque solo una
+/// traiga su número de Steam.
+#[test]
+fn a_que_capsula_le_falta_su_juego() {
+    let ana = con_juegos(
+        "Ana",
+        &[
+            ("Emulador", "Emula.exe", Some(77)),
+            ("Blur", "BLUR.EXE", None),
+        ],
+    );
+    for (id, juego, falta) in [
+        (
+            "emula-carreras",
+            "steam = [77]\nexecutables = [\"emula.exe\"]",
+            false,
+        ),
+        ("emula-peleas", "executables = [\"emula.exe\"]", false),
+        ("nada-dice", "", false),
+        ("no-lo-tengo", "executables = [\"otro.exe\"]", true),
+        ("tampoco", "steam = [78]", true),
+    ] {
+        let carpeta = capsula_de(id, juego);
+        let mirada = ana.pedir(Orden::MirarCapsula(carpeta.ruta().into()));
+        let Ok(Respuesta::Capsula { capsula, .. }) = mirada else {
+            panic!("{id}: {mirada:?}")
+        };
+        assert_eq!(capsula.falta_juego, falta, "{id}, sin instalar");
+        ana.bien(Orden::InstalarCapsula(carpeta.ruta().into()));
+    }
+    let les_falta = || {
+        let e = ana.estado();
+        let falta = e.capsulas.iter().filter(|c| c.falta_juego);
+        falta.map(|c| c.id.clone()).collect::<Vec<_>>()
+    };
+    let (sin, incluidas) = (
+        ["no-lo-tengo", "tampoco"],
+        ["cod4", "left-4-dead-2", "minecraft-java", "warcraft-iii"],
+    );
+    assert_eq!(les_falta(), [&sin[..], &incluidas].concat());
+    // Con cada juego que llega o que se quita, se sabe al momento.
+    ana.bien(Orden::AgregarJuego {
+        programa: "C:/y/Otro.exe".into(),
+        nombre: Some("Cualquiera".into()),
+        linea: None,
+    });
+    assert_eq!(les_falta(), [&sin[1..], &incluidas].concat());
+    ana.bien(Orden::OlvidarJuego("falso:Emulador".into()));
+    let sin_emulador = ["emula-carreras", "emula-peleas", "tampoco"];
+    assert_eq!(les_falta(), [&sin_emulador[..], &incluidas].concat());
+}
+
+fn usar(n: &Nodo, id: &str) {
+    n.bien(Orden::UsarCapsula {
+        id: id.into(),
+        programa: None,
+    });
+}
+fn puesta(n: &Nodo) -> Option<String> {
+    n.estado().sala.as_ref()?.capsula.clone().map(|c| c.id)
+}
+/// El juego de la sala es ese de los suyos.
+#[track_caller]
+fn es_el_suyo(n: &Nodo, cual: Option<&str>) {
+    n.espera(&format!("que sea {cual:?}"), |_| {
+        puesto(n).is_some_and(|j| j.mio.as_deref() == cual)
+    });
+}
+
+/// Con usarla basta: se pone mi juego, aunque no se llame como ella, y cada quien encuentra el suyo.
+#[test]
+fn usar_una_capsula_pone_su_juego() {
+    let ana = con_juegos(
+        "Ana",
+        &[("Otro", "otro.exe", None), ("El de Ana", "Emula.exe", None)],
+    );
+    let beto = con_juegos(
+        "Beto",
+        &[
+            ("El de Beto", "emula-qt", None),
+            ("Guerra", "x.exe", Some(7940)),
+        ],
+    );
+    let caro = con_juegos("Caro", &[("El de Caro", "EMULA.EXE", None)]);
+    let c = capsula_de("cubos", "executables = [\"Emula.exe\", \"emula-qt\"]");
+    for n in [&ana, &beto] {
+        n.instalar(c.ruta());
+    }
+    sala_de(&[&ana, &beto, &caro]);
+    usar(&ana, "cubos");
+    es_el_suyo(&ana, Some("falso:El de Ana"));
+    assert_eq!(cual(&ana).as_deref(), Some("El de Ana"));
+    es_el_suyo(&caro, Some("falso:El de Caro"));
+    // En su sistema el programa se llama distinto: lo dice la cápsula, que también tiene.
+    es_el_suyo(&beto, Some("falso:El de Beto"));
+
+    // Había elegido otro: con la cápsula se cambia.
+    ana.bien(Orden::ElegirJuego("falso:Otro".into()));
+    assert_eq!(puesta(&ana), None);
+    usar(&ana, "cubos");
+    es_el_suyo(&ana, Some("falso:El de Ana"));
+
+    // Uno que no tengo: con las señas de la cápsula, quien lo tiene lo encuentra y puede alojar.
+    usar(&ana, "cod4");
+    es_el_suyo(&ana, None);
+    assert_eq!(
+        cual(&ana).as_deref(),
+        Some("Call of Duty 4: Modern Warfare")
+    );
+    es_el_suyo(&beto, Some("falso:Guerra"));
+    es_el_suyo(&caro, None);
+    let puede = |n: &Nodo| n.estado().sala.as_ref().unwrap().puedo_alojar;
+    assert!(puede(&beto) && !puede(&ana) && !puede(&caro));
+    beto.bien(Orden::Alojar);
+    ana.espera("a Beto alojando", |e| {
+        let aloja = e.sala.as_ref().unwrap().aloja;
+        aloja.is_some_and(|a| a.quien == beto.id())
+    });
+}
+
+/// Si no se supo cuál de los míos es, lo digo: la cápsula se queda, nadie pierde su «listo» y la próxima vez ya se sabe.
+#[test]
+fn digo_cual_es_el_juego_de_una_capsula() {
+    let ana = con_juegos(
+        "Ana",
+        &[("Blur", "Blur.exe", None), ("Cualquiera", "raro.exe", None)],
+    );
+    let beto = con_juegos("Beto", &[("Emulador", "Emula.exe", None)]);
+    for id in ["cubos", "esferas"] {
+        ana.instalar(capsula_de(id, "executables = [\"Emula.exe\"]").ruta());
+    }
+    sala_de(&[&ana, &beto]);
+    usar(&ana, "cubos");
+    es_el_suyo(&beto, Some("falso:Emulador"));
+    beto.bien(Orden::Listo(true));
+    let listo = || ana.miembro(beto.id()).unwrap().listo;
+    ana.espera("listo", |_| listo());
+    es_el_suyo(&ana, None);
+    ana.bien(Orden::ElegirJuego("falso:Cualquiera".into()));
+    es_el_suyo(&ana, Some("falso:Cualquiera"));
+    assert_eq!(puesta(&ana).as_deref(), Some("cubos"));
+    thread::sleep(Duration::from_millis(500));
+    es_el_suyo(&beto, Some("falso:Emulador"));
+    assert!(listo());
+
+    ana.bien(Orden::SoltarCapsula);
+    assert_eq!(puesto(&ana), None, "lo puso la cápsula");
+    usar(&ana, "cubos");
+    es_el_suyo(&ana, Some("falso:Cualquiera"));
+
+    // El que tiene su propia cápsula es otro juego.
+    usar(&ana, "esferas");
+    es_el_suyo(&ana, None);
+    ana.bien(Orden::ElegirJuego("falso:Blur".into()));
+    es_el_suyo(&ana, Some("falso:Blur"));
+    assert_eq!(puesta(&ana).as_deref(), Some("blur"));
+}
+
+/// Tengo dos para el mismo juego: elegirlo no me quita la que puse.
+#[test]
+fn elegir_el_juego_no_cambia_la_capsula_que_ya_es_suya() {
+    let ana = con_juegos(
+        "Ana",
+        &[("Emulador", "Emula.exe", None), ("Otro", "o.exe", None)],
+    );
+    for id in ["cubos", "esferas"] {
+        ana.instalar(capsula_de(id, "executables = [\"Emula.exe\"]").ruta());
+    }
+    ana.bien(Orden::AbrirSala);
+    let elegir = |id: &str| ana.bien(Orden::ElegirJuego(format!("falso:{id}")));
+    elegir("Emulador");
+    assert_eq!(puesta(&ana).as_deref(), Some("cubos"));
+    usar(&ana, "esferas");
+    es_el_suyo(&ana, Some("falso:Emulador"));
+    elegir("Emulador");
+    assert_eq!(puesta(&ana).as_deref(), Some("esferas"));
+    elegir("Otro");
+    assert_eq!(puesta(&ana), None);
+}
+
 #[test]
 fn capsula_con_servidor() {
     let _turno = TURNO_DE_SALUDO

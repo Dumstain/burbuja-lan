@@ -137,21 +137,32 @@ fn se_guarda_con_una_hoja_o_si_alguien_llama_y_vuelve() {
 }
 
 #[test]
-fn si_falta_la_capsula_se_dice_una_vez_y_lleva_a_los_pasos() {
+fn si_falta_la_capsula_se_dice_una_vez_y_se_pide_desde_ahi() {
+    let pidio = |m: &Mesa| {
+        let dichos = m.i.mundo.dichos.iter();
+        let mios = dichos.filter(|d| d.de == escenario::Quien::Yo);
+        mios.map(|d| d.texto.clone()).collect::<Vec<_>>()
+    };
     let mut m = Mesa::nueva("falta-capsula");
     m.pasar(1.);
     assert!(m.dice(CAPSULA), "{:?}", m.nombres());
-    m.tocar("Ver los pasos");
+    m.tocar("Pedírsela a Valentina");
     m.pasar(0.6);
-    assert_eq!(m.hoja(), Some(Hoja::ComoJugar));
-    let pidesela = "Con la cápsula Isla de Cubos entrarías directo. Pídesela a Valentina.";
-    assert!(m.dice(pidesela), "{:?}", m.nombres());
+    // Lo oye toda la burbuja, y nada se abrió.
+    assert_eq!(pidio(&m), ["¿Me compartes la cápsula Isla de Cubos?"]);
+    assert_eq!(m.hoja(), None);
+    m.pasar(9.);
+    assert!(!m.dice(CAPSULA));
+    // Sigue a la mano en «Cómo jugar», junto a los pasos.
+    m.i.abrir(&m.ctx.clone(), Hoja::ComoJugar);
+    m.pasar(0.6);
+    let directo = "Con la cápsula Isla de Cubos entrarías directo.";
+    assert!(m.dice(directo), "{:?}", m.nombres());
     // Los dos pasos copian la misma dirección, y son dos botones.
     let choca = |p: &(String, bool)| p.0.contains("use of widget ID");
     assert!(!m.pintado.iter().any(choca), "{:?}", m.pintado);
-    m.tecla(Key::Escape);
-    m.pasar(2.);
-    assert!(!m.dice(CAPSULA));
+    m.tocar("Pedírsela a Valentina");
+    assert_eq!((m.hoja(), pidio(&m).len()), (None, 1));
 
     // Con la cápsula puesta no hay nada que decir.
     let mut m = Mesa::nueva("entrar-directo");
@@ -159,15 +170,14 @@ fn si_falta_la_capsula_se_dice_una_vez_y_lleva_a_los_pasos() {
     assert!(!m.dice("Te falta la cápsula"));
     m.i.abrir(&m.ctx.clone(), Hoja::ComoJugar);
     m.pasar(0.6);
-    assert!(!m.dice("entrarías directo"));
+    assert!(!m.dice("entrarías directo") && !m.dice("Pedírsela"));
 }
 
 #[test]
 fn entrar_a_la_partida_abre_el_juego() {
     let mut m = Mesa::nueva("entrar-directo");
     m.pasar(1.);
-    assert!(m.dice("Cuando Valentina ya la haya creado"));
-    m.tocar("Entrar a la partida");
+    m.tocar("Entrar a la partida de Valentina");
     m.pasar(1.);
     let e = m.motor.estado();
     assert!(e.sala.as_ref().unwrap().juego.as_ref().unwrap().abierto);
@@ -263,6 +273,26 @@ fn quien_me_oyo_se_cuenta_aunque_no_tenga_nombre() {
     m.pasar(0.6);
     assert!(m.dice("Alguien"), "{:?}", m.nombres());
     assert!(!m.dice(textos::para(Idioma::Es).nadie_oyo));
+}
+
+/// La respuesta de la red se desvanece con el Escudo, sin que la hoja se encoja de golpe, y la siguiente vez ya no está.
+#[test]
+fn quien_me_oyo_se_va_con_la_hoja() {
+    let dice = textos::para(Idioma::Es).nadie_oyo;
+    let mut m = Mesa::nueva("sala");
+    let ctx = m.ctx.clone();
+    m.i.abrir(&ctx, Hoja::Escudo);
+    m.i.memoria.escudo.oyeron = Some(vec![]);
+    m.pasar(0.6);
+    m.i.hojas.cerrar(&ctx);
+    for _ in 0..3 {
+        m.cuadro(vec![]);
+        assert!(m.i.hojas.se_va() && m.dice(dice), "{:?}", m.nombres());
+    }
+    m.pasar(0.5);
+    m.i.abrir(&ctx, Hoja::Escudo);
+    m.pasar(0.6);
+    assert!(m.dice(textos::para(Idioma::Es).probar_red) && !m.dice(dice));
 }
 
 #[test]

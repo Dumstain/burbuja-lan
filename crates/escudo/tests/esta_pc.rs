@@ -44,13 +44,18 @@ fn encuentra_sus_propios_sockets() {
     }
     let puerto = tcps[0].local_addr().unwrap().port();
     drop(tcps);
-    assert!(
-        !sistema
-            .leer()
-            .unwrap()
+    let mut sigue = || {
+        let escuchas = sistema.leer().unwrap();
+        escuchas
             .iter()
             .any(|e| !e.udp && e.puerto == puerto && e.ip.is_loopback())
-    );
+    };
+    // En Linux, el programa que otra prueba esté abriendo lo tiene también por un instante.
+    let limite = Instant::now() + Duration::from_secs(5);
+    while sigue() {
+        assert!(Instant::now() < limite, "sigue ahí después de cerrarlo");
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }
 
 #[test]

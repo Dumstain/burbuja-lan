@@ -9,8 +9,8 @@ use crate::mensajes::{Lista, MsjPuerta, MsjSala};
 use comun::paquete::Vista;
 use std::net::Ipv4Addr;
 
-const RADMIN: &str = "26.224.160.59";
-const WSL: &str = "172.29.240.1";
+const RADMIN: &str = "26.10.20.30";
+const WSL: &str = "172.20.16.1";
 const RATO: Duration = Duration::from_millis(700);
 const PLAZO: Duration = Duration::from_secs(4);
 

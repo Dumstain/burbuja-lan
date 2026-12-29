@@ -10,6 +10,7 @@ use escudo::Escudo;
 use juegos::{ErrorAbrir, ErrorAgregar, Juego};
 use red::{Cable, Cierre, Enlace, Error, ErrorNumero, EstadoEnlace, Hilo, Puerta, Senas};
 use std::{
+    io,
     net::Ipv4Addr,
     path::PathBuf,
     sync::{Arc, mpsc},
@@ -145,4 +146,8 @@ pub(crate) enum DeSala {
         estado: EstadoServidor,
         registro: Vec<String>,
     },
+    /// La de mi sala, ya comprimida.
+    ParaCompartir(Huella, io::Result<Vec<u8>>, Responde),
+    /// Se leyó la que me mandaron.
+    CompartidaRevisada(Huella, Result<Box<Paquete>, Falla>),
 }

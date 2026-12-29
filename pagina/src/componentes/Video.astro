@@ -1,7 +1,8 @@
 ---
 // Una ventana de la aplicación, en su marco de vidrio. `telefono`: hay otra grabación, en una ventana angosta, para pantallas chicas.
+import { direccion } from '../datos/video.js';
 const { idioma, nombre, descripcion, textos, telefono = false } = Astro.props;
-const base = `/video/${idioma}/${nombre}`;
+const de = cual => direccion(`${idioma}/${nombre}${cual}`);
 // El mismo corte que estilo.css: el lugar del video cambia de forma ahí.
 const CHICA = '(max-width: 860px)';
 ---
@@ -9,14 +10,14 @@ const CHICA = '(max-width: 860px)';
   <div class="marco" data-obstaculo={nombre === 'escudo' ? '' : undefined}>
     <div class="pantalla">
       <picture>
-        {telefono && <source media={CHICA} srcset={`${base}-telefono.webp`} />}
-        <img src={`${base}.webp`} width="1180" height="760" alt={descripcion} loading="lazy" decoding="async" />
+        {telefono && <source media={CHICA} srcset={de('-telefono.webp')} />}
+        <img src={de('.webp')} width="1180" height="760" alt={descripcion} loading="lazy" decoding="async" />
       </picture>
       <video muted loop playsinline preload="none" width="1180" height="760" aria-hidden="true" tabindex="-1">
-        {telefono && <source media={CHICA} src={`${base}-telefono.av1.mp4`} type='video/mp4; codecs="av01.0.08M.08"' />}
-        {telefono && <source media={CHICA} src={`${base}-telefono.mp4`} type="video/mp4" />}
-        <source src={`${base}.av1.mp4`} type='video/mp4; codecs="av01.0.08M.08"' />
-        <source src={`${base}.mp4`} type="video/mp4" />
+        {telefono && <source media={CHICA} src={de('-telefono.av1.mp4')} type='video/mp4; codecs="av01.0.08M.08"' />}
+        {telefono && <source media={CHICA} src={de('-telefono.mp4')} type="video/mp4" />}
+        <source src={de('.av1.mp4')} type='video/mp4; codecs="av01.0.08M.08"' />
+        <source src={de('.mp4')} type="video/mp4" />
       </video>
     </div>
   </div>

@@ -50,7 +50,8 @@ fn cod4_y_left_4_dead_2_meten_directo_a_los_invitados() {
         mi_nombre: "Beto".into(),
         mi_ip: [192, 168, 213, 2].into(),
     };
-    let directo = |id: &str| t.dar(id).unwrap().manifiesto.entra_directo();
+    let lista = t.listar(Idioma::Es);
+    let directo = |id: &str| lista.iter().any(|c| c.id == id && c.directa);
     for id in ["blur", "minecraft-java", "warcraft-iii"] {
         assert!(!directo(id), "{id}");
     }
@@ -175,6 +176,33 @@ fn nadie_se_hace_pasar_por_una_incluida() {
 }
 
 #[test]
+fn la_que_manda_otra_persona_se_revisa_igual_que_un_archivo() {
+    let t = Temporal::nueva("recibida");
+    let carpeta = t.0.join("instaladas");
+    let mut tienda = Tienda::abrir(&carpeta);
+    let vista = tienda.revisar_recibida(&capsula("mia", "1")).unwrap();
+    assert!(!carpeta.exists(), "mirarla no escribe nada");
+    let huella = vista.huella();
+    tienda.instalar_revisada(vista, Idioma::Es).unwrap();
+    assert_eq!(Tienda::abrir(&carpeta).dar("mia").unwrap().huella(), huella);
+
+    let mut cortada = capsula("mia", "2");
+    cortada.pop();
+    let pesada = vec![0; (2 << 20) + 1];
+    for (mala, dice) in [
+        (capsula("blur", "9"), "ya viene con Burbuja"),
+        (cortada, "no es un .burbuja válido"),
+        (b"cualquier cosa".to_vec(), "no es un .burbuja válido"),
+        (vec![], "no es un .burbuja válido"),
+        (pesada, "pesa más de 2 MB"),
+    ] {
+        let e = tienda.revisar_recibida(&mala).unwrap_err();
+        assert!(e.es.contains(dice), "{e}");
+    }
+    assert!(tienda.es_incluida("blur") && !tienda.es_incluida("mia"));
+}
+
+#[test]
 fn reconoce_el_juego() {
     let t = Temporal::nueva("juego");
     let mut tienda = Tienda::abrir(t.0.join("i"));
@@ -203,4 +231,10 @@ fn reconoce_el_juego() {
         de(&tienda, exe("iw3mp.exe"), Some(7940)).as_deref(),
         Some("cod4")
     );
+    let todas = |s| -> Vec<&str> {
+        let v = tienda.de_juego(exe("iw3mp.exe").as_deref(), s);
+        v.iter().map(|p| p.manifiesto.id.as_str()).collect()
+    };
+    assert_eq!(todas(None), ["mia", "cod4"]);
+    assert_eq!(todas(Some(7940)), ["cod4"]);
 }

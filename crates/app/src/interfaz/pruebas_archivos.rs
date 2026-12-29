@@ -12,6 +12,9 @@ fn soltar_archivos_hace_lo_que_toca() {
     let antes = m.motor.estado().capsulas.len();
     m.tocar("Instalar");
     assert_eq!(m.motor.estado().capsulas.len(), antes + 1);
+    // Usarla queda a un toque, y debajo están las demás.
+    assert_eq!(m.hoja(), Some(Hoja::UnaCapsula));
+    m.tecla(Key::Escape);
     assert_eq!(m.hoja(), Some(Hoja::Juegos));
 
     m.i.soltar(&ctx, "no existe.png".into());
@@ -35,17 +38,15 @@ fn un_juego_suelto_en_mi_sala_queda_elegido() {
     let sala = m.motor.estado().sala.clone().unwrap();
     assert_eq!(sala.juego.unwrap().nombre, "Pista Nueva");
     assert_eq!(m.hoja(), None);
-    assert!(m.dice("Jugar Pista Nueva"));
+    assert!(m.dice("Alojar") && m.dice("Pista Nueva"));
 }
 
 #[test]
 fn una_capsula_de_programa_ensena_la_orden_antes_de_encender() {
     let mut m = Mesa::nueva("sala");
-    m.i.memoria.juegos.en_capsulas(true);
-    m.i.abrir(&m.ctx.clone(), Hoja::Juegos);
-    m.pasar(0.6);
+    m.ver_capsulas();
     *m.falsos.archivo.borrow_mut() = Some("D:/polar/servidor.exe".into());
-    // La última de la lista es la de programa.
+    m.de_cerca("Fortaleza Polar");
     m.tocar("Usar en mi burbuja");
     let busca = QueArchivo::Llamado(vec!["servidor.exe".into()]);
     assert_eq!(*m.falsos.pidio.borrow(), [busca]);
@@ -58,8 +59,8 @@ fn una_capsula_de_programa_ensena_la_orden_antes_de_encender() {
     assert!(e.sala.as_ref().unwrap().capsula.is_some());
     // Ya sabe cuál es: la segunda vez no vuelve a preguntar.
     m.motor.mandar(Orden::SoltarCapsula);
-    m.i.abrir(&m.ctx.clone(), Hoja::Juegos);
-    m.pasar(0.6);
+    m.ver_capsulas();
+    m.de_cerca("Fortaleza Polar");
     m.tocar("Usar en mi burbuja");
     assert_eq!(m.falsos.pidio.borrow().len(), 1);
     assert!(m.motor.estado().sala.as_ref().unwrap().capsula.is_some());
@@ -83,7 +84,7 @@ fn lo_que_se_suelta_hace_fila() {
     let puesta = |m: &Mesa| {
         let r = &m.i.memoria;
         match m.hoja() {
-            Some(Hoja::InstalarCapsula) => r.por_instalar.as_ref().map(|p| p.ruta.clone()),
+            Some(Hoja::InstalarCapsula) => r.por_instalar.as_ref().and_then(|p| p.ruta().cloned()),
             Some(Hoja::Atajo) => r.por_agregar.as_ref().map(|p| p.ruta.clone()),
             _ => None,
         }
@@ -107,7 +108,7 @@ fn lo_que_se_suelta_hace_fila() {
     assert_eq!(puesta(&m).as_ref(), Some(&rutas[4]));
     m.tocar("Instalar");
     m.pasar(1.);
-    assert_eq!(m.hoja(), Some(Hoja::Juegos));
+    assert_eq!(m.hoja(), Some(Hoja::UnaCapsula));
     let e = m.motor.estado();
     let juegos = ["Rally Nocturno", "Pista"].map(|n| e.juegos.iter().any(|j| j.nombre == n));
     let capsulas = ["Una", "Otra", "Tercera"].map(|n| e.capsulas.iter().any(|c| c.nombre == n));

@@ -13,8 +13,8 @@ pub enum Blanco {
     Dice(String),
     /// La burbuja de una persona, por su nombre.
     Burbuja(&'static str),
-    /// El «sí» de la tarjeta que cuelga de quien toca.
-    Visita(&'static str),
+    /// El «sí» de la tarjeta de quien toca.
+    Visita,
     /// Un punto de la ventana, contado a lo ancho desde el centro y a lo alto desde arriba.
     Punto(f32, f32),
 }
@@ -28,6 +28,8 @@ pub enum Contesta {
     Abre(String),
     /// Se cierra la hoja que había.
     Cierra,
+    /// Solo se nota mirando: copiar algo no cambia el estado ni abre nada.
+    ALaVista,
 }
 
 #[derive(Clone)]
@@ -94,6 +96,8 @@ pub struct Cursor {
     vista: (f64, bool),
     onda: Option<(f64, Pos2)>,
     esperas: Vec<Espera>,
+    /// Cuándo y dónde se ha tocado, en puntos de la ventana.
+    pub toques: Vec<(f64, Pos2)>,
 }
 
 /// Cómo se ve la mano en un cuadro, en píxeles del video.
@@ -226,6 +230,7 @@ impl Cursor {
             "en {t:.2} la mano aprieta fuera de la pieza"
         );
         self.apretado = Some(t);
+        self.toques.push((t, caja.center() + v.corre));
         self.onda = None;
         Ok(())
     }
@@ -240,7 +245,7 @@ impl Cursor {
             let que = match &e.que {
                 Contesta::Orden(_) => "pedir nada".to_owned(),
                 Contesta::Abre(h) => format!("abrir «{h}» (hay {:?})", hoja(r)),
-                Contesta::Cierra => "cerrar la hoja".to_owned(),
+                Contesta::Cierra | Contesta::ALaVista => "cerrar la hoja".to_owned(),
             };
             bail!(
                 "el clic de {:.2} no sirvió: no llegó a {que}",
@@ -264,6 +269,7 @@ impl Cursor {
             Some(desde) => tramo(t, desde, desde + 0.09),
             None => 1. - tramo(t, self.soltado, self.soltado + 0.16),
         };
+        // Si la mano se va, se lleva su onda: no se queda encima de lo que se abrió.
         let onda = self.onda.map_or((0., 0., 0., 0.), |(desde, donde)| {
             let x = ((t - desde) / ONDA).clamp(0., 1.) as f32;
             let d = ve(donde) - punta;
@@ -271,10 +277,10 @@ impl Cursor {
                 d.x,
                 d.y,
                 8. + 46. * (1. - (1. - x).powi(3)),
-                (1. - x).powi(2) * 0.9,
+                (1. - x).powi(2) * 0.9 * alfa,
             )
         });
-        (alfa > 0.001 || onda.3 > 0.001).then_some(Visto {
+        (alfa > 0.001).then_some(Visto {
             punta,
             alfa,
             escala: 1. - 0.12 * aprieta as f32,
@@ -288,6 +294,7 @@ pub fn contesto(r: &Rodaje, que: &Contesta) -> bool {
         Contesta::Orden(cual) => r.director.pidieron(*cual),
         Contesta::Abre(titulo) => hoja(r).is_some_and(|h| h == *titulo),
         Contesta::Cierra => hoja(r).is_none(),
+        Contesta::ALaVista => true,
     }
 }
 
@@ -316,7 +323,7 @@ fn lugar(r: &Rodaje, b: &Blanco) -> anyhow::Result<Rect> {
             Ok(pieza.rect)
         }
         Blanco::Dice(que) => {
-            // Un renglón con detalle se llama «Carrera Lunar, 27015 (UDP)».
+            // Un renglón con detalle se llama «Left 4 Dead 2, 27015 (UDP)».
             let suya = |p: &&Pieza| {
                 let resto = p.nombre.strip_prefix(que.as_str());
                 p.activa && resto.is_some_and(|r| r.is_empty() || r.starts_with(", "))
@@ -334,9 +341,9 @@ fn lugar(r: &Rodaje, b: &Blanco) -> anyhow::Result<Rect> {
                     format!("nada dice «{que}»; hay {nombres:?}")
                 })
         }
-        Blanco::Visita(nombre) => {
-            let burbuja = Id::unique(("burbuja", clave(r.director.quien(nombre)?)));
-            lugar(r, &Blanco::Id(burbuja.with("visita").with("si")))
+        Blanco::Visita => {
+            let dice = textos::para(r.idioma).dejar_pasar;
+            lugar(r, &Blanco::Dice(dice.into()))
         }
         Blanco::Burbuja(nombre) => {
             let quien = clave(r.director.quien(nombre)?);

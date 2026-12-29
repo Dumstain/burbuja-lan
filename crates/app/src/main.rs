@@ -8,6 +8,7 @@ use app::{
     oficina::{Encargo, Oficina},
     registro, sistema, unica,
 };
+use comun::api::Idioma;
 #[cfg(any(feature = "estudio", feature = "completa"))]
 use std::sync::Arc;
 use std::{
@@ -56,21 +57,35 @@ fn main() -> ExitCode {
     if pedido.consola {
         return consola(datos);
     }
-    let abierta = if pedido.quitar {
-        unica::abrir_para_quitar(&datos)
-    } else {
-        unica::abrir(&datos, pedido.enlace.as_deref())
+    // Solo como la abre cualquiera: con doble clic o con un enlace.
+    let sin_mas = Pedido {
+        enlace: pedido.enlace.clone(),
+        ..Pedido::default()
     };
-    let primera = match abierta {
-        Ok(unica::Copia::Entregado) => return ExitCode::SUCCESS,
-        Ok(unica::Copia::Primera(p)) => p,
-        Err(e) => {
-            tracing::error!("otra copia: {e:#}");
-            return quejarse(
-                "Burbuja ya está abierta, pero no contesta.\nBurbuja is already open, but it isn't responding.",
-            );
+    let ya_abrio = || unica::contesta(&datos);
+    if pedido == sin_mas && registro::pasar_a_la_instalada(pedido.enlace.as_deref(), ya_abrio) {
+        return ExitCode::SUCCESS;
+    }
+    let mut la_cerraron = false;
+    let mut primera = loop {
+        let abierta = if pedido.quitar {
+            unica::abrir_para_quitar(&datos)
+        } else {
+            unica::abrir(&datos, pedido.enlace.as_deref())
+        };
+        match abierta {
+            Ok(unica::Copia::Entregado) => return ExitCode::SUCCESS,
+            Ok(unica::Copia::Primera(p)) => break p,
+            Err(e) => tracing::error!("otra copia: {e:#}"),
+        }
+        la_cerraron = pedir_que_la_cierre();
+        if !la_cerraron {
+            // Lo decidió la persona: si a esta la abrió una más vieja, que no se lo vuelva a preguntar.
+            return ExitCode::SUCCESS;
         }
     };
+    // Igual que si le hubiera dejado el lugar: la copia del menú Inicio se cambia sin volver a preguntar.
+    primera.relevo |= la_cerraron;
     let encargo = Encargo::default();
     let (de_verdad, pide) = (pedido.mentira.is_none(), encargo.clone());
     let (enciende, suyos) = (encender(&pedido, &datos), datos.clone());
@@ -217,6 +232,18 @@ fn no_se_puede(texto: &str) -> ExitCode {
     sistema::usar_consola();
     eprintln!("{texto}");
     ExitCode::from(2)
+}
+
+/// La que está abierta no contesta, y cerrarla a la fuerza cortaría una partida: le toca a la persona. Dice si quiere seguir.
+fn pedir_que_la_cierre() -> bool {
+    let dice = [Idioma::Es, Idioma::En].map(|i| textos::para(i).abierta_sin_contestar);
+    rfd::MessageDialog::new()
+        .set_level(rfd::MessageLevel::Warning)
+        .set_title(comun::NOMBRE)
+        .set_description(dice.join("\n\n"))
+        .set_buttons(rfd::MessageButtons::OkCancel)
+        .show()
+        == rfd::MessageDialogResult::Ok
 }
 
 /// Sin ventana propia todavía: el aviso lo pone el sistema, en los dos idiomas.

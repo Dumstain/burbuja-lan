@@ -243,8 +243,8 @@ fn topes() {
     assert!(seguidos > 50, "{seguidos}");
 }
 
-const RADMIN: Ipv4Addr = Ipv4Addr::new(26, 224, 160, 59);
-const WSL: Ipv4Addr = Ipv4Addr::new(172, 29, 240, 1);
+const RADMIN: Ipv4Addr = Ipv4Addr::new(26, 10, 20, 30);
+const WSL: Ipv4Addr = Ipv4Addr::new(172, 20, 16, 1);
 fn entre(de: Ipv4Addr, puerto: u16, para: Ipv4Addr, su_puerto: u16, datos: &[u8]) -> Vec<u8> {
     nuevo_udp(
         SocketAddrV4::new(de, puerto),

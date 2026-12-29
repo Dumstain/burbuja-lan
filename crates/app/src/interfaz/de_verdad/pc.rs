@@ -21,6 +21,8 @@ type Oido = (Ipv4Addr, Vec<u8>);
 
 /// Cada juego tiene ahí su carpeta: por ella sabe el Escudo que un programa que ya estaba abierto es un juego mío.
 const JUEGOS: &str = "C:/juegos";
+/// Donde escucha «Rally de Arena» cuando la partida ya está creada.
+pub const PUERTO_PARTIDA: u16 = 27016;
 
 #[derive(Default)]
 struct Dentro {
@@ -28,6 +30,10 @@ struct Dentro {
     oye: Mutex<Option<UnboundedSender<Oido>>>,
     juegos: Mutex<Vec<Juego>>,
     abiertos: Mutex<HashSet<String>>,
+    /// Con qué abrió Burbuja un juego, cada vez.
+    argumentos: Mutex<Vec<Vec<String>>>,
+    /// La persona ya creó la partida en su juego.
+    con_partida: Mutex<bool>,
     /// A la siguiente ventana de permiso se le dice que no.
     dira_que_no: Mutex<bool>,
 }
@@ -35,7 +41,7 @@ struct Dentro {
 #[derive(Clone, Default)]
 pub struct Pc(Arc<Dentro>);
 
-struct Escuchas;
+struct Escuchas(Pc);
 impl escudo::Origen for Escuchas {
     fn leer(&mut self) -> Option<Vec<Escucha>> {
         let uno = |pid, carpeta: &str, programa: &str, puerto| {
@@ -52,8 +58,11 @@ impl escudo::Origen for Escuchas {
         // La del propio proceso es, para el Escudo, Burbuja misma.
         let yo = std::process::id();
         let oreja = uno(yo, comun::NOMBRE, "burbuja-pruebas.exe", PUERTO_SALUDO);
-        let juego = uno(4_000_000_000, "Rally de Arena", "Rally.exe", 27015);
-        Some(vec![juego, oreja])
+        let juego = |puerto| uno(4_000_000_000, "Rally de Arena", "Rally.exe", puerto);
+        let mut v = vec![juego(27015), oreja];
+        let con_partida = *self.0.0.con_partida.lock().unwrap();
+        v.extend(con_partida.then(|| juego(PUERTO_PARTIDA)));
+        Some(v)
     }
 }
 
@@ -77,6 +86,13 @@ impl Pc {
     pub fn abiertos(&self) -> usize {
         self.0.abiertos.lock().unwrap().len()
     }
+    pub fn argumentos(&self) -> Vec<Vec<String>> {
+        self.0.argumentos.lock().unwrap().clone()
+    }
+    /// En el menú de su juego, la persona crea la partida.
+    pub fn crear_partida(&self) {
+        *self.0.con_partida.lock().unwrap() = true;
+    }
     /// Lo abre desde su tienda, sin pasar por Burbuja.
     pub fn abrir_por_fuera(&self, steam: u32) {
         let id = format!("steam:{steam}");
@@ -84,6 +100,7 @@ impl Pc {
     }
     pub fn cerrar_juegos(&self) {
         self.0.abiertos.lock().unwrap().clear();
+        *self.0.con_partida.lock().unwrap() = false;
     }
     pub fn negar_permiso(&self) {
         *self.0.dira_que_no.lock().unwrap() = true;
@@ -130,7 +147,7 @@ impl Equipo for Pc {
         vec![]
     }
     fn escudo(&self, ip: Ipv4Addr) -> Escudo {
-        Escudo::con_origen(ip, Box::new(Escuchas), Instant::now())
+        Escudo::con_origen(ip, Box::new(Escuchas(self.clone())), Instant::now())
     }
     fn oreja(&self, ip: Ipv4Addr) -> Futuro<'_, io::Result<Arc<dyn Oreja>>> {
         let (manda, oye) = unbounded_channel();
@@ -177,7 +194,8 @@ impl Ludoteca for Pc {
     fn agregar(&self, _: &Path, _: Option<&str>) -> Result<Juego, ErrorAgregar> {
         Err(ErrorAgregar::NoSirve)
     }
-    fn abrir(&self, juego: &Juego, _: &[String]) -> Result<Option<u32>, ErrorAbrir> {
+    fn abrir(&self, juego: &Juego, extra: &[String]) -> Result<Option<u32>, ErrorAbrir> {
+        self.0.argumentos.lock().unwrap().push(extra.to_vec());
         self.0.abiertos.lock().unwrap().insert(juego.id.clone());
         Ok(None)
     }

@@ -119,11 +119,13 @@ pub fn lugares(
         let malo = castigo + (c - lugar).length() * 0.004 + tapado(caja, estorba);
         todos.push(Puesta { caja, punta, malo });
     };
-    // Debajo es lo natural; de lado o arriba, solo si debajo estorba. Corrida hacia afuera sin que el pico se despegue.
+    // Debajo es lo natural; de lado o arriba, solo si debajo estorba. Corrida hacia afuera sin que el pico se despegue: en los
+    // tres últimos ya no sale justo de donde está su cara, y solo valen si en los demás tapa algo.
     let vuelo = (medio.x - 40.).max(0.);
-    for i in -8..=8 {
+    for i in -11i32..=11 {
         let dx = vuelo * i as f32 / 8.;
-        let pena = 0.002 * dx.abs() / vuelo.max(1.);
+        let chueca = if i.abs() > 8 { 0.05 } else { 0. };
+        let pena = 0.002 * dx.abs() / vuelo.max(1.) + chueca;
         let abajo = pos2(centro.x, centro.y + radio + 4.);
         probar(centro + vec2(dx, lejos + medio.y), abajo, pena);
         let arriba = pos2(centro.x, centro.y - radio - 4.);

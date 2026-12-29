@@ -7,7 +7,7 @@ from ventana_comun import anotar, esperar, juzgar, pintada
 
 from windows.app import abrir, casa, cerrar, sala
 from windows.manos import clic, escribir, portapapeles, raton, tecla, vaciar_portapapeles
-from windows.ojos import cuadros, foto, hoja_entera, mundo, ojos, recorte
+from windows.ojos import boton_de_la_barra, cuadros, foto, hoja_entera, mundo, ojos, recorte
 from windows.puesto import DATOS, DESCARGADA, INSTALADA, MENU, carpetas, controlador, en_irse, registro, reglas
 from windows.sistema import T, burbujas, u32, ventanas
 
@@ -50,8 +50,8 @@ def icono_en_la_barra(a):
     def boton():
         raton(5, 5)
         time.sleep(1.5)
-        n = esperar(lambda: [n for n in ojos.leer(u32.FindWindowW("Shell_TrayWnd", None)) if n.nombre.startswith("Burbuja") and n.caja[2] > n.caja[0]], 6, 0.5)
-        return recorte(n[0].caja).convert("RGB").resize((200, 200), Image.LANCZOS) if n else None
+        n = esperar(boton_de_la_barra, 6, 0.5)
+        return recorte(n.caja).convert("RGB").resize((200, 200), Image.LANCZOS) if n else None
     puestos = {que: bool(u32.SendMessageW(a.hwnd, 0x7F, cual, 0)) for que, cual in (("grande", 1), ("chico", 0))}
     antes = boton()
     for como in (0, 5):
@@ -172,7 +172,7 @@ def hojas_de_la_casa():
     # Las otras dos formas de cerrar una hoja.
     a.abre("juegos", "juegos")
     a.toca("capsulas", "radio")
-    esperar(lambda: a.mirar().dice("capsulas_explicado"), 5)
+    a.capsulas()
     hoja_entera(a, "capsulas-en-la-casa")
     a.toca("tus_juegos", "radio")
     a.toca("cerrar")
@@ -208,15 +208,18 @@ def hojas_de_la_sala():
     tecla("derecha")
     juzgar("4", esperar(lambda: any(x.elegido for x in a.mirar().busca("capsulas", "radio")), 3), "en «Juegos» se pasa a «Cápsulas» sin ratón, con la flecha")
     a.toca("capsulas", "radio")
-    a.nodos("usar_capsula")
+    repisa = a.capsulas()
     hoja_entera(a, "capsulas-en-la-sala")
-    renglones = [x.nombre for x in a.mirar().dentro if x.papel == "row"]
-    juzgar("4", len(renglones) == 5, f"cápsulas incluidas: {renglones}")
-    a.toca("usar_capsula", cual=-1)
-    juzgar("4", a.sin_hoja(5), "«Usar en mi burbuja» cierra la hoja")
+    juzgar("4", len(repisa) == 5, f"cápsulas incluidas: {repisa}")
+    capsula = repisa[-1].split(",")[0]
+    a.abre(repisa[-1], capsula)
+    hoja_entera(a, "una-capsula-de-cerca")
+    juzgar("4", not a.mirar().busca(capsula, "button"), "tocar una cápsula de la repisa solo la enseña: la sala sigue sin ella")
+    con_tab_entera(a, "una cápsula de cerca")
+    a.usa_capsula()
+    juzgar("4", a.sin_hoja(5), "usar una cápsula cierra la hoja")
     time.sleep(1.5)
     foto("sala-con-capsula", a)
-    capsula = renglones[-1].split(",")[0]
     m = a.abre(capsula, "como_jugar", juego=capsula)
     hoja_entera(a, "como-jugar")
     juzgar("4", any(re.match(r"\d+\. ", x) for x in m.parrafos), f"«{m.titulo}» trae los pasos de quien abrió la burbuja: {m.parrafos[:8]}")

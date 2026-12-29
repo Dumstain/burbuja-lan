@@ -1,5 +1,6 @@
 # Enciende la tarjeta de red de verdad en una máquina desechable. Necesita administrador, así que no se hace en la PC de nadie.
 name: Tarjeta de red
+run-name: "${{ inputs.donde && inputs.donde != 'los dos' && format('Tarjeta de red, solo en {0}', inputs.donde) || '' }}"
 on:
   workflow_dispatch:
     inputs:
@@ -45,13 +46,26 @@ jobs:
           key: tarjeta-${{ matrix.nombre }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
           restore-keys: tarjeta-${{ matrix.nombre }}-
       - run: cargo build -p adaptador --example prueba_real --locked
+      # En una de cada ocho máquinas la red de Docker abarca la de la prueba, y ahí el ayudante no enciende la suya, como debe ser.
+      - name: Quitar la dirección de Docker
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: Get-NetIPAddress -AddressFamily IPv4 | Where-Object InterfaceAlias -like 'vEthernet*' | Remove-NetIPAddress -Confirm:$false
       # En Windows el proceso ya es administrador; en Linux hace falta sudo.
       - name: Encender, probar y quitar
         timeout-minutes: 8
         run: ${{ runner.os == 'Linux' && 'sudo' || '' }} ./target/debug/examples/prueba_real informe-tarjeta-${{ matrix.nombre }}.json
+      - name: Si Windows quita la tarjeta en el peor momento
+        if: "!cancelled() && runner.os == 'Windows'"
+        run: cargo test -p adaptador --lib --locked -- --ignored --test-threads=1 una_sesion_muerta si_windows_quita
+      # Salir y volver a entrar enseguida es lo de todos los días: la tarjeta nueva tiene que quedarse puesta siempre.
+      - name: Abrir y cerrar muchas veces
+        if: "!cancelled()"
+        timeout-minutes: 8
+        run: ${{ runner.os == 'Linux' && 'sudo' || '' }} ./target/debug/examples/prueba_real informe-repetir-${{ matrix.nombre }}.json --repetir 4
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: informe-tarjeta-${{ matrix.nombre }}
-          path: informe-tarjeta-${{ matrix.nombre }}.json
+          path: informe-*-${{ matrix.nombre }}.json
           if-no-files-found: warn

@@ -15,6 +15,7 @@ use tokio::net::UdpSocket;
 
 mod cable;
 mod medicion;
+mod nuestro;
 mod numeros;
 mod publicos;
 mod puerta;
@@ -52,13 +53,18 @@ fn opciones(llave: &Llave, e: &Escenario, amigos: &[Id]) -> OpcionesPuerta {
     }
 }
 
-/// Abre una puerta y espera a que esté en el directorio.
-async fn abrir_puerta(o: OpcionesPuerta) -> Puerta {
-    let p = Puerta::abrir(o).await.unwrap();
+/// Espera a que la puerta esté en un puente.
+async fn lista(p: &Puerta) {
     let mut c = p.conexion();
     pronto(c.wait_for(|c| *c == comun::api::Conexion::Lista))
         .await
         .unwrap();
+}
+
+/// Abre una puerta y espera a que esté en el directorio.
+async fn abrir_puerta(o: OpcionesPuerta) -> Puerta {
+    let p = Puerta::abrir(o).await.unwrap();
+    lista(&p).await;
     let yo = p.extremo().id();
     hasta("se anuncia en el directorio", async || {
         p.directorio()
@@ -79,7 +85,7 @@ async fn hilo_entre(a: &Puerta, b: &Puerta) -> (Hilo, Hilo) {
 /// Un programa ajeno que habla QUIC pero hace lo que quiere.
 async fn intruso(e: &Escenario, protocolo: &[u8], con_ip: bool) -> Endpoint {
     let q = QuicTransportConfig::builder().build();
-    let b = e.puentes().constructor(&Llave::nueva(), protocolo, q);
+    let b = e.puentes().constructor(&Llave::nueva(), protocolo, q, None);
     let b = if con_ip {
         b.clear_ip_transports().bind_addr("127.0.0.1:0").unwrap()
     } else {

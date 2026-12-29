@@ -301,10 +301,10 @@ fn lo_que_se_acepta_leyendo_nunca_sale_cortado() {
             },
         ];
         m.i.memoria.por_instalar = Some(PorInstalar {
-            ruta: "D:/x.burbuja".into(),
+            de: hojas::Origen::Archivo("D:/x.burbuja".into()),
             capsula,
-            ya_la_tengo: false,
             reemplaza: None,
+            juegos: vec![],
         });
         m.i.abrir(&m.ctx.clone(), hoja);
         m.pasar(0.8);
@@ -314,11 +314,12 @@ fn lo_que_se_acepta_leyendo_nunca_sale_cortado() {
         for (texto, cortado) in suyas {
             assert!(texto.ends_with("--borrar-todo") && !cortado, "{hoja:?}");
         }
-        // Hay que bajar hasta el final para poder tocarlo.
-        let (recuadro, boton) = (m.caja(&larga), m.caja(boton));
+        // Hay que bajar hasta el final para poder tocarlo: o está allá, o a la vista y apagado.
+        let (recuadro, abajo) = (m.caja(&larga), m.caja(boton));
+        assert!(recuadro.bottom() > 760., "{hoja:?}: {recuadro:?}");
         assert!(
-            boton.top() > recuadro.bottom() && boton.top() > 760.,
-            "{hoja:?}: {recuadro:?} {boton:?}"
+            !m.activo(boton) || abajo.top() > recuadro.bottom(),
+            "{hoja:?}: {recuadro:?} {abajo:?}"
         );
     }
 }
@@ -372,13 +373,12 @@ fn licencias_abre_las_de_esta_copia() {
 }
 
 #[test]
-fn un_gif_se_rechaza_de_entrada_y_cuantos_estan_listos_se_puede_leer() {
+fn un_gif_se_rechaza_de_entrada() {
     let mut m = Mesa::nueva("casa");
     m.i.soltar(&m.ctx.clone(), "gato.GIF".into());
     m.pasar(0.3);
     assert!(m.dice("Ese archivo no es un juego, una cápsula ni una foto."));
     assert_eq!(m.hoja(), None);
-    assert!(Mesa::nueva("juego").dice("2 de 3 listos"));
 }
 
 #[test]

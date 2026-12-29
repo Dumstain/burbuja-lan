@@ -1,0 +1,147 @@
+# La última Burbuja publicada y la de este código, armadas como para publicarse, con un GitHub de mentira en la misma máquina: la vieja se
+# entera, se toca «Actualizar» y la nueva toma su lugar (pruebas/actualizar_windows.py). Se corre antes de publicar cada versión.
+# Las dos se guardan: mientras el programa no cambie no se vuelven a compilar.
+name: Actualizar en Windows
+run-name: "${{ inputs.secciones && format('Actualizar en Windows, solo: {0}', inputs.secciones) || '' }}"
+on:
+  push:
+    branches: [prueba/clic]
+  workflow_dispatch:
+    inputs:
+      secciones:
+        description: Qué secciones del guion correr, separadas por comas. Vacío, todas
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: actualizar-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: always
+jobs:
+  mirar:
+    name: ¿Ya están compiladas?
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      clave: ${{ steps.clave.outputs.clave }}
+      hecho: ${{ steps.guardado.outputs.cache-hit }}
+      partes: ${{ steps.partes.outputs.partes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      # En cinco máquinas a la vez: cada caso empieza de cero y espera a que Burbuja pregunte.
+      - id: partes
+        env:
+          PIDE: ${{ inputs.secciones }}
+        run: |
+          jq -cn --arg pide "$PIDE" '{include: (if $pide == "" then [
+              {parte: "el clic", secciones: "clic,queda,callada,quitar,sin-menu"},
+              {parte: "lo que no debe pasar", secciones: "otra-llave,menor,cambiado,cortado,mudo"},
+              {parte: "cuándo pregunta", secciones: "interruptor,una-al-dia,testigos,recien"},
+              {parte: "con burbuja y el GitHub de verdad", secciones: "con-burbuja,de-verdad,publicada"},
+              {parte: "de una copia a otra", secciones: "de-los-dos-lados,sorda,vieja-a-mano"}
+            ] else [{parte: "a mano", secciones: $pide}] end)}' | sed 's/^/partes=/' >> "$GITHUB_OUTPUT"
+      - id: clave
+        run: echo "clave=actualizar-${{ hashFiles('.cargo/**', 'Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', 'crates/**', 'paquete/licencias/**', 'herramientas/empaquetar.ps1', 'herramientas/licencias.py', 'herramientas/release.py', 'herramientas/revisar_binario.py', 'pagina/src/datos/release.json', 'pruebas/dos_versiones.py') }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: guardado
+        with:
+          path: dos
+          key: ${{ steps.clave.outputs.clave }}
+          enableCrossOsArchive: true
+          lookup-only: true
+
+  compilar:
+    name: Compilar las dos
+    needs: mirar
+    if: needs.mirar.outputs.hecho != 'true'
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      # Las bibliotecas ya compiladas. Sirven también las de «Ventana en Windows»; ella no usa estas, que llevan la llave inventada.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: guardado
+        with:
+          path: &carpetas |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            target
+          key: actualizar-cargo-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: |
+            actualizar-cargo-
+            ventana-win-cargo-
+      - run: python -u pruebas/dos_versiones.py --salida dos
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dos
+          key: ${{ needs.mirar.outputs.clave }}
+          enableCrossOsArchive: true
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ !cancelled() && steps.guardado.outputs.cache-hit != 'true' }}
+        with:
+          path: *carpetas
+          key: ${{ steps.guardado.outputs.cache-primary-key }}
+
+  actualizar:
+    name: Actualizar (${{ matrix.parte }})
+    needs: [mirar, compilar]
+    if: ${{ !cancelled() && needs.mirar.result == 'success' && needs.compilar.result != 'failure' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.mirar.outputs.partes) }}
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dos
+          key: ${{ needs.mirar.outputs.clave }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      # Estos dos pasos son los de «Ventana en Windows».
+      - name: Herramientas para leer la ventana
+        run: |
+          @'
+          comtypes==1.5.0 --hash=sha256:c648ed3b243b1eb3b7cb893a873d1b35104ca1c8922061f4b1efafeb255bacb5
+          pillow==13.0.0 --hash=sha256:d7710eb676e9bb68965cb045be0d333b4c0d7f9dfbaa7fbf121385b1588683d3 --hash=sha256:ff3fe9eb621fbb9db4c4be33ab946f6bac5f98ab50ca8d3260503653656c961b --hash=sha256:9dda0788a9932776a75d8bcc020076edc308ce2508b51f6739a45e3158b3fc42 --hash=sha256:f7cbb7a64e7ec664775195e4f81923bc8a93d9451b963f844e59118f63147a7a
+          '@ | Set-Content requisitos.txt
+          python -m pip install --quiet --disable-pip-version-check --no-deps --only-binary :all: --require-hashes -r requisitos.txt
+      # Mesa dibuja por software. Entra como controlador del sistema, igual que con su systemwidedeploy.cmd, porque Burbuja
+      # solo carga bibliotecas de System32.
+      - name: Poner un controlador de gráficos
+        env:
+          MESA: 26.2.8
+          HUELLA: e4d6da116961fc5ab94c0b94ec3717a2f1c6fb93571d39f7544a20bb56c13c53
+        run: |
+          $archivo = "$env:RUNNER_TEMP\mesa.7z"
+          curl.exe -fsSL --retry 3 -o $archivo "https://github.com/pal1000/mesa-dist-win/releases/download/$env:MESA/mesa3d-$env:MESA-release-msvc.7z"
+          if ((Get-FileHash $archivo -Algorithm SHA256).Hash -ne $env:HUELLA) { throw 'Mesa no es la que se esperaba' }
+          7z x $archivo "-o$env:RUNNER_TEMP\mesa" 'x64\*.dll' -y | Out-Null
+          $de, $sistema = "$env:RUNNER_TEMP\mesa\x64", "$env:SystemRoot\System32"
+          Copy-Item "$de\libgallium_wgl.dll" "$sistema\mesadrv.dll"
+          foreach ($x in 'libgallium_wgl.dll', 'libglapi.dll', 'dxil.dll') {
+            if (Test-Path "$de\$x") { Copy-Item "$de\$x" $sistema; "puesta $x" }
+          }
+          $clave = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\OpenGLDrivers\MSOGL'
+          New-Item $clave -Force | Out-Null
+          Set-ItemProperty $clave DLL mesadrv.dll
+          foreach ($x in @{ DriverVersion = 1; Flags = 1; Version = 2 }.GetEnumerator()) { Set-ItemProperty $clave $x.Key $x.Value -Type DWord }
+          [Environment]::SetEnvironmentVariable('GALLIUM_DRIVER', 'llvmpipe', 'Machine')
+          'GALLIUM_DRIVER=llvmpipe' >> $env:GITHUB_ENV
+      - name: Actualizar y comprobar
+        timeout-minutes: 18
+        env:
+          SECCIONES: ${{ matrix.secciones }}
+        run: python -u pruebas/actualizar_windows.py --dos dos --salida actualizar --solo "$env:SECCIONES"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: actualizar-windows-${{ matrix.parte }}
+          path: actualizar
+          if-no-files-found: warn
+          retention-days: 3

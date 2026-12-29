@@ -79,6 +79,12 @@ pub fn copia() -> Copia {
     Copia::AlDia
 }
 
+/// No hay una copia aparte: el menú abre este mismo programa.
+pub fn pasar_a_la_instalada(_: Option<&str>, _: impl Fn() -> bool) -> bool {
+    false
+}
+pub fn limpiar() {}
+
 pub fn se_puede_quitar() -> bool {
     let actual = std::env::var_os("APPIMAGE")
         .map(PathBuf::from)

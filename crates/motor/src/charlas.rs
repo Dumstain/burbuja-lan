@@ -114,7 +114,7 @@ mod pruebas {
 
     const YO: Ipv4Addr = Ipv4Addr::new(192, 168, 213, 2);
     const OTRO: Ipv4Addr = Ipv4Addr::new(192, 168, 213, 3);
-    const RADMIN: Ipv4Addr = Ipv4Addr::new(26, 224, 160, 59);
+    const RADMIN: Ipv4Addr = Ipv4Addr::new(26, 10, 20, 30);
 
     fn va(mio: u16, suyo: u16) -> Vec<u8> {
         nuevo_udp(

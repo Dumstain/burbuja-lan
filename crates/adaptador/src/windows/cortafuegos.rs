@@ -9,9 +9,16 @@
 //! Windows las guarda en el disco: si el ayudante muere de golpe se quedan puestas. [`quedan`] lo dice sin necesitar permisos.
 use super::{
     politica::{Permiso, Politica},
+    real::VOLVER,
     red,
 };
-use std::{io, net::Ipv4Addr};
+use std::{
+    io,
+    net::Ipv4Addr,
+    thread::sleep,
+    time::{Duration, Instant},
+};
+use windows::Win32::Foundation::ERROR_NOT_FOUND;
 
 /// Se llaman igual, así se quitan juntas.
 pub fn nombre() -> String {
@@ -58,15 +65,25 @@ impl Drop for Reglas {
     }
 }
 
+/// Si Windows quitó la tarjeta justo entonces para reinstalarla, no acepta su regla hasta que vuelva.
 fn la_sala(p: &Politica, luid: u64, ip: Ipv4Addr) -> io::Result<()> {
     let [a, b, c, _] = ip.octets();
-    p.poner(
-        &nombre(),
-        &Permiso::Tarjeta {
-            nombre: &red::nombre(luid)?,
-            red: &format!("{a}.{b}.{c}.0/24"),
-        },
-    )
+    let permiso = Permiso::Tarjeta {
+        nombre: &red::nombre(luid)?,
+        red: &format!("{a}.{b}.{c}.0/24"),
+    };
+    let limite = Instant::now() + VOLVER;
+    loop {
+        match p.poner(&nombre(), &permiso) {
+            Err(e)
+                if e.raw_os_error() == Some(ERROR_NOT_FOUND.to_hresult().0)
+                    && Instant::now() < limite =>
+            {
+                sleep(Duration::from_millis(20));
+            }
+            r => return r,
+        }
+    }
 }
 /// Este mismo ejecutable y solo por UDP, que es por donde habla el cable. El puerto no se conoce todavía.
 fn el_cable(p: &Politica, nombre: &str) -> io::Result<()> {
@@ -93,4 +110,49 @@ pub fn quedan() -> bool {
             .iter()
             .any(|n| p.hay(n).unwrap_or(false))
     })
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::{
+        super::{
+            carpeta::{Carpeta, SOLO_ADMINISTRADORES, archivos_de_programa},
+            wintun::Dll,
+        },
+        *,
+    };
+    use std::{ptr::null_mut, thread::spawn};
+    use windows_sys::{
+        Win32::Devices::DeviceAndDriverInstallation::{
+            CM_LOCATE_DEVNODE_NORMAL, CM_Locate_DevNodeW, CM_Query_And_Remove_SubTreeW,
+            CM_REMOVE_NO_RESTART, CM_SETUP_DEVNODE_READY, CM_Setup_DevNode, CR_SUCCESS,
+        },
+        core::w,
+    };
+
+    #[test]
+    #[ignore = "enciende una tarjeta de verdad: solo en una máquina desechable, con permisos de administrador"]
+    fn si_windows_quita_la_tarjeta_la_regla_la_espera() {
+        let carpeta =
+            Carpeta::nueva(&archivos_de_programa().unwrap(), SOLO_ADMINISTRADORES).unwrap();
+        let dll = Dll::cargar(&carpeta.dll()).unwrap();
+        let tarjeta = dll.crear_adaptador().unwrap();
+        tarjeta.asentar();
+        let aparato = w!("SWD\\Wintun\\{3F0F6F0E-7C1B-4B7A-9D1E-B0BB0B0A5A1A}");
+        let (mut cual, nada) = (0, null_mut());
+        // SAFETY: texto terminado en cero y salida válida; por qué se negó no se pide.
+        let quitada = unsafe {
+            CM_Locate_DevNodeW(&mut cual, aparato, CM_LOCATE_DEVNODE_NORMAL);
+            CM_Query_And_Remove_SubTreeW(cual, nada, null_mut(), 0, CM_REMOVE_NO_RESTART)
+        };
+        assert_eq!(quitada, CR_SUCCESS);
+        let vuelve = spawn(move || {
+            sleep(Duration::from_millis(300));
+            // SAFETY: el mismo aparato.
+            unsafe { CM_Setup_DevNode(cual, CM_SETUP_DEVNODE_READY) }
+        });
+        let (_reglas, avisos) = Reglas::poner(tarjeta.luid(), Ipv4Addr::new(192, 168, 213, 2));
+        assert_eq!(vuelve.join().unwrap(), CR_SUCCESS);
+        assert!(avisos.is_empty(), "{avisos:?}");
+    }
 }

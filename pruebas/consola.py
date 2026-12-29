@@ -41,6 +41,10 @@ def orden_para(programa):
     return [sys.executable, programa] if programa.endswith(".py") else [str(Path(programa).resolve())]
 
 
+def nombre_de(orden):
+    return orden if isinstance(orden, str) else next(iter(orden))
+
+
 class Consola:
     """Una Burbuja sin ventana. `estado` es la última foto; `dichos` junta lo que dijo cada quien."""
 
@@ -124,13 +128,17 @@ class Consola:
         self.enviadas += 1
         return self.enviadas
 
+    def pedir(self, orden):
+        """Manda una orden y devuelve lo que contesta: `{"Ok": …}` o `{"Err": …}`."""
+        cual = self.enviar(orden)
+        r = self.esperar(f"la respuesta a {nombre_de(orden)}", lambda: next((v for n, v in self.respuestas if n == cual), None), PLAZOS["orden"])
+        return r if isinstance(r, dict) else {"Err": r}
+
     def mandar(self, orden):
         """Manda una orden y devuelve lo que vino en `Ok`."""
-        cual = self.enviar(orden)
-        nombre = orden if isinstance(orden, str) else next(iter(orden))
-        r = self.esperar(f"la respuesta a {nombre}", lambda: next((v for n, v in self.respuestas if n == cual), None), PLAZOS["orden"])
-        if not isinstance(r, dict) or "Ok" not in r:
-            raise Fallo(f"{nombre} no salió: {r.get('Err') if isinstance(r, dict) else r}")
+        r = self.pedir(orden)
+        if "Ok" not in r:
+            raise Fallo(f"{nombre_de(orden)} no salió: {r.get('Err')}")
         return r["Ok"]
 
     def sala(self):

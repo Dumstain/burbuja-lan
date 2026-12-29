@@ -11,10 +11,7 @@ pub fn todas() -> Vec<Pantalla> {
             Ok(())
         }),
         foto("90c-capsula-recien-quitada", "casa", |t| {
-            hoja(t, Hoja::Juegos);
-            t.tocar(Id::unique("pestana-juegos").with(1usize))?;
-            t.estudio.raton(5., 400.);
-            t.correr(1.);
+            capsulas::pestana(t)?;
             let id = capsula(t, ClaseCapsula::Servidor)?;
             t.mentira.mandar(Orden::QuitarCapsula(id));
             t.correr(0.4);
@@ -95,11 +92,13 @@ pub fn todas() -> Vec<Pantalla> {
         foto("94-sala-sin-nombre", "sala-sin-nombre", calma),
         con(foto("95-abriendo", "juego", calma), |e| {
             portadas(e);
-            juego_en_sala(e, |j| (j.en_marcha, j.abriendo) = (true, true));
+            aloja(e, |s| s.anfitrion);
+            juego_en_sala(e, |j| j.abriendo = true);
         }),
         con(foto("95a-abierto-por-fuera", "juego", calma), |e| {
             portadas(e);
-            juego_en_sala(e, |j| (j.en_marcha, j.abierto) = (true, true));
+            aloja(e, |s| s.anfitrion);
+            juego_en_sala(e, |j| j.abierto = true);
         }),
         con(
             foto("95a2-invitado-abierto-por-fuera", "juego", calma),
@@ -195,9 +194,7 @@ pub fn todas() -> Vec<Pantalla> {
         ),
         con(
             foto("98g-capsula-con-mucho-que-decir", "sala", |t| {
-                hoja(t, Hoja::Juegos);
-                t.tocar(Id::unique("pestana-juegos").with(1usize))?;
-                t.correr(1.);
+                capsulas::pestana(t)?;
                 let v = t.estudio.ctx().viewport_rect();
                 t.estudio.raton(
                     v.center().x - 100.,

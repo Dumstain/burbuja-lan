@@ -1,11 +1,11 @@
 //! Cómo jugar con la cápsula de la sala: los pasos, y cómo va su servidor.
-use super::{Hoja, Memoria};
+use super::{Hoja, Memoria, compartir};
 use crate::{
     iconos::{self, Icono, TRAZO},
     interfaz::{
         identidad,
         mandados::Asunto,
-        vista::{Pedido, Vista, colores, con_icono, copiar, fila, plegado, recuadro_hasta},
+        vista::{Pedido, Vista, colores, con_icono, copiar, fila, plegado, recuadro_hasta, texto},
     },
     letra::{Peso, trabajo},
     piezas::{Blanco, Gel, entrada, poner, renglon_de},
@@ -30,13 +30,13 @@ pub fn hoja(ui: &mut Ui, v: &mut Vista, m: &mut Memoria) {
     let (t, c) = (v.t, colores(ui));
     let Some(sala) = &v.e.sala else { return };
     let Some(capsula) = &sala.capsula else { return };
-    if capsula.entrada == Entrada::FaltaCapsula {
-        entrada(ui, 0, |ui| {
-            let de = identidad::en_medio(v.e, sala.anfitrion, t);
-            let dice = t.con_la_capsula(&capsula.nombre, &de);
-            con_icono(ui, Icono::Capsula, &dice, c.honda);
-        });
-        ui.add_space(6.);
+    if sala.oferta.is_some() || capsula.entrada == Entrada::FaltaCapsula {
+        entrada(ui, 0, |ui| compartir::conseguir(ui, v));
+        ui.add_space(10.);
+    }
+    if capsula.reparto.is_some() {
+        entrada(ui, 0, |ui| compartir::compartir(ui, v));
+        ui.add_space(10.);
     }
     if let Some(estado) = capsula.servidor {
         entrada(ui, 0, |ui| {
@@ -47,6 +47,19 @@ pub fn hoja(ui: &mut Ui, v: &mut Vista, m: &mut Memoria) {
             };
             con_icono(ui, icono, dice, color);
         });
+        ui.add_space(6.);
+    }
+    // Mientras nadie aloje son los de quien abrió la burbuja, y parecería que ya hay partida. Un servidor sí tiene de quién ser.
+    let nadie = sala.puedo_alojar || sala.cierra_para_alojar;
+    if nadie && capsula.servidor.is_none() {
+        let de = identidad::en_medio(v.e, sala.anfitrion, t);
+        let suyos = t.si_aloja(&de);
+        let dice = if sala.soy_anfitrion {
+            t.si_alojas_tu
+        } else {
+            &suyos
+        };
+        entrada(ui, 0, |ui| texto(ui, dice));
         ui.add_space(6.);
     }
     for (i, p) in capsula.pasos.iter().enumerate() {

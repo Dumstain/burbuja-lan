@@ -49,6 +49,23 @@ fn dos_cosas_seguidas_de_la_misma_persona_suenan_una_vez() {
     assert_eq!(suenan(&[Suceso::AJugar, Suceso::AJugar], 0.1), [Jugar; 2]);
 }
 
+/// Quien empieza a alojar y «a jugar» llegan juntos.
+#[test]
+fn que_alguien_aloje_suena_una_vez() {
+    let (mut m, motor) = Mesa::con_titere("sala");
+    let (yo, a) = (m.motor.estado().yo.id, m.amigo("Marisol"));
+    for (quien, como) in [(yo, Sonido::Jugar), (a, Sonido::Invitacion)] {
+        m.pasar(1.5);
+        m.sonidos.clear();
+        motor.suceden(&[Suceso::Aloja(quien), Suceso::AJugar]);
+        m.pasar(0.2);
+        assert_eq!(m.suena(), [como]);
+    }
+    motor.suceden(&[Suceso::Comparte(m.amigo("Diego"))]);
+    m.pasar(0.2);
+    assert_eq!(m.suena(), [Sonido::Invitacion]);
+}
+
 /// Un amigo me espera en su burbuja: en cuanto se conectan nuestras PC, despierta y me invita.
 #[test]
 fn quien_despierta_suena_y_no_calla_su_invitacion() {

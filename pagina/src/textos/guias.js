@@ -4,7 +4,7 @@ import release from '../datos/release.json';
 import { AVISAR, CODIGO } from '../datos/sitio.js';
 import { fechaLarga } from './index.js';
 
-export const REVISADAS = '2026-12-27';
+export const PUBLICADAS = '2026-12-27', REVISADAS = '2026-12-28';
 const FUENTES = [['Hamachi', 'https://www.vpn.net/'], ['Radmin VPN', 'https://www.radmin-vpn.com/'], ['ZeroTier', 'https://www.zerotier.com/pricing/'], ['Tailscale', 'https://tailscale.com/pricing']]
   .map(([nombre, url]) => `<a href="${url}" rel="nofollow noopener">${nombre}</a>`).join(', ');
 const tabla = (cabeza, filas) => `<div class="tabla"><table><thead><tr>${cabeza.map(c => `<th scope="col">${c}</th>`).join('')}</tr></thead><tbody>${filas.map(([a, ...b]) => `<tr><th scope="row">${a}</th>${b.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
@@ -35,7 +35,7 @@ export const GUIAS = [
 <li><strong>Descarguen Burbuja LAN,</strong> cada quien en su PC.</li>
 <li><strong>Abre tu burbuja.</strong> Te pide permiso de administrador para crear la tarjeta de red virtual.</li>
 <li><strong>Manda el enlace</strong> por WhatsApp, Discord o donde hablen. Quien lo toca entra a tu burbuja.</li>
-<li><strong>Abran el juego.</strong> Una persona crea la partida en el modo LAN y a los demás les aparece en la lista, como si estuvieran en la misma casa.</li>
+<li><strong>Abran el juego.</strong> Elige uno en tu burbuja. Quien toque <strong>Alojar</strong> primero crea la partida en el modo LAN, y a los demás les aparece en la lista, como si estuvieran en la misma casa.</li>
 </ol>
 <p>Caben hasta 16 personas por burbuja. Al salir, la tarjeta de red se quita sola.</p>
 <h2>Si la partida no aparece</h2>
@@ -77,7 +77,7 @@ export const GUIAS = [
 <li><strong>Download Burbuja LAN,</strong> each of you on your own PC.</li>
 <li><strong>Open your bubble.</strong> It asks for administrator permission to create the virtual network adapter.</li>
 <li><strong>Send the link</strong> on WhatsApp, Discord or wherever you talk. Whoever taps it joins your bubble.</li>
-<li><strong>Start the game.</strong> One person creates the match in LAN mode and it shows up in everyone else’s list, as if you were all in the same house.</li>
+<li><strong>Start the game.</strong> Pick one in your bubble. Whoever presses <strong>Host</strong> first creates the match in LAN mode, and it shows up in everyone else’s list, as if you were all in the same house.</li>
 </ol>
 <p>Up to 16 people fit in a bubble. When you leave, the network adapter goes away by itself.</p>
 <h2>If the match doesn’t show up</h2>
@@ -204,6 +204,7 @@ ${tabla(['Dato', 'Burbuja LAN'], [
   ['Personas', 'Hasta 16 por burbuja'],
   ['Cuentas', 'Ninguna: cada PC guarda su propia llave'],
   ['Cómo se invita', 'Con un enlace'],
+  ['Quién aloja la partida', 'Cualquiera de la burbuja: el primero que toca «Alojar»'],
   ['Conexión', 'Directa entre las PC y cifrada. Si no se logra, pasa por un faro, una computadora pública de internet que no puede leerla, o por la PC de quien abrió la burbuja'],
   ['Idiomas', 'Español e inglés'],
   ['Versión', `${release.version}, del ${fechaLarga(release.fecha, 'es')}`],
@@ -225,7 +226,7 @@ ${tabla(['Dato', 'Burbuja LAN'], [
 <p>Tus amigos solo alcanzan tus juegos y lo que abras estando dentro. Las carpetas compartidas, el escritorio remoto y las bases de datos quedan cerrados, y cada conexión va cifrada. Tu dirección de internet (IP) no es pública; solo quien entra a tu burbuja podría averiguarla, y la conexión «Oculta, más lenta» lo evita.</p>
 <p>El programa no está firmado con un certificado de Windows, así que Windows avisa la primera vez. Cada versión trae su huella SHA-256 para comprobar el archivo.</p>
 <h2>¿Con qué juegos se ha probado?</h2>
-<p>Ya se jugaron entre dos casas Blur (con Blur Rebuilt), Digimon Rumble Arena 2 (en el emulador Dolphin) y God of War: Ascension (en Ascension-R). También trae los pasos de Minecraft Java, Left 4 Dead 2, Warcraft III clásico y Call of Duty 4, que todavía no se prueban con el juego real. La comunidad puede agregar otros con un archivo pequeño, que se llama cápsula.</p>
+<p>Ya se jugaron entre dos casas Blur (con Blur Rebuilt), Digimon Rumble Arena 2 (en el emulador Dolphin) y God of War: Ascension (en Ascension-R). También trae los pasos de Minecraft Java, Left 4 Dead 2, Warcraft III clásico y Call of Duty 4, que todavía no se prueban con el juego real. La comunidad puede agregar otros con un archivo pequeño, que se llama cápsula. Quien abrió la burbuja puede compartirla con todos a la vez, y cada quien decide si la instala.</p>
 <h2>¿En qué se diferencia de Hamachi o Radmin VPN?</h2>
 <p>Hacen algo parecido. Burbuja está hecha para jugar: no pide cuenta, funciona en Windows y Linux, y de fábrica tus amigos solo alcanzan tus juegos y lo que abras estando dentro. Hamachi es gratis hasta 5 computadoras por red, y Radmin VPN es solo para Windows. Aquí está la <a href="/alternativa-a-hamachi">comparación completa</a>.</p>
 <h2>¿Quién lo hace?</h2>
@@ -247,6 +248,7 @@ ${tabla(['Fact', 'Burbuja LAN'], [
   ['People', 'Up to 16 per bubble'],
   ['Accounts', 'None: each PC keeps its own key'],
   ['How you invite', 'With a link'],
+  ['Who hosts the match', 'Anyone in the bubble: the first person to press “Host”'],
   ['Connection', 'Direct between the PCs and encrypted. If that isn’t possible, it goes through a lighthouse, a public computer on the internet that can’t read it, or through the PC that opened the bubble'],
   ['Languages', 'Spanish and English'],
   ['Version', `${release.version}, ${fechaLarga(release.fecha, 'en')}`],
@@ -268,7 +270,7 @@ ${tabla(['Fact', 'Burbuja LAN'], [
 <p>Your friends can only reach your games and whatever you open while you’re inside. Shared folders, remote desktop and databases stay closed, and every connection is encrypted. Your internet address (IP) isn’t public; only whoever joins your bubble could find it out, and the “Hidden, slower” connection prevents that.</p>
 <p>The program isn’t signed with a Windows certificate, so Windows warns you the first time. Every version comes with its SHA-256 fingerprint so you can check the file.</p>
 <h2>Which games has it been tested with?</h2>
-<p>Blur (with Blur Rebuilt), Digimon Rumble Arena 2 (in the Dolphin emulator) and God of War: Ascension (in Ascension-R) have already been played between two homes. It also includes the steps for Minecraft Java, Left 4 Dead 2, classic Warcraft III and Call of Duty 4, which haven’t been tried with the real games yet. The community can add others with a small file called a capsule.</p>
+<p>Blur (with Blur Rebuilt), Digimon Rumble Arena 2 (in the Dolphin emulator) and God of War: Ascension (in Ascension-R) have already been played between two homes. It also includes the steps for Minecraft Java, Left 4 Dead 2, classic Warcraft III and Call of Duty 4, which haven’t been tried with the real games yet. The community can add others with a small file called a capsule. Whoever opened the bubble can share it with everyone at once, and each person decides whether to install it.</p>
 <h2>How is it different from Hamachi or Radmin VPN?</h2>
 <p>They do something similar. Burbuja is made for playing: it needs no account, it runs on Windows and Linux, and by default your friends can only reach your games and whatever you open while inside. Hamachi is free for up to 5 computers per network, and Radmin VPN is Windows only. Here’s the <a href="/en/hamachi-alternative">full comparison</a>.</p>
 <h2>Who makes it?</h2>
@@ -293,9 +295,10 @@ ${tabla(['Fact', 'Burbuja LAN'], [
 <h2>Quien abre el mundo</h2>
 <ol>
 <li>Abre tu burbuja, elige Minecraft y manda el enlace a tus amigos.</li>
-<li>Entra a tu mundo y pulsa Esc.</li>
+<li>Toca <strong>Alojar</strong> para abrir Minecraft. Entra a tu mundo y pulsa Esc.</li>
 <li>Desde la versión 26.3: abre las opciones del mundo (World Options), ve a Multijugador y enciende LAN. En las anteriores: elige <strong>Abrir en LAN</strong> y luego <strong>Iniciar mundo en LAN</strong>.</li>
 </ol>
+<p>No tiene que ser quien abrió la burbuja: aloja el primero que toca <strong>Alojar</strong>.</p>
 <h2>Quienes entran</h2>
 <ol>
 <li>Toca el enlace para entrar a la burbuja.</li>
@@ -326,9 +329,10 @@ ${tabla(['Fact', 'Burbuja LAN'], [
 <h2>Whoever opens the world</h2>
 <ol>
 <li>Open your bubble, choose Minecraft and send the link to your friends.</li>
-<li>Enter your world and press Esc.</li>
+<li>Press <strong>Host</strong> to start Minecraft. Enter your world and press Esc.</li>
 <li>From version 26.3 on: open World Options, go to the Multiplayer section and turn LAN on. In earlier ones: choose <strong>Open to LAN</strong> and then <strong>Start LAN World</strong>.</li>
 </ol>
+<p>It doesn’t have to be the person who opened the bubble: whoever presses <strong>Host</strong> first hosts the match.</p>
 <h2>Whoever joins</h2>
 <ol>
 <li>Tap the link to join the bubble.</li>
@@ -362,13 +366,14 @@ ${tabla(['Fact', 'Burbuja LAN'], [
 <h2>Quien abre la partida</h2>
 <ol>
 <li>Abre tu burbuja, elige Left 4 Dead 2 y manda el enlace.</li>
-<li>En el juego, ve a Opciones, Teclado/Ratón, y activa la consola. Se abre con la tecla de arriba del tabulador.</li>
+<li>Toca <strong>Alojar</strong> para abrir el juego. Ve a Opciones, Teclado/Ratón, y activa la consola. Se abre con la tecla de arriba del tabulador.</li>
 <li>Pega esto en la consola y pulsa Enter:<br><code>sv_lan 1; sv_allow_lobby_connect_only 0; map c1m1_hotel</code></li>
 </ol>
+<p>No tiene que ser quien abrió la burbuja: aloja el primero que toca <strong>Alojar</strong>.</p>
 <h2>Quienes entran</h2>
 <ol>
 <li>Toca el enlace para entrar a la burbuja.</li>
-<li>Cuando la partida ya esté abierta, toca <strong>Entrar a la partida</strong>: el juego se abre ya conectado. Si Steam pregunta, dile que sí.</li>
+<li>Cuando la partida ya esté abierta, toca <strong>Entrar a la partida de…</strong>, con el nombre de quien la abrió: el juego se abre ya conectado. Si Steam pregunta, dile que sí.</li>
 <li>Si no te conecta, activa la consola y escribe <code>connect</code>, la dirección de quien abrió la partida y <code>:27015</code>. La dirección se copia en Burbuja, tocando a esa persona.</li>
 </ol>
 <h2>El primer mapa de cada campaña</h2>
@@ -393,13 +398,14 @@ ${tabla(['Campaña', 'Comando'], MAPAS)}
 <h2>Whoever hosts</h2>
 <ol>
 <li>Open your bubble, choose Left 4 Dead 2 and send the link.</li>
-<li>In the game, go to Options, Keyboard/Mouse, and set Allow Developer Console to Enabled. It opens with the key above Tab.</li>
+<li>Press <strong>Host</strong> to start the game. Go to Options, Keyboard/Mouse, and set Allow Developer Console to Enabled. It opens with the key above Tab.</li>
 <li>Paste this in the console and press Enter:<br><code>sv_lan 1; sv_allow_lobby_connect_only 0; map c1m1_hotel</code></li>
 </ol>
+<p>It doesn’t have to be the person who opened the bubble: whoever presses <strong>Host</strong> first hosts the match.</p>
 <h2>Whoever joins</h2>
 <ol>
 <li>Tap the link to join the bubble.</li>
-<li>Once the match is open, press <strong>Join the match</strong>: the game opens already connected. If Steam asks, say yes.</li>
+<li>Once the match is open, press the <strong>Join</strong> button with the host’s name on it: the game opens already connected. If Steam asks, say yes.</li>
 <li>If it doesn’t connect you, enable the console and type <code>connect</code>, the address of whoever is hosting and <code>:27015</code>. You copy the address in Burbuja by tapping that person.</li>
 </ol>
 <h2>The first map of every campaign</h2>
@@ -424,9 +430,10 @@ ${tabla(['Campaign', 'Command'], MAPAS)}
 <h2>Quien crea la partida</h2>
 <ol>
 <li>Abre tu burbuja, elige Warcraft III y manda el enlace.</li>
-<li>Abre el juego y entra a la red de área local (en inglés, Local Area Network).</li>
+<li>Toca <strong>Alojar</strong> para abrir el juego y entra a la red de área local (en inglés, Local Area Network).</li>
 <li>Crea la partida.</li>
 </ol>
+<p>No tiene que ser quien abrió la burbuja: aloja el primero que toca <strong>Alojar</strong>.</p>
 <h2>Quienes entran</h2>
 <ol>
 <li>Toca el enlace para entrar a la burbuja. Hazlo antes de abrir el juego.</li>
@@ -452,9 +459,10 @@ ${tabla(['Campaign', 'Command'], MAPAS)}
 <h2>Whoever hosts</h2>
 <ol>
 <li>Open your bubble, choose Warcraft III and send the link.</li>
-<li>Start the game and go to Local Area Network.</li>
+<li>Press <strong>Host</strong> to start the game and go to Local Area Network.</li>
 <li>Press Create Game.</li>
 </ol>
+<p>It doesn’t have to be the person who opened the bubble: whoever presses <strong>Host</strong> first hosts the match.</p>
 <h2>Whoever joins</h2>
 <ol>
 <li>Tap the link to join the bubble. Do it before starting the game.</li>
@@ -486,8 +494,9 @@ ${tabla(['Campaign', 'Command'], MAPAS)}
 <h2>Quien crea la partida</h2>
 <ol>
 <li>Abre tu burbuja, elige Blur y manda el enlace. Hazlo antes de abrir el juego.</li>
-<li>Abre Blur, entra a Multijugador, elige LAN y crea la partida.</li>
+<li>Toca <strong>Alojar</strong> para abrir Blur, entra a Multijugador, elige LAN y crea la partida.</li>
 </ol>
+<p>No tiene que ser quien abrió la burbuja: aloja el primero que toca <strong>Alojar</strong>.</p>
 <h2>Quienes entran</h2>
 <ol>
 <li>Toca el enlace para entrar a la burbuja, también antes de abrir el juego.</li>
@@ -517,8 +526,9 @@ ${tabla(['Campaign', 'Command'], MAPAS)}
 <h2>Whoever hosts</h2>
 <ol>
 <li>Open your bubble, choose Blur and send the link. Do it before starting the game.</li>
-<li>Start Blur, go to Multiplayer, choose LAN and create the match.</li>
+<li>Press <strong>Host</strong> to start Blur, go to Multiplayer, choose LAN and create the match.</li>
 </ol>
+<p>It doesn’t have to be the person who opened the bubble: whoever presses <strong>Host</strong> first hosts the match.</p>
 <h2>Whoever joins</h2>
 <ol>
 <li>Tap the link to join the bubble, also before starting the game.</li>

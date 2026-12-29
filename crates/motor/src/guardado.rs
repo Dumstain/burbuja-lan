@@ -81,7 +81,7 @@ pub(crate) struct JuegosGuardados {
     pub juegos: Vec<JuegoGuardado>,
     /// Los de tienda que la persona quitó de la lista: no vuelven al buscar.
     pub olvidados: HashSet<String>,
-    /// Con cuál de mis juegos jugué el que propuso alguien, por la esencia de su nombre.
+    /// Con cuál de mis juegos jugué el que propuso alguien o puso una cápsula, por la esencia de su nombre.
     pub elegidos: BTreeMap<String, String>,
     /// Qué programa autorizó la persona para cada cápsula.
     pub programas: BTreeMap<String, ProgramaAutorizado>,

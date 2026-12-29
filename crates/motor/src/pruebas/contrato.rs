@@ -209,6 +209,7 @@ fn se_instala_la_capsula_que_se_miro() {
         let Ok(Respuesta::Capsula {
             capsula,
             ya_la_tengo,
+            ..
         }) = ana.pedir(Orden::MirarCapsula(carpeta.clone()))
         else {
             panic!("no se dejó mirar")

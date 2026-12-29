@@ -123,6 +123,11 @@ impl Puestas {
             .unwrap_or_else(PoisonError::into_inner)
             .contains(&ip)
     }
+    /// Las rutas ya no están: en el siguiente repaso se ponen otra vez.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn olvidar(&self) {
+        self.cambiar(Vec::clear);
+    }
     fn cambiar(&self, f: impl FnOnce(&mut Vec<Ipv4Addr>)) {
         f(&mut self.0.write().unwrap_or_else(PoisonError::into_inner));
     }
@@ -349,9 +354,9 @@ mod pruebas {
             assert!(casa().juzgar(ip(mala), SALA).is_err(), "{mala}");
         }
         for (buena, en) in [
-            ("26.224.160.59", vec![2]),
+            ("26.10.20.30", vec![2]),
             ("192.168.1.77", vec![1]),
-            ("172.29.240.1", vec![]),
+            ("172.20.16.1", vec![]),
             ("192.168.0.77", vec![]),
             ("10.8.0.9", vec![]),
             ("100.64.0.1", vec![]),
@@ -406,10 +411,10 @@ mod pruebas {
         let siempre = || true;
         let rutas = || pc.lock().unwrap().rutas.clone();
         let (radmin, impresora, libre, wsl) = (
-            ip("26.224.160.59"),
+            ip("26.10.20.30"),
             ip("192.168.1.77"),
             ip("192.168.1.78"),
-            ip("172.29.240.1"),
+            ip("172.20.16.1"),
         );
         let v = vec![radmin, impresora, libre, wsl, ip("8.8.8.8"), radmin];
         let notas = o.repasar(Some(v.clone()), t, &siempre);
@@ -431,7 +436,7 @@ mod pruebas {
         assert!(!rutas().contains(&libre) && !puestas.tiene(libre));
 
         // Se enciende una VPN que ya sabe llegar.
-        let suya = tramo(4, "172.29.0.0/16");
+        let suya = tramo(4, "172.20.0.0/16");
         pc.lock().unwrap().redes.rutas.push(suya);
         o.repasar(None, t + S * 62, &siempre);
         assert_eq!(rutas(), [radmin]);

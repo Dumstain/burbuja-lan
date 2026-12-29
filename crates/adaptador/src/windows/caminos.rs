@@ -193,7 +193,7 @@ mod pruebas {
     fn sin_permisos_no_se_ponen_rutas() {
         // Un LUID que no existe: falla al buscarla, no toca ninguna tarjeta.
         let mut yo = DeLaPc { luid: u64::MAX };
-        assert!(yo.poner(Ipv4Addr::new(172, 29, 240, 1)).is_err());
+        assert!(yo.poner(Ipv4Addr::new(172, 20, 16, 1)).is_err());
     }
 
     #[test]

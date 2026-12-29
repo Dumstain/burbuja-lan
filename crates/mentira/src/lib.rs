@@ -14,6 +14,7 @@
 //! ```
 
 mod agenda;
+mod capsulas;
 mod datos;
 mod escenas;
 mod guiones;
@@ -21,7 +22,10 @@ mod juegos;
 mod mundo;
 mod ordenes;
 
-use comun::api::{Estado, Foto, Motor, Orden, Resultado, Suceso};
+use comun::{
+    Id,
+    api::{Estado, Foto, Motor, Orden, Resultado, Suceso},
+};
 use mundo::Mundo;
 use std::{
     path::PathBuf,
@@ -81,6 +85,11 @@ impl Mentira {
     /// Hace pasar el tiempo: ocurre todo lo que estuviera previsto, en orden.
     pub fn avanzar(&self, cuanto: Duration) {
         self.cambiar(|mundo| mundo.avanzar(cuanto));
+    }
+
+    /// Alguien dice algo que los guiones no traen.
+    pub fn dice(&self, de: Id, texto: String) {
+        self.cambiar(|mundo| mundo.suceder(Suceso::Dijo { de, texto }));
     }
 
     /// Cuánto tiempo ha pasado desde que se montó la escena.

@@ -358,7 +358,7 @@ fn las_solicitudes_caducan_y_tienen_tope() {
 #[test]
 fn la_capsula_de_otro_juego_no_abre_mis_puertos() {
     let (ana, beto) = (Nodo::nuevo("Ana"), Nodo::nuevo("Beto"));
-    ana.juegos.poner("Otro", "otro.exe", None);
+    ana.juegos.poner("Blur", "otro.exe", None);
     beto.juegos.poner("Otro", "otro.exe", None);
     beto.juegos.poner("Blur", "Blur.exe", None);
     beto.pc.escucha("node.exe", 3074, false);
@@ -366,14 +366,15 @@ fn la_capsula_de_otro_juego_no_abre_mis_puertos() {
         n.bien(Orden::BuscarJuegos);
     }
     sala_de(&[&ana, &beto]);
-    ana.bien(Orden::ElegirJuego("falso:Otro".into()));
+    ana.bien(Orden::ElegirJuego("falso:Blur".into()));
     ana.bien(Orden::UsarCapsula {
         id: "blur".into(),
         programa: None,
     });
-    beto.espera("la cápsula", |e| {
-        let c = &e.sala.as_ref().unwrap().capsula;
-        c.as_ref().is_some_and(|c| c.id == "blur")
+    beto.espera("la cápsula, con el otro juego", |e| {
+        let s = e.sala.as_ref().unwrap();
+        let mio = s.juego.as_ref().and_then(|j| j.mio.as_deref());
+        s.capsula.as_ref().is_some_and(|c| c.id == "blur") && mio == Some("falso:Otro")
     });
     let motivo = |n: &Nodo| {
         let e = n.estado();

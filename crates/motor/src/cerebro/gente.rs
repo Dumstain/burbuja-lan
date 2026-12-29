@@ -1,6 +1,7 @@
 //! La gente de la sala: quién está y el enlace con cada quien.
 use super::{
     Cerebro,
+    alojar::Trato,
     caminos::Rodeo,
     espera,
     presencia::Presencia,
@@ -73,6 +74,7 @@ pub(super) struct Persona {
     /// Cómo dice que está y todavía no se les cuenta a los demás, y cada cuánto se puede.
     pub quiere: Option<Como>,
     pub cambios: Cubeta,
+    pub trato: Trato,
     pub ms: Option<u32>,
     pub trafico: f32,
     /// Las direcciones que dice tener en otras tarjetas.
@@ -151,6 +153,7 @@ impl Persona {
             presencia,
             quiere: None,
             cambios: Cubeta::nueva(2, 5),
+            trato: Trato::default(),
             ms: None,
             trafico: 0.0,
             otras: vec![],
@@ -261,6 +264,8 @@ impl Cerebro {
             p.cortar_llamada();
             (p.enlace, p.asentado) = (None, false);
             (p.fallos, p.sin_enlace) = (0, Instant::now());
+            // Pudo volver con otra versión de Burbuja.
+            p.trato = Trato::default();
             p.presencia.cambio_de_cable(consta);
             if let Some(c) = &s.cable {
                 c.quitar(vieja);

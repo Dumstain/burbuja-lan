@@ -30,6 +30,7 @@ pub struct Paquete {
     pub manifiesto: Manifiesto,
     /// Ruta con `/` → contenido.
     archivos: BTreeMap<String, Vec<u8>>,
+    huella: [u8; 32],
     huella_del_programa: Option<String>,
 }
 
@@ -37,22 +38,25 @@ pub struct Paquete {
 pub fn leer(ruta: &Path) -> Resultado<Paquete> {
     let nombre = nombre_visible(ruta);
     let datos = fs::metadata(ruta).map_err(|e| no_se_pudo(&nombre, &e))?;
-    let archivos = if datos.is_dir() {
-        leer_carpeta(ruta)?
-    } else {
-        if datos.len() > TOPE_COMPRIMIDA {
-            return Err(pesada(&nombre));
-        }
-        let mut zip = Vec::new();
-        File::open(ruta)
-            .and_then(|f| f.take(TOPE_COMPRIMIDA + 1).read_to_end(&mut zip))
-            .map_err(|e| no_se_pudo(&nombre, &e))?;
-        if zip.len() as u64 > TOPE_COMPRIMIDA {
-            return Err(pesada(&nombre));
-        }
-        leer_zip(&nombre, &zip)?
-    };
-    Paquete::nuevo(archivos)
+    if datos.is_dir() {
+        return Paquete::nuevo(leer_carpeta(ruta)?);
+    }
+    if datos.len() > TOPE_COMPRIMIDA {
+        return Err(pesada(&nombre));
+    }
+    let mut zip = Vec::new();
+    File::open(ruta)
+        .and_then(|f| f.take(TOPE_COMPRIMIDA + 1).read_to_end(&mut zip))
+        .map_err(|e| no_se_pudo(&nombre, &e))?;
+    leer_comprimida(&nombre, &zip)
+}
+
+/// Lo mismo con un `.burbuja` que ya está en la memoria.
+pub(crate) fn leer_comprimida(nombre: &str, zip: &[u8]) -> Resultado<Paquete> {
+    if zip.len() as u64 > TOPE_COMPRIMIDA {
+        return Err(pesada(nombre));
+    }
+    Paquete::nuevo(leer_zip(nombre, zip)?)
 }
 
 impl Paquete {
@@ -91,6 +95,7 @@ impl Paquete {
             comprobar_guion(s, archivos.get(&s.archivo))?;
         }
         Ok(Paquete {
+            huella: huella(&archivos),
             huella_del_programa: huella_del_programa(&manifiesto, &archivos),
             manifiesto,
             archivos,
@@ -104,6 +109,12 @@ impl Paquete {
     /// Traen exactamente lo mismo.
     pub fn es_igual(&self, otro: &Paquete) -> bool {
         self.archivos == otro.archivos
+    }
+
+    /// BLAKE3 de lo que trae, archivo por archivo: comprimida en otra computadora sigue siendo la misma. Con ella se nombran las cápsulas
+    /// entre Burbujas de distinta versión, así que la cuenta no puede cambiar.
+    pub fn huella(&self) -> [u8; 32] {
+        self.huella
     }
 
     /// Solo en la clase `program`: a qué dice que sí la persona. Es la sección `[program]` con los archivos que trae la cápsula;
@@ -120,8 +131,8 @@ impl Paquete {
         }
     }
 
-    /// La vuelve a comprimir solo con lo que se comprobó: nada raro del archivo original llega a la tienda.
-    pub(crate) fn comprimir(&self) -> io::Result<Vec<u8>> {
+    /// La vuelve a comprimir solo con lo que se comprobó: nada raro del archivo original llega a la tienda ni a otra computadora.
+    pub fn comprimir(&self) -> io::Result<Vec<u8>> {
         let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
         for (ruta, datos) in &self.archivos {
             zip.start_file(ruta.as_str(), SimpleFileOptions::default())?;
@@ -129,6 +140,17 @@ impl Paquete {
         }
         Ok(zip.finish()?.into_inner())
     }
+}
+
+fn huella(archivos: &BTreeMap<String, Vec<u8>>) -> [u8; 32] {
+    let mut h = blake3::Hasher::new();
+    for (ruta, datos) in archivos {
+        for parte in [ruta.as_bytes(), datos] {
+            // Con el largo por delante, mover un pedazo de un archivo a otro da otra huella.
+            h.update(&(parte.len() as u64).to_le_bytes()).update(parte);
+        }
+    }
+    h.finalize().into()
 }
 
 fn huella_del_programa(m: &Manifiesto, archivos: &BTreeMap<String, Vec<u8>>) -> Option<String> {

@@ -1,6 +1,7 @@
-//! La aplicación entera sin ventana: tres personas, cada una con la interfaz real sobre el motor real, unidas dentro de esta
-//! PC. Todo se hace tocando, como lo haría una mano; el estado del motor solo se mira.
+//! La aplicación entera sin ventana: varias personas, cada una con la interfaz real sobre el motor real, unidas dentro de
+//! esta PC. Todo se hace tocando, como lo haría una mano; el estado del motor solo se mira.
 mod mesa;
+mod partida;
 mod pc;
 mod soltadas;
 
@@ -14,7 +15,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-const PACIENCIA: Duration = Duration::from_secs(12);
+/// Larga: las cuentas de los números hacen fila en todo el proceso, y aquí hay muchas personas a la vez.
+const PACIENCIA: Duration = Duration::from_secs(45);
 
 const ANA: usize = 0;
 const BETO: usize = 1;
@@ -100,6 +102,26 @@ impl Mesas {
         self.espera(i, "la pregunta", |m| m.hoja() == Some(Hoja::EnlaceDeFuera));
         self.pasar(Duration::from_millis(700));
     }
+    /// Ana abre su primera burbuja. Devuelve el enlace para entrar.
+    #[track_caller]
+    fn ana_abre(&mut self) -> String {
+        let t = self[ANA].t();
+        self.tocar(ANA, t.abrir_burbuja);
+        self.tocar(ANA, t.entendido);
+        self.lee(ANA, t.sala_lista);
+        self.tocar(ANA, t.invitar);
+        let enlace = self.copiar(ANA, t.copiar_invitacion);
+        self.cerrar_hoja(ANA);
+        enlace
+    }
+    /// Entra con ese enlace a su primera burbuja.
+    #[track_caller]
+    fn entrar(&mut self, i: usize, enlace: &str) {
+        let t = self[i].t();
+        self.llega_enlace(i, enlace.into());
+        self.tocar(i, t.entrar);
+        self.tocar(i, t.entendido);
+    }
     /// Toca un botón que copia y devuelve lo copiado.
     #[track_caller]
     fn copiar(&mut self, i: usize, nombre: &str) -> String {
@@ -150,6 +172,11 @@ impl Mesas {
             );
         }
     }
+}
+
+/// Con la partida que empieza alguien llegan dos sucesos, y suena uno.
+fn empieza(s: &Sonido) -> bool {
+    matches!(s, Sonido::Jugar | Sonido::Invitacion)
 }
 
 /// Un internet de esta PC y una carpeta para cada quien.
@@ -299,7 +326,7 @@ fn tres_personas_de_principio_a_fin() {
     // El juego: Caro lo tiene, Beto dice cuál es el suyo.
     m.tocar(ANA, t.elegir_juego);
     m.tocar(ANA, "Rally de Arena");
-    m.lee(ANA, &t.jugar("Rally de Arena"));
+    m.lee(ANA, t.alojar);
     m.lee(CARO, t.estoy_listo);
     m.tocar(BETO, &t.donde_esta("Rally de Arena"));
     m.tocar(BETO, "RA2 Portable");
@@ -310,12 +337,14 @@ fn tres_personas_de_principio_a_fin() {
             m.estado().sala.as_ref().unwrap().listo
         });
     }
-    m.espera(ANA, "ver listos a los dos", |m| {
-        palabras::nota(&m.estado(), t) == Some(t.listos(2, 2))
-    });
-    m.tocar(ANA, &t.jugar("Rally de Arena"));
+    for quien in ["Beto", "Caro"] {
+        m.lee(ANA, &format!("{quien}, {}", t.listo));
+    }
+    m[BETO].sonidos.clear();
+    m[CARO].sonidos.clear();
+    m.tocar(ANA, t.alojar);
     for i in [BETO, CARO] {
-        m.espera(i, "que avise", |m| m.sonidos.contains(&Sonido::Jugar));
+        m.espera(i, "que avise", |m| m.sonidos.iter().any(empieza));
         m.tocar(i, &t.abrir_juego("Rally de Arena"));
     }
     for (i, pc) in pcs.iter().enumerate() {
@@ -425,40 +454,43 @@ fn el_juego_se_abre_por_fuera() {
     let [a, b] = pcs.clone();
     let (_mundo, mut m) = Mundo::nuevo("fuera", vec![("Ana", a), ("Beto", b)]);
     let t = m[ANA].t();
-    m.tocar(ANA, t.abrir_burbuja);
-    m.tocar(ANA, t.entendido);
-    m.lee(ANA, t.sala_lista);
-    m.tocar(ANA, t.invitar);
-    let enlace = m.copiar(ANA, t.copiar_invitacion);
-    m.cerrar_hoja(ANA);
-    m.llega_enlace(BETO, enlace);
-    m.tocar(BETO, t.entrar);
-    m.tocar(BETO, t.entendido);
+    let enlace = m.ana_abre();
+    m.entrar(BETO, &enlace);
     m.en_la_misma_red(2);
     m.tocar(ANA, t.elegir_juego);
     m.tocar(ANA, JUEGO);
     m.lee(BETO, t.estoy_listo);
+    let beto_listo = format!("Beto, {}", t.listo);
 
-    // Beto se adelanta: está jugando, y para Ana ya está listo.
+    // Beto se adelanta: para Ana ya está listo, y él todavía puede alojar.
     pcs[BETO].abrir_por_fuera(7);
-    m.lee(BETO, &t.jugando_a(JUEGO));
-    m.lee(ANA, &t.jugar(JUEGO));
-    m.lee(ANA, &t.listos(1, 1));
+    m.espera(BETO, "poder alojar con su juego abierto", |m| {
+        m.i.jugando() && m.donde(t.alojar).is_some() && !m.dice(t.estoy_listo)
+    });
+    m.lee(ANA, t.alojar);
+    m.lee(ANA, &beto_listo);
     pcs[BETO].cerrar_juegos();
     m.lee(BETO, t.estoy_listo);
-    m.lee(ANA, &t.listos(0, 1));
+    m.espera(ANA, "que Beto ya no esté listo", |m| !m.dice(&beto_listo));
 
     // Ana lo abre: a Beto le avisa como siempre.
+    m[BETO].sonidos.clear();
     pcs[ANA].abrir_por_fuera(7);
     m.lee(ANA, &t.jugando_a(JUEGO));
     m.lee(BETO, &t.abrir_juego(JUEGO));
-    assert!(m[BETO].sonidos.contains(&Sonido::Jugar));
+    assert!(m[BETO].sonidos.iter().any(empieza));
     pcs[BETO].abrir_por_fuera(7);
     m.lee(BETO, &t.jugando_a(JUEGO));
     m.todo_en_calma("con el juego abierto por fuera");
+    m.lee(BETO, &t.la_partida_es_de("Ana"));
     pcs[ANA].cerrar_juegos();
-    m.lee(ANA, &t.jugar(JUEGO));
-    m.lee(ANA, &t.listos(1, 1));
+    m.lee(ANA, t.alojar);
+    m.lee(ANA, &beto_listo);
+    // La siguiente la aloja Beto, que sigue en el suyo: no se le abre otro.
+    m.tocar(BETO, t.alojar);
+    m.lee(BETO, &t.jugando_a(JUEGO));
+    m.lee(ANA, &t.abrir_juego(JUEGO));
+    assert!(pcs[BETO].argumentos().is_empty());
     for m in &m.0 {
         m.motor.apagar();
     }
@@ -571,7 +603,7 @@ fn cuando_algo_sale_mal() {
     m.pasar(Duration::from_millis(700));
     m.tocar(ANA, t.quitar);
     m.sin_hoja(ANA);
-    assert!(m[ANA].estado().amigos.is_empty());
+    m.espera(ANA, "quitarlo", |m| m.estado().amigos.is_empty());
     m.espera(BETO, "ver dormida a Ana", |m| {
         m.estado().amigos[0].presencia == Presencia::Dormido
     });

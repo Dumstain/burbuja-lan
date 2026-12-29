@@ -1,5 +1,6 @@
 //! La portada de un juego que no trae imagen: un pedazo del mundo de Burbuja, visto por dentro de la burbuja grande.
 use crate::{
+    piezas::{Pincel, parada},
     tema::{Estilo, con, mezclar},
     vidrio::Vidrio,
 };
@@ -77,22 +78,132 @@ const BURBUJAS: [[(f32, f32, f32); 3]; 3] = [
     [(0.84, 0.46, 0.06), (0.15, 0.22, 0.05), (0.24, 0.80, 0.09)],
 ];
 
+/// Los destellos del sol en el agua: cuánto se corren de él y qué tan largos son, en anchos. Cada uno, más abajo.
+const DESTELLOS: [(f32, f32); 4] = [(0., 0.34), (0.05, 0.16), (-0.06, 0.20), (0.02, 0.08)];
+fn altura_destello(i: usize) -> f32 {
+    let i = i as f32;
+    AGUA + 0.025 + 0.028 * i + 0.012 * i * i
+}
+/// A qué altura está el centro de la burbuja grande, y su radio en anchos.
+const GRANDE: (f32, f32) = (0.56, 0.81);
+const LUNA: Color32 = Color32::from_rgb(0xa8, 0xec, 0xff);
+
+/// Los colores de un pedazo de mundo, de arriba hacia abajo.
+struct Luces {
+    cielo: [Color32; 3],
+    agua: [Color32; 2],
+    /// El sol, o la luna, y su camino en el agua.
+    luz: Color32,
+}
+impl Luces {
+    fn de(color: Color32, noche: f32) -> Luces {
+        let segun = |dia: Color32, de_noche: Color32| mezclar(dia, de_noche, noche);
+        let (blanco, abismo) = (Color32::WHITE, Color32::from_rgb(0x05, 0x14, 0x2a));
+        let bruma = Color32::from_rgb(0xdd, 0xf5, 0xfc);
+        Luces {
+            cielo: [
+                segun(color, mezclar(abismo, color, 0.22)),
+                segun(mezclar(color, blanco, 0.08), mezclar(abismo, color, 0.62)),
+                segun(mezclar(color, bruma, 0.72), mezclar(color, LUNA, 0.22)),
+            ],
+            agua: [
+                segun(mezclar(color, bruma, 0.38), mezclar(abismo, color, 0.62)),
+                segun(mezclar(color, abismo, 0.22), mezclar(abismo, color, 0.14)),
+            ],
+            luz: segun(blanco, LUNA),
+        }
+    }
+}
+/// De qué lado sale el sol.
+fn sol(h: usize) -> f32 {
+    if h % 2 == 0 { 0.30 } else { 0.70 }
+}
+
+/// El mismo pedazo de mundo adentro de una cápsula: con mallas, para que gire con ella, y con el sol más grande, porque se ve
+/// chico y detrás de un vidrio.
+pub fn en_vidrio(t: &Pincel, caja: Rect, radio: f32, nombre: &str, color: Color32, noche: f32) {
+    let h = revuelto(nombre);
+    let blanco = |a| con(Color32::WHITE, a);
+    let t = t.dentro(caja);
+    let (ancho, alto) = (caja.width(), caja.height());
+    let en = |x: f32, y: f32| caja.min + caja.size() * vec2(x, y);
+    let Luces {
+        cielo: [arriba, medio, abajo],
+        agua: [orilla, fondo],
+        luz,
+    } = Luces::de(color, noche);
+    let paradas = [
+        (0., arriba),
+        (0.44, medio),
+        (AGUA, abajo),
+        (AGUA + 0.001, orilla),
+        (0.84, mezclar(orilla, fondo, 0.7)),
+        (1., fondo),
+    ];
+    t.caja(caja, radio, &paradas);
+    if noche > 0. {
+        for (x, y, largo) in [(0.36, 0.20, 0.70), (0.72, 0.36, 0.55)] {
+            let radios = vec2(ancho * largo * 0.8, alto * 0.13);
+            t.destello(en(x, y), radios, con(luz, 0.30 * noche));
+        }
+    }
+    let x = sol(h);
+    let radios = vec2(0.46, 0.30) * ancho;
+    t.destello(en(x, AGUA), radios, con(luz, 0.9 - 0.45 * noche));
+    let filo = Rect::from_center_size(en(0.5, AGUA), vec2(ancho, 1.));
+    t.lisa(filo, 0., con(luz, 0.55));
+    for (i, (corre, largo)) in DESTELLOS.into_iter().enumerate() {
+        let fuerza = con(luz, 0.8 - 0.14 * i as f32);
+        let radios = vec2(ancho * largo * 0.7, 2.6);
+        t.destello(en(x + corre, altura_destello(i)), radios, fuerza);
+    }
+    for (bx, by, r) in BURBUJAS[h / 2 % BURBUJAS.len()] {
+        let (centro, r) = (en(bx, by), r * ancho);
+        let toda = Rect::from_center_size(centro, Vec2::splat(2. * r));
+        let paradas = [(0., blanco(0.42)), (0.4, blanco(0.12)), (1., blanco(0.34))];
+        t.caja(toda, r, &paradas);
+        t.linea(toda, r, (ancho * 0.010).max(0.7), blanco(0.8));
+        let chispa = centro + vec2(-0.34, -0.40) * r;
+        let lado = Rect::from_center_size(chispa, Vec2::splat(2. * (r * 0.15).max(0.6)));
+        t.lisa(lado, lado.width() / 2., blanco(0.95));
+    }
+    // La burbuja grande, solo en lo que cabe: su luz de arriba y su canto en las dos esquinas.
+    let (centro, r) = (en(0.5, GRANDE.0), GRANDE.1 * ancho);
+    let luces = [(0., blanco(0.42)), (0.20, blanco(0.12)), (0.40, blanco(0.))];
+    let alto_de = |k: f32| centro.y - r + 2. * r * k;
+    let toca = (centro.y - caja.top()).min(r) / r;
+    let sale = (0.5 / GRANDE.1).acos();
+    let mut derecha: Vec<_> = (0..=6)
+        .map(|i| {
+            let a = toca.asin() + (sale - toca.asin()) * i as f32 / 6.;
+            (centro + vec2(a.cos(), -a.sin()) * r, Vec2::RIGHT)
+        })
+        .collect();
+    derecha.extend([0.20, 0.40].map(|k| (pos2(caja.right(), alto_de(k)), Vec2::RIGHT)));
+    t.silueta(&derecha, centro.x, |q| {
+        parada(&luces, (q.y - centro.y + r) / (2. * r))
+    });
+    let grados = |a: f32| a.to_degrees();
+    let (a, b) = (grados(toca.asin()) - 1., grados(sale) + 1.);
+    for tramo in [[-b, -a], [a - 180., b - 180.]] {
+        t.arco(centro, r, tramo, 1.2, blanco(0.42));
+    }
+}
+
 /// Pinta el horizonte en `caja`: cielo, agua, la luz sobre ella, dos o tres burbujas y el canto de la burbuja grande.
 pub fn pintar(p: &Painter, e: &Estilo, caja: Rect, radio: f32, nombre: &str, tono: Tono) {
     let (h, noche) = (revuelto(nombre), e.c.noche);
     let color = tono.color(noche);
-    let segun = |dia: Color32, de_noche: Color32| mezclar(dia, de_noche, noche);
-    let (blanco, abismo) = (Color32::WHITE, Color32::from_rgb(0x05, 0x14, 0x2a));
-    let (bruma, luna) = (
-        Color32::from_rgb(0xdd, 0xf5, 0xfc),
-        Color32::from_rgb(0xa8, 0xec, 0xff),
-    );
+    let blanco = Color32::WHITE;
+    let Luces {
+        cielo: [alto, medio, bajo],
+        agua: [orilla, fondo],
+        luz,
+    } = Luces::de(color, noche);
     let mut p = p.with_clip_rect(p.clip_rect().intersect(caja));
     let en = |x: f32, y: f32| caja.min + caja.size() * vec2(x, y);
     let v = &e.vidriera;
 
-    let orilla = segun(mezclar(color, bruma, 0.38), mezclar(abismo, color, 0.62));
-    let fondo = segun(mezclar(color, abismo, 0.22), mezclar(abismo, color, 0.14));
     Vidrio {
         paradas: [
             (0., orilla),
@@ -106,23 +217,19 @@ pub fn pintar(p: &Painter, e: &Estilo, caja: Rect, radio: f32, nombre: &str, ton
 
     let todo = p.clip_rect();
     p.set_clip_rect(todo.intersect(Rect::from_min_max(caja.min, en(1., AGUA))));
-    let alto = segun(color, mezclar(abismo, color, 0.22));
-    let medio = segun(mezclar(color, blanco, 0.08), mezclar(abismo, color, 0.62));
-    let bajo = segun(mezclar(color, bruma, 0.72), mezclar(color, luna, 0.22));
     Vidrio {
         paradas: [(0., alto), (0.44, medio), (AGUA, bajo), (1., bajo)],
         ..Vidrio::liso(radio, alto)
     }
     .pintar(&p, v, caja);
     if noche > 0. {
-        cielo_de_noche(&p, e, caja, mezclar(color, luna, 0.35), h);
+        cielo_de_noche(&p, e, caja, mezclar(color, LUNA, 0.35), h);
     }
     p.set_clip_rect(todo);
 
     // El sol, o la luna, asomado en el horizonte, y su camino en el agua.
-    let x = if h % 2 == 0 { 0.30 } else { 0.70 };
+    let x = sol(h);
     let ancho = caja.width();
-    let luz = segun(blanco, luna);
     let brilla = |x: f32, y: f32, mide: Vec2, vago: f32, fuerza: f32| {
         let nucleo = Rect::from_center_size(en(x, y), mide);
         Vidrio::bruma(mide.y / 2., vago, con(luz, fuerza)).pintar(&p, v, nucleo);
@@ -137,13 +244,10 @@ pub fn pintar(p: &Painter, e: &Estilo, caja: Rect, radio: f32, nombre: &str, ton
     let filo = Rect::from_center_size(en(0.5, AGUA), vec2(ancho, 1.));
     p.rect_filled(filo, 0., con(luz, 0.55));
     // Destellos sueltos, cada vez más cortos y tenues: parejos parecerían renglones.
-    for (i, (corre, largo)) in [(0., 0.34), (0.05, 0.16), (-0.06, 0.20), (0.02, 0.08)]
-        .into_iter()
-        .enumerate()
-    {
-        let i = i as f32;
-        let y = AGUA + 0.025 + 0.028 * i + 0.012 * i * i;
-        brilla(x + corre, y, vec2(ancho * largo, 1.), 4., 0.7 - 0.14 * i);
+    for (i, (corre, largo)) in DESTELLOS.into_iter().enumerate() {
+        let fuerza = 0.7 - 0.14 * i as f32;
+        let mide = vec2(ancho * largo, 1.);
+        brilla(x + corre, altura_destello(i), mide, 4., fuerza);
     }
 
     for (bx, by, r) in BURBUJAS[h / 2 % BURBUJAS.len()] {
@@ -151,7 +255,7 @@ pub fn pintar(p: &Painter, e: &Estilo, caja: Rect, radio: f32, nombre: &str, ton
     }
 
     // Todo se ve desde adentro de la burbuja grande: su canto cruza las esquinas y la luz le entra por arriba.
-    let grande = Rect::from_center_size(en(0.5, 0.56), Vec2::splat(ancho * 1.62));
+    let grande = Rect::from_center_size(en(0.5, GRANDE.0), Vec2::splat(ancho * 2. * GRANDE.1));
     Vidrio {
         paradas: [
             (0., con(blanco, 0.42)),

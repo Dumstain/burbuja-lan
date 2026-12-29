@@ -1,4 +1,4 @@
-//! La cápsula de la sala: pasos, argumentos y, en la PC del anfitrión, su servidor.
+//! La cápsula de la sala: pasos, argumentos y, en la PC de quien abrió la burbuja, su servidor.
 use super::{Cerebro, HECHO, falla, interno};
 use crate::{
     avisos::{Aviso, DeSala},
@@ -8,30 +8,31 @@ use crate::{
     vida::Vida,
 };
 use ::capsulas::{Clase, DatosSala, Falla, Manifiesto, Marcha, Paquete, Persona};
-use ::juegos::Juego;
 use comun::{
     Id,
     api::{Codigo, Entrada, EstadoServidor, Idioma, Paso, Problema, Resultado},
 };
 use escudo::Marca;
-use std::{
-    net::Ipv4Addr,
-    path::{Path, PathBuf},
-    sync::Arc,
-    time::Duration,
-};
+use std::{net::Ipv4Addr, path::PathBuf, sync::Arc, time::Duration};
 use tokio::{
     sync::{OwnedMutexGuard, mpsc},
     task::JoinHandle,
 };
 
 const RENGLONES: usize = 40;
+/// Lo primero que lee quien trae una versión vieja y no puede entrar directo: los pasos le hablan de un botón que no tiene.
+const ENTRA_A_MANO: (&str, &str) = (
+    "Abre tu juego y entra a mano con los pasos de abajo. Si actualizas Burbuja, entras de un toque.",
+    "Open your game and join by hand with the steps below. If you update Burbuja, you’ll join with one click.",
+);
 
 /// La que está puesta en la sala.
 pub(super) struct CapsulaPuesta {
     /// La mía. Un invitado solo tiene lo que le contaron.
     paquete: Option<Arc<Paquete>>,
     contada: Option<CapsulaContada>,
+    /// Ya la compartí: su `.burbuja`, para quien la pida.
+    pub ofrecida: Option<Arc<Vec<u8>>>,
     pub servidor: Option<EstadoServidor>,
     pub registro: Vec<String>,
     /// El programa que la persona autorizó, si es de esa clase.
@@ -59,6 +60,7 @@ impl CapsulaPuesta {
             servidor: contada.as_ref().and_then(|c| c.servidor).map(Into::into),
             paquete,
             contada,
+            ofrecida: None,
             registro: vec![],
             programa,
             n: 0,
@@ -72,9 +74,19 @@ impl CapsulaPuesta {
             && self.programa == *programa
             && self.paquete.as_ref().is_some_and(|m| m.es_igual(p))
     }
-    /// La puse yo, no me la contaron.
-    pub fn es_mia(&self) -> bool {
-        self.paquete.is_some()
+    /// La que puse yo. De la de otra persona solo tengo lo que me contaron.
+    pub fn mia(&self) -> Option<&Arc<Paquete>> {
+        self.paquete.as_ref()
+    }
+    /// Un servidor, o un programa de quien la puso.
+    pub fn trae_servidor(&self) -> bool {
+        let receta = |p: &Arc<Paquete>| matches!(p.manifiesto.clase, Clase::Receta);
+        let mia = self.paquete.as_ref();
+        mia.map_or(self.servidor.is_some(), |p| !receta(p))
+    }
+    /// Es la de otra persona, y a quien la tenga lo lleva directo a la partida.
+    pub fn mete_directo(&self) -> bool {
+        self.contada.as_ref().is_some_and(|c| c.directa)
     }
     pub fn id(&self) -> &str {
         match (&self.paquete, &self.contada) {
@@ -167,22 +179,48 @@ impl Cerebro {
             mi_ip: ip,
         }
     }
+    /// El nombre y la dirección con que se entra a la partida: los de quien la aloja.
     pub(super) fn datos_de_sala(&self) -> Option<DatosSala> {
+        self.datos_con(self.sala.as_ref()?.lugar_que_aloja())
+    }
+    /// Para los servidores: corren siempre en la PC de quien abrió la burbuja.
+    pub(super) fn datos_de_quien_abrio(&self) -> Option<DatosSala> {
+        self.datos_con(ANFITRION)
+    }
+    fn datos_con(&self, lugar: u8) -> Option<DatosSala> {
         let s = self.sala.as_ref()?;
+        let mi_nombre = &self.perfil.nombre;
+        let yo = lugar == s.lugar;
+        let suyo = if yo {
+            mi_nombre
+        } else {
+            s.nombre_del_lugar(lugar)?
+        };
         Some(DatosSala {
-            soy_anfitrion: s.soy_anfitrion,
-            anfitrion: s.nombre_anfitrion.clone(),
-            ip_anfitrion: s.ip(ANFITRION)?,
-            mi_nombre: self.perfil.nombre.clone(),
+            soy_anfitrion: yo,
+            anfitrion: suyo.clone(),
+            ip_anfitrion: s.ip(lugar)?,
+            mi_nombre: mi_nombre.clone(),
             mi_ip: s.mi_ip()?,
         })
     }
 
     // --- En la sala ---
 
-    /// Al elegir un juego se usa la cápsula que le toque, si no hay nada que preguntar.
-    pub(super) fn capsula_sola(&mut self, programa: Option<&Path>, steam: Option<u32>) {
-        let id = self.tienda.para_juego(programa, steam).map(str::to_string);
+    /// Al elegir un juego se usa la cápsula que le toque, si no hay nada que preguntar. La que ya está, si es de ese juego, se queda.
+    pub(super) fn capsula_sola(&mut self, juego: &str) {
+        let Some(juego) = self.mi_juego(juego) else {
+            return;
+        };
+        let suya = self
+            .tienda
+            .para_juego(juego.programa.as_deref(), juego.steam);
+        let puesta = self.sala.as_ref().and_then(|s| s.capsula.as_ref()?.mia());
+        let sigue = puesta.map(|p| &p.manifiesto).filter(|m| {
+            let indicio = self.indicio(juego, m);
+            indicio.is_some_and(|i| i.seguro() || suya.is_none())
+        });
+        let id = sigue.map(|m| m.id.as_str()).or(suya).map(str::to_string);
         let lista = id.and_then(|id| {
             let p = self.tienda.dar(&id)?;
             let autorizado = self.programa_de(&p);
@@ -223,7 +261,7 @@ impl Cerebro {
                 )));
             }
         }
-        self.poner_juego_de_capsula(&p.manifiesto.nombre);
+        self.poner_juego_de_capsula(&p.manifiesto);
         self.poner_capsula(p, autorizado);
         HECHO
     }
@@ -234,12 +272,19 @@ impl Cerebro {
             return;
         }
         self.guardar_la_anterior();
+        let puesta = CapsulaPuesta::nueva(Some(p), None, programa);
+        let servidor = puesta.trae_servidor();
         if let Some(s) = &mut self.sala {
-            s.capsula = Some(CapsulaPuesta::nueva(Some(p), None, programa));
+            s.capsula = Some(puesta);
+        }
+        // Un servidor no lo aloja un invitado.
+        if servidor && self.sala.as_ref().is_some_and(|s| !s.alojo()) {
+            self.queda_libre();
         }
         self.resuelto(&[Codigo::CapsulaFallo, Codigo::CapsulaNoSirve]);
         self.cambio_la_capsula();
         self.revisar_servidor();
+        self.mirar_si_contesta();
     }
 
     pub(super) fn soltar_capsula(&mut self) {
@@ -250,10 +295,14 @@ impl Cerebro {
     }
 
     /// Apaga aparte la que hubiera.
-    pub(super) fn guardar_la_anterior(&mut self) -> bool {
+    fn guardar_la_anterior(&mut self) -> bool {
         let Some(vieja) = self.sala.as_mut().and_then(|s| s.capsula.take()) else {
             return false;
         };
+        if vieja.ofrecida.is_some() {
+            // La que sigue puede ser otra versión con el mismo nombre: lo ofrecido ya no vale.
+            self.a_todos(&MsjSala::Capsula(None), None);
+        }
         self.despedidas.spawn(vieja.apagar());
         true
     }
@@ -279,8 +328,13 @@ impl Cerebro {
         let s = self.sala.as_ref()?;
         let (c, invitado) = (s.capsula.as_ref()?, s.persona(id)?);
         let m = &c.paquete.as_ref()?.manifiesto;
+        let aloja = s.lugar_que_aloja();
+        // Una versión vieja le daría a su juego la dirección de quien abrió la burbuja: que siga los pasos.
+        let a_mano = m.entra_directo() && aloja != ANFITRION && !invitado.trato.entiende;
+        // Aunque todavía no se encienda: así nadie más se ofrece a alojar.
+        let encendiendo = c.trae_servidor().then_some(EstadoServidor::Encendiendo);
         let datos = DatosSala {
-            soy_anfitrion: false,
+            soy_anfitrion: invitado.lugar == aloja,
             mi_nombre: invitado.nombre.clone(),
             mi_ip: s.ip(invitado.lugar)?,
             ..self.datos_de_sala()?
@@ -289,53 +343,73 @@ impl Cerebro {
             pasos_de(m, &datos, Idioma::Es)
                 .into_iter()
                 .zip(pasos_de(m, &datos, Idioma::En));
+        let pasos = pasos.map(|(es, en)| PasoContado {
+            es: es.texto,
+            en: en.texto,
+            copiar: es.copiar,
+        });
+        let primero = a_mano.then(|| PasoContado {
+            es: ENTRA_A_MANO.0.into(),
+            en: ENTRA_A_MANO.1.into(),
+            copiar: None,
+        });
         Some(CapsulaContada {
-            id: m.id.clone(),
+            id: if a_mano { String::new() } else { m.id.clone() },
             nombre: m.nombre.clone(),
-            pasos: pasos
-                .map(|(es, en)| PasoContado {
-                    es: es.texto,
-                    en: en.texto,
-                    copiar: es.copiar,
-                })
-                .collect(),
+            pasos: primero.into_iter().chain(pasos).collect(),
             grupos: m.grupos.clone(),
-            servidor: c.servidor.map(Into::into),
-            directa: m.entra_directo(),
+            servidor: c.servidor.or(encendiendo).map(Into::into),
+            directa: m.entra_directo() && !a_mano,
         })
     }
 
     pub(super) fn cuentan_capsula(&mut self, c: Option<CapsulaContada>) {
         let Some(s) = &mut self.sala else { return };
         s.capsula = c.map(|c| CapsulaPuesta::nueva(None, Some(c), None));
+        if s.capsula.as_ref().is_some_and(CapsulaPuesta::trae_servidor) {
+            self.dejar_de_pedir(Problema::con(Codigo::Interno, "se cambió de cápsula"));
+        }
+        self.reconocer_el_de_la_sala();
         self.poner_grupos();
         self.trabajar_escudo();
+        self.revisar_la_compartida();
     }
 
-    /// La que instalé para el juego que tengo puesto en la sala, si es la que dice el anfitrión. Nombrar otra de las mías no
-    /// abre sus puertos ni le pasa sus argumentos a mi juego.
+    /// La que dice quien abrió la burbuja, si la tengo y es para el juego que puse en la sala. Nombrar otra de las mías no abre
+    /// sus puertos ni le pasa sus argumentos a mi juego.
     pub(super) fn capsula_de_mi_juego(&self) -> Option<Arc<Paquete>> {
         let dicha = self.sala.as_ref()?.capsula.as_ref()?.id();
         let juego = self.mio_en_sala()?;
-        let suya = self
-            .tienda
-            .para_juego(juego.programa.as_deref(), juego.steam)?;
-        self.tienda.dar(suya).filter(|_| suya == dicha)
+        let programa = juego.programa.as_deref();
+        let suyas = self.tienda.de_juego(programa, juego.steam);
+        let esa = suyas.into_iter().find(|p| p.manifiesto.id == dicha);
+        esa.cloned()
     }
 
-    /// Qué le pasa a un invitado al abrir su juego.
+    /// La que habla con mi juego: la que puse yo, o la de la sala si la tengo instalada para él.
+    pub(super) fn capsula_que_vale(&self) -> Option<Arc<Paquete>> {
+        let puesta = self.sala.as_ref()?.capsula.as_ref()?;
+        let mia = puesta.paquete.clone();
+        mia.or_else(|| self.capsula_de_mi_juego())
+    }
+
+    /// Qué pasa al abrir mi juego para entrar a la partida de otra persona. Quien la aloja la crea: no entra a ninguna.
     pub(super) fn entrada(&self) -> Entrada {
-        let Some(s) = self.sala.as_ref().filter(|s| !s.soy_anfitrion) else {
+        let (Some(s), mio) = (&self.sala, self.mio_en_sala()) else {
             return Entrada::PorPasos;
         };
-        let contada = s.capsula.as_ref().and_then(|c| c.contada.as_ref());
-        if contada.is_some_and(|c| c.directa && self.tienda.dar(&c.id).is_none()) {
+        // A ese no se le puede decir a dónde entrar: con la cápsula sería igual.
+        if mio.is_some_and(|j| !j.admite_argumentos()) {
+            return Entrada::PorPasos;
+        }
+        let esa = s.capsula.as_ref().filter(|c| c.mete_directo());
+        if esa.is_some_and(|c| self.tienda.dar(c.id()).is_none()) {
             return Entrada::FaltaCapsula;
         }
         let entra = self
-            .capsula_de_mi_juego()
+            .capsula_que_vale()
             .is_some_and(|p| p.manifiesto.entra_directo());
-        if entra && self.mio_en_sala().is_some_and(Juego::admite_argumentos) {
+        if entra && mio.is_some() && s.lugar_que_aloja() != s.lugar {
             Entrada::Directa
         } else {
             Entrada::PorPasos
@@ -347,9 +421,8 @@ impl Cerebro {
         let Some(datos) = self.datos_de_sala() else {
             return vec![];
         };
-        let puesta = self.sala.as_ref().and_then(|s| s.capsula.as_ref());
-        let mia = puesta.and_then(|c| c.paquete.clone().or_else(|| self.capsula_de_mi_juego()));
-        mia.map(|p| p.manifiesto.argumentos(&datos))
+        self.capsula_que_vale()
+            .map(|p| p.manifiesto.argumentos(&datos))
             .unwrap_or_default()
     }
 
@@ -390,7 +463,8 @@ impl Cerebro {
     /// Enciende el servidor si la cápsula trae uno, ya hay dirección donde abrirlo y no está encendido.
     pub(super) fn revisar_servidor(&mut self) {
         let n = self.otro();
-        let (Some(datos), gente) = (self.datos_de_sala(), self.gente_para_el_servidor()) else {
+        let (Some(datos), gente) = (self.datos_de_quien_abrio(), self.gente_para_el_servidor())
+        else {
             return;
         };
         let Some(s) = self
@@ -465,6 +539,7 @@ impl Cerebro {
                 c.registro = vec![f.texto(idioma)];
                 self.poner_problema(Problema::con(Codigo::CapsulaFallo, f.texto(idioma)));
                 self.contar_capsula();
+                self.mirar_si_contesta();
             }
         }
     }
@@ -484,6 +559,7 @@ impl Cerebro {
         }
         self.contar_capsula();
         self.trabajar_escudo();
+        self.mirar_si_contesta();
     }
 }
 

@@ -26,6 +26,8 @@ pub(crate) const PROTOCOLO: u16 = 1;
 pub(crate) const TOPE_GENTE: usize = 16;
 /// Direcciones de sus otras tarjetas que cuenta cada persona.
 pub(crate) const TOPE_OTRAS: usize = 8;
+/// Bytes de una cápsula compartida, comprimida: va entera en un mensaje, y uno más grande corta el cable.
+pub(crate) const TOPE_CAPSULA: usize = 250 << 10;
 /// Último número de la dirección de quien abre la burbuja.
 pub(crate) const ANFITRION: u8 = 1;
 
@@ -240,6 +242,64 @@ pub(crate) enum MsjSala {
     TambienSoy(Vec<Ipv4Addr>),
     /// Del anfitrión: las de todos, contando las suyas, por lugar.
     Tambien(Vec<(u8, Vec<Ipv4Addr>)>),
+    /// Al anfitrión: si alojo la partida.
+    Alojo(Alojar),
+    /// Del anfitrión: quién aloja la partida. A cada quien se le dice también al entrar, aunque nadie aloje: así sabe que en esta
+    /// sala puede cualquiera. A ese primero se contesta con `Alojo`, y el anfitrión sabe que esa persona entiende este mensaje y los
+    /// que siguen.
+    Aloja(Option<Alojando>),
+    /// Del anfitrión: comparte la cápsula que tiene puesta. Solo su ficha.
+    Ofrece(OfertaContada),
+    /// Al anfitrión: quiero ver la que ofrece.
+    DameCapsula(Huella),
+    /// Del anfitrión: el `.burbuja` de la que me pidieron. Es un archivo ajeno: se mira solo si se pidió, y nada se instala solo.
+    Llevate(Huella, Vec<u8>),
+    /// Al anfitrión: tengo instalada exactamente esa.
+    YaLaTengo(Huella),
+}
+
+/// Lo que cada quien dice de alojar la partida.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum Alojar {
+    /// No la alojo, o ya no.
+    No,
+    /// La pido. Mientras el anfitrión no conteste que me toca, mi juego no se abre.
+    Quiero,
+    /// La alojo y mi juego ya contesta.
+    Lista,
+}
+
+/// Quién aloja la partida, y si ya se puede entrar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Alojando {
+    pub lugar: u8,
+    pub lista: bool,
+}
+
+/// La ficha de una cápsula que se comparte.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct OfertaContada {
+    pub id: String,
+    pub nombre: String,
+    pub version: String,
+    /// BLAKE3 de lo que trae, archivo por archivo, y no del `.burbuja`: comprimida en otra PC sigue siendo la misma.
+    pub huella: Huella,
+    /// Bytes del `.burbuja`.
+    pub peso: u32,
+}
+impl OfertaContada {
+    /// `None`: no se puede enseñar, o no cabría en un mensaje.
+    pub fn comprobar(self) -> Option<Self> {
+        let id = limpiar(&self.id, TOPE_ID);
+        let cabe = (1..=TOPE_CAPSULA).contains(&(self.peso as usize));
+        let nombre = juego_limpio(Some(self.nombre)).filter(|_| cabe && !id.is_empty())?;
+        Some(OfertaContada {
+            id,
+            nombre,
+            version: limpiar(&self.version, 20),
+            ..self
+        })
+    }
 }
 
 /// Las otras direcciones que cuenta alguien. Con una mala no vale ninguna.
@@ -340,6 +400,7 @@ impl From<ServidorContado> for EstadoServidor {
 
 const TOPE_PASOS: usize = 30;
 const TOPE_PASO: usize = 600;
+const TOPE_ID: usize = 40;
 
 impl CapsulaContada {
     pub fn comprobar(self) -> Option<Self> {
@@ -357,7 +418,7 @@ impl CapsulaContada {
             });
         let nombre = juego_limpio(Some(self.nombre))?;
         Some(CapsulaContada {
-            id: limpiar(&self.id, 40),
+            id: limpiar(&self.id, TOPE_ID),
             nombre,
             pasos: pasos.filter(|p| !p.es.is_empty()).collect(),
             grupos: self.grupos.into_iter().take(8).collect(),
@@ -384,184 +445,5 @@ impl CapsulaContada {
 }
 
 #[cfg(test)]
-mod pruebas {
-    use super::*;
-    use red::Llave;
-
-    fn senas() -> Senas {
-        Senas::inventadas(Llave::nueva().id(), None, vec![])
-    }
-    const SALA: ClaveSala = [5; 16];
-    fn llave(n: u8) -> Llave {
-        Llave::de_bytes(&[n; 32])
-    }
-    fn ficha(n: u8, lugar: u8) -> Ficha {
-        let senas = senas();
-        Ficha {
-            id: llave(n).id(),
-            nombre: format!("P{n}"),
-            foto: Foto::default(),
-            lugar,
-            turno: n.into(),
-            firma: Firma::nueva(&llave(n), &SALA, llave(1).id(), senas.id()),
-            senas,
-            como: Como::default(),
-        }
-    }
-    fn lista(gente: Vec<Ficha>) -> Lista {
-        Lista { version: 1, gente }
-    }
-
-    #[test]
-    fn listas_tramposas() {
-        let comprobar = |l: Lista| l.comprobar(llave(1).id(), &SALA, |_| false);
-        let buena = lista(vec![ficha(1, 1), ficha(2, 2), ficha(3, 9)]);
-        assert!(comprobar(buena.clone()).is_some());
-        let mut repetida = buena.clone();
-        repetida.gente[2].senas = repetida.gente[1].senas.clone();
-        repetida.gente[2].firma = Firma::nueva(
-            &llave(3),
-            &SALA,
-            llave(1).id(),
-            repetida.gente[2].senas.id(),
-        );
-        // El anfitrión pone un cable suyo a nombre de alguien que no vino, con la firma que sí puede hacer: la propia.
-        let mut suplantada = buena.clone();
-        let cable = senas();
-        suplantada.gente[2].firma = Firma::nueva(&llave(1), &SALA, llave(1).id(), cable.id());
-        suplantada.gente[2].senas = cable;
-        for (que, mala) in [
-            ("vacía", lista(vec![])),
-            ("sin anfitrión", lista(vec![ficha(2, 2)])),
-            (
-                "alguien se sienta en su lugar",
-                lista(vec![ficha(1, 5), ficha(2, 1)]),
-            ),
-            (
-                "lugar repetido",
-                lista(vec![ficha(1, 1), ficha(2, 2), ficha(3, 2)]),
-            ),
-            (
-                "persona repetida",
-                lista(vec![ficha(1, 1), ficha(2, 2), ficha(2, 3)]),
-            ),
-            ("lugar 0", lista(vec![ficha(1, 1), ficha(2, 0)])),
-            ("lugar 255", lista(vec![ficha(1, 1), ficha(2, 255)])),
-            ("mismo cable", repetida),
-            ("alguien que no vino", suplantada),
-            (
-                "17 personas",
-                lista((1..=17).map(|n| ficha(n, n)).collect()),
-            ),
-        ] {
-            assert!(comprobar(mala).is_none(), "{que}");
-        }
-        assert!(comprobar(lista((1..=16).map(|n| ficha(n, n)).collect())).is_some());
-        let mut sucia = lista(vec![ficha(1, 1), ficha(2, 2)]);
-        sucia.gente[1].nombre = "\u{202e}\u{200b}".into();
-        assert_eq!(comprobar(sucia).unwrap().gente[1].nombre, "");
-    }
-
-    #[test]
-    fn lo_que_cuenta_otro_llega_limpio_y_acotado() {
-        let paso = |es: &str| PasoContado {
-            es: es.into(),
-            en: String::new(),
-            copiar: Some("\u{7}".into()),
-        };
-        let mut pasos = vec![paso("uno\u{202e}\n dos"), paso("\u{0}")];
-        pasos.extend((0..100).map(|_| paso(&"x".repeat(5000))));
-        let c = CapsulaContada {
-            id: "x".into(),
-            nombre: "Cometa".into(),
-            pasos,
-            grupos: vec![Ipv4Addr::LOCALHOST; 90],
-            servidor: None,
-            directa: false,
-        };
-        let c = c.comprobar().unwrap();
-        assert_eq!(
-            c.pasos(true)[0],
-            Paso {
-                texto: "uno  dos".into(),
-                copiar: None
-            }
-        );
-        assert!(c.pasos.len() < 30 && c.grupos.len() == 8 && c.pasos[1].es.len() == TOPE_PASO);
-        assert_eq!(
-            FichaJuego {
-                nombre: " ".into(),
-                ..FichaJuego::default()
-            }
-            .comprobar(),
-            None
-        );
-        assert_eq!(
-            EstoyEn::MiSala {
-                gente: 255,
-                juego: Some("\u{0}".into())
-            }
-            .presencia(),
-            Presencia::Anfitrion {
-                gente: 16,
-                juego: None
-            }
-        );
-    }
-
-    #[test]
-    fn direcciones_mentirosas() {
-        let ip = |s: &str| s.parse::<Ipv4Addr>().unwrap();
-        let buenas = vec![ip("26.224.160.59"), ip("172.29.240.1"), ip("192.168.1.40")];
-        assert_eq!(otras_limpias(buenas.clone()), Some(buenas.clone()));
-        for mala in [
-            "8.8.8.8",
-            "127.0.0.1",
-            "169.254.1.1",
-            "224.0.2.60",
-            "0.0.0.0",
-            "255.255.255.255",
-            "172.32.0.1",
-            "100.128.0.1",
-            "27.0.0.1",
-        ] {
-            let v = vec![buenas[0], ip(mala)];
-            assert_eq!(otras_limpias(v), None, "{mala}");
-        }
-        assert_eq!(otras_limpias(vec![buenas[0]; 2]), None, "repetida");
-        let muchas = |n: u32| (0..n).map(|n| Ipv4Addr::from((10 << 24) + n)).collect();
-        assert!(otras_limpias(muchas(8)).is_some());
-        assert!(otras_limpias(muchas(300)).is_none());
-
-        let todas = |v: Vec<u8>| todas_limpias(v.into_iter().map(|l| (l, muchas(2))).collect());
-        assert_eq!(todas(vec![1, 2, 9]).unwrap().len(), 3);
-        assert!(todas(vec![1, 2, 2]).is_none() && todas(vec![0]).is_none());
-        assert!(todas((1..=17).collect()).is_none());
-        assert!(todas_limpias(vec![(1, buenas), (2, vec![ip("8.8.8.8")])]).is_none());
-    }
-
-    /// Una versión anterior no los conoce, los pasa por alto y entiende todo lo demás.
-    #[test]
-    fn los_mensajes_nuevos_van_al_final() {
-        let numero = |m| postcard::to_allocvec(&m).unwrap()[0];
-        assert_eq!(numero(MsjSala::Imagen([0; 32], vec![])), 13);
-        assert_eq!(numero(MsjSala::TambienSoy(vec![])), 16);
-        assert_eq!(numero(MsjSala::Tambien(vec![])), 17);
-    }
-
-    /// Lo más grande que manda el anfitrión cabe de sobra en un mensaje entre conocidos (256 KB).
-    #[test]
-    fn caben_en_un_mensaje() {
-        let mut l = lista((1..=16).map(|n| ficha(n, n)).collect());
-        let directas: Vec<std::net::SocketAddr> = (0..16)
-            .map(|n| ([0x2001, 0xdb8, 0, 0, 0, 0, 0, n], 60000).into())
-            .collect();
-        let puente = format!("https://{}.org/", "a".repeat(180));
-        for f in &mut l.gente {
-            f.senas = Senas::inventadas(Llave::nueva().id(), Some(&puente), directas.clone());
-            f.nombre = "ñ".repeat(24);
-        }
-        let largo = postcard::to_allocvec(&MsjSala::Lista(l)).unwrap().len();
-        assert!((4096..64 << 10).contains(&largo), "{largo}");
-    }
-}
+#[path = "mensajes_pruebas.rs"]
+mod pruebas;

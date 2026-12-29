@@ -1,12 +1,12 @@
 //! Estados que las escenas de mentira no traen, y las imágenes de muestra.
 use comun::{
     Id as Persona,
-    api::{Amigo, Camino, Estado, Foto, JuegoEnSala, Presencia},
+    api::{Aloja, Amigo, Camino, Estado, Foto, JuegoEnSala, Presencia, Sala},
 };
 use image::{Rgba, RgbaImage};
-use std::path::PathBuf;
+use std::{collections::HashMap, path::PathBuf, sync::LazyLock};
 
-pub fn en_sala(e: &mut Estado, f: impl FnOnce(&mut comun::api::Sala)) {
+pub fn en_sala(e: &mut Estado, f: impl FnOnce(&mut Sala)) {
     if let Some(s) = &mut e.sala {
         f(s);
     }
@@ -16,6 +16,15 @@ pub fn juego_en_sala(e: &mut Estado, f: impl FnOnce(&mut JuegoEnSala)) {
         if let Some(j) = &mut s.juego {
             f(j);
         }
+    });
+}
+/// La partida ya es de alguien, y su juego contesta.
+pub fn aloja(e: &mut Estado, quien: fn(&Sala) -> Persona) {
+    juego_en_sala(e, |j| j.en_marcha = true);
+    en_sala(e, |s| {
+        let quien = quien(s);
+        s.aloja = Some(Aloja { quien, lista: true });
+        s.puedo_alojar = false;
     });
 }
 /// La misma sala vista por quien no la abrió: la abrió Marisol.
@@ -106,17 +115,34 @@ pub fn carpeta_de_muestras() -> PathBuf {
     p
 }
 
-/// Portadas dibujadas aquí mismo: una vertical, un encabezado ancho y un icono, como las que dan las tiendas.
+/// Las de los juegos que existen, por su identificador.
+static DE_VERDAD: LazyLock<HashMap<String, PathBuf>> = LazyLock::new(|| {
+    let nuestras = concat!(env!("CARGO_MANIFEST_DIR"), "/../../pagina/src/caratulas");
+    let carpeta = std::env::var_os("BURBUJA_PORTADAS").unwrap_or(nuestras.into());
+    let archivos = std::fs::read_dir(carpeta).expect("no se pudo leer la carpeta de portadas");
+    let de_quien = |ruta: PathBuf| Some((ruta.file_stem()?.to_str()?.to_owned(), ruta));
+    (archivos.flatten())
+        .filter_map(|a| de_quien(a.path()))
+        .collect()
+});
+
+/// Las demás, dibujadas aquí mismo: una vertical, un encabezado ancho y un icono, como las que dan las tiendas.
 pub fn portadas(e: &mut Estado) {
     for j in &mut e.juegos {
+        if let Some(ruta) = DE_VERDAD.get(&j.id) {
+            j.imagen = Some(ruta.clone());
+            continue;
+        }
         let (ancho, alto) = match j.nombre.as_str() {
-            "Carrera Lunar" => (600, 900),
-            "Fortaleza Polar" => (460, 215),
-            "Isla de Cubos" => (128, 128),
-            "Cometa" => (300, 450),
+            "Carrera Lunar" | "Aldea de Arena II: Edición Completa del Décimo Aniversario" => {
+                (600, 900)
+            }
+            "Fortaleza Polar" | "Paper Tanks" => (460, 215),
+            "Isla de Cubos" | "Hangar 9" => (128, 128),
+            "Cometa" | "Bosque de Faroles" => (300, 450),
             _ => continue,
         };
-        let ruta = carpeta_de_muestras().join(format!("{}.png", j.nombre));
+        let ruta = carpeta_de_muestras().join(format!("{}.png", j.id));
         if !ruta.exists() {
             let _ = dibujo(ancho, alto, j.nombre.len() as f32).save(&ruta);
         }

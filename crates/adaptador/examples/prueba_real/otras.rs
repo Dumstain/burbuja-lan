@@ -22,7 +22,7 @@ use windows_sys::Win32::{
 pub const MODO: &str = "--pregunta";
 const RIVAL: Ipv4Addr = Ipv4Addr::new(26, 0, 0, 5);
 /// La de otra persona en Radmin VPN, y la de su casa.
-const RADMIN: Ipv4Addr = Ipv4Addr::new(26, 224, 160, 59);
+const RADMIN: Ipv4Addr = Ipv4Addr::new(26, 10, 20, 30);
 const SU_CASA: Ipv4Addr = Ipv4Addr::new(192, 168, 77, 9);
 const PUERTO: u16 = 6000;
 
@@ -138,6 +138,10 @@ pub async fn probar(i: &mut Informe, t: &Arc<dyn Tarjeta>) {
         "y las demás se quedan",
         que(sale_desde(SU_CASA).await == Some(YO), json!(null)),
     );
+}
+/// Después de que Windows reinstala la tarjeta.
+pub async fn siguen() -> Result<serde_json::Value, String> {
+    hasta_que(SU_CASA, true).await
 }
 /// Con la tarjeta cerrada.
 pub async fn despues(i: &mut Informe) {

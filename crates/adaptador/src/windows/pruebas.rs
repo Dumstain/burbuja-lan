@@ -3,7 +3,7 @@
 mod ataques;
 
 use super::{
-    ayudante::{Aparato, atender},
+    ayudante::{Aparato, REPUESTAS, atender},
     nucleo::{Codigo, Evento, esperar},
     quien, tubo, *,
 };
@@ -17,7 +17,10 @@ use std::{
     os::windows::io::AsRawHandle,
     path::PathBuf,
     process::{Command, Stdio},
-    sync::Mutex,
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering::Relaxed},
+    },
     time::{Duration, Instant},
 };
 use tokio::{
@@ -50,17 +53,22 @@ fn para_mi(datos: &[u8]) -> Bytes {
     )
     .into()
 }
+fn se_la_llevaron() -> Fallo {
+    Fallo::Sistema("se la llevaron".into())
+}
 fn datos(p: &[u8]) -> Vec<u8> {
     Vista::leer(p).unwrap().datos_udp().unwrap().to_vec()
 }
 
-/// Contesta cada paquete a quien lo mandó. Los que dicen «aviso» salen por el hilo de la captura.
+/// Contesta cada paquete a quien lo mandó. Los que dicen «aviso» salen por el hilo de la captura, y con uno que diga «muere» deja de servir
+/// hasta que la repongan.
 struct Eco {
     cola: Mutex<VecDeque<Vec<u8>>>,
     avisos: Mutex<VecDeque<Vec<u8>>>,
     otras: Mutex<Vec<Ipv4Addr>>,
     hay_cola: Evento,
     hay_aviso: Evento,
+    muerta: AtomicBool,
     diario: Option<PathBuf>,
 }
 impl Eco {
@@ -79,6 +87,7 @@ impl Eco {
             otras: Default::default(),
             hay_cola: e(),
             hay_aviso: e(),
+            muerta: AtomicBool::new(false),
             diario,
         })
     }
@@ -93,6 +102,9 @@ impl Drop for Eco {
 impl Aparato for Eco {
     fn leer(&self, fin: &Evento, lote: &mut Vec<u8>) -> Result<(), Fallo> {
         loop {
+            if self.muerta.load(Relaxed) {
+                return Err(se_la_llevaron());
+            }
             let mut cola = self.cola.lock().unwrap();
             while lote.len() + MAX_PAQUETE + 3 <= LOTE
                 && let Some(p) = cola.pop_front()
@@ -105,8 +117,16 @@ impl Aparato for Eco {
             }
         }
     }
+    fn reponer(&self, _: &Evento) -> Result<(), Fallo> {
+        self.muerta.store(false, Relaxed);
+        Ok(())
+    }
     fn escribir(&self, p: &[u8]) {
         let v = Vista::leer(p).unwrap();
+        if v.datos_udp() == Some(b"muere") {
+            self.muerta.store(true, Relaxed);
+            return self.hay_cola.poner();
+        }
         let (de, aviso) = (v.de, v.datos_udp() == Some(b"aviso"));
         let mut p = p.to_vec();
         cambiar(&mut p, YO, de);
@@ -468,6 +488,22 @@ async fn si_matan_al_ayudante_la_app_se_entera() {
         .unwrap()
         .is_some()
     {}
+}
+
+/// Windows a veces quita la tarjeta para reinstalarla. La persona ya dio permiso: ni se le pregunta otra vez ni se entera.
+#[tokio::test(flavor = "multi_thread")]
+async fn si_se_llevan_la_tarjeta_se_vuelve_a_encender() {
+    let (t, mut oye) = abierta(None).await;
+    sale(&t).await; // los grupos de la configuración
+    for _ in 0..REPUESTAS {
+        assert!(t.escribir(para_mi(b"muere")) && t.escribir(para_mi(b"sigue")));
+        assert_eq!(datos(&sale(&t).await), b"sigue");
+        assert!(oye.try_recv().is_err());
+    }
+    // Si se la siguen llevando, sí se dice.
+    assert!(t.escribir(para_mi(b"muere")));
+    let aviso = timeout(Duration::from_secs(5), oye.recv()).await;
+    assert_eq!(aviso.unwrap(), Some(Aviso::Murio(se_la_llevaron())));
 }
 
 /// Mide la tubería entera: app, ayudante y de vuelta. Los topes son flojos a propósito, porque la PC puede estar ocupada.

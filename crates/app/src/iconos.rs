@@ -3,10 +3,13 @@
 //! Se guardan como trazos y se convierten en una textura al tamaño exacto en píxeles, midiendo la distancia al trazo:
 //! las puntas y las esquinas salen redondas y nítidas en cualquier densidad.
 use eframe::egui::{
-    Color32, ColorImage, Context, Id, Painter, Pos2, Rect, TextureHandle, TextureOptions, Vec2,
-    pos2, vec2,
+    Color32, ColorImage, Context, Id, Painter, Pos2, Rect, TextureHandle, TextureId,
+    TextureOptions, Vec2, pos2, vec2,
 };
-use std::{collections::HashMap, sync::OnceLock};
+use std::{
+    collections::HashMap,
+    sync::{Arc, OnceLock},
+};
 
 /// Grosor del trazo en la cuadrícula de 24.
 pub const TRAZO: f32 = 1.9;
@@ -57,6 +60,11 @@ iconos! {
     Candado = "R4.8 10.6 14.4 9.8 3.2 M8 10.6 V7.6 U12 7.6 4 180 360 V10.6 P12 15.5 1.35",
     Girar = "A12 12 7.6 20 320 M18.2 3.3 V7.6 H13.9",
     Flecha = "M4.8 12 H19.2 M13.4 6.2 L19.2 12 L13.4 17.8",
+    Aro = "O12 12 7.4",
+    Casa = "M3.9 12 L12 4.6 L20.1 12 M6.4 10.2 V17.2 Q6.4 19.6 8.8 19.6 H15.2 Q17.6 19.6 17.6 17.2 V10.2",
+    Volver = "M19.2 12 H4.8 M10.6 6.2 L4.8 12 L10.6 17.8",
+    Abajo = "M12 4.8 V19.2 M6.2 13.4 L12 19.2 L17.8 13.4",
+    Puntos = "P6 12 1.6 P12 12 1.6 P18 12 1.6",
     Bajar = "M12 3.8 V14.6 M7.4 10 L12 14.6 L16.6 10 M4.4 15.6 V16.6 Q4.4 19.8 7.6 19.8 H16.4 Q19.6 19.8 19.6 16.6 V15.6",
 }
 
@@ -201,6 +209,28 @@ fn dibujar(icono: Icono, lado: usize, grosor: f32) -> ColorImage {
 
 type Guardados = HashMap<(Icono, usize, u32), TextureHandle>;
 
+/// Un icono en blanco, para teñirlo, en un cuadro de `px` píxeles.
+pub fn textura(ctx: &Context, icono: Icono, px: usize, grosor: f32) -> TextureId {
+    let clave = (icono, px, (grosor * 100.) as u32);
+    let id = Id::unique("burbuja-iconos");
+    let guardada = ctx.data(|d| {
+        d.get_temp::<Arc<Guardados>>(id)
+            .and_then(|m| m.get(&clave).map(TextureHandle::id))
+    });
+    guardada.unwrap_or_else(|| {
+        let t = ctx.load_texture(
+            format!("icono-{icono:?}-{px}"),
+            dibujar(icono, px, grosor),
+            TextureOptions::LINEAR,
+        );
+        let suya = t.id();
+        ctx.data_mut(|d| {
+            Arc::make_mut(d.get_temp_mut_or_default::<Arc<Guardados>>(id)).insert(clave, t)
+        });
+        suya
+    })
+}
+
 /// Pinta el icono centrado en `centro`, en un cuadro de `lado` puntos. `grosor`, en la cuadrícula de 24: lo normal es [`TRAZO`].
 pub fn pintar(
     pintor: &Painter,
@@ -210,27 +240,8 @@ pub fn pintar(
     grosor: f32,
     color: Color32,
 ) {
-    let ctx: &Context = pintor.ctx();
     let ppp = pintor.pixels_per_point();
     let px = ((lado * ppp).round() as usize).clamp(4, 512);
-    let clave = (icono, px, (grosor * 100.) as u32);
-    let id = Id::unique("burbuja-iconos");
-    let textura = ctx.data(|d| {
-        d.get_temp::<std::sync::Arc<Guardados>>(id)
-            .and_then(|m| m.get(&clave).cloned())
-    });
-    let textura = textura.unwrap_or_else(|| {
-        let t = ctx.load_texture(
-            format!("icono-{icono:?}-{px}"),
-            dibujar(icono, px, grosor),
-            TextureOptions::LINEAR,
-        );
-        ctx.data_mut(|d| {
-            std::sync::Arc::make_mut(d.get_temp_mut_or_default::<std::sync::Arc<Guardados>>(id))
-                .insert(clave, t.clone())
-        });
-        t
-    });
     // En la cuadrícula de píxeles, para que cada punto de la textura caiga en uno de la pantalla.
     let lado = px as f32 / ppp;
     let esquina = centro - Vec2::splat(lado / 2.);
@@ -240,7 +251,7 @@ pub fn pintar(
     );
     let uv = Rect::from_min_max(pos2(0., 0.), pos2(1., 1.));
     pintor.image(
-        textura.id(),
+        textura(pintor.ctx(), icono, px, grosor),
         Rect::from_min_size(esquina, Vec2::splat(lado)),
         uv,
         color,
@@ -255,7 +266,7 @@ mod pruebas {
     fn todos_bien_escritos_y_dentro_de_la_cuadricula() {
         for &i in Icono::TODOS {
             let f = Figura::leer(i.trazos());
-            assert!(!f.tramos.is_empty(), "{i:?} vacío");
+            assert!(!f.tramos.is_empty() || !f.puntos.is_empty(), "{i:?} vacío");
             let puntos = f
                 .tramos
                 .iter()

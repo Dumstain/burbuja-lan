@@ -1,4 +1,4 @@
-//! Wintun: solo las funciones que declara su `wintun.h`, sin nada más. Cada pieza es dueña de la anterior, así que al
+//! Wintun: solo las funciones que declara su `wintun.h`, sin nada más. Cada pieza conserva la anterior, así que al
 //! soltarlas se cierran en el orden que Wintun exige: sesión, adaptador, biblioteca.
 use super::nucleo::{ancho, sistema};
 use crate::Fallo;
@@ -9,11 +9,13 @@ use std::{
     path::Path,
     ptr::NonNull,
     slice,
+    sync::Arc,
     thread::sleep,
     time::{Duration, Instant},
 };
 use windows_sys::{
     Win32::{
+        Devices::DeviceAndDriverInstallation::CMP_WaitNoPendingInstallEvents,
         Foundation::{ERROR_BAD_EXE_FORMAT, ERROR_NO_MORE_ITEMS, FreeLibrary, HANDLE, HMODULE},
         System::LibraryLoader::{GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW},
     },
@@ -28,6 +30,8 @@ const ANILLO: u32 = 1024 * 1024;
 const CONTROLADOR_EN_USO: i32 = 0xE000_023D_u32 as i32;
 /// Windows lo sigue dando por usado un momento después de que se va la última tarjeta.
 const PARA_SOLTARLO: Duration = Duration::from_secs(5);
+/// Milisegundos que se espera a que Windows termine de instalar. Lo pendiente puede ser de otro aparato.
+const PARA_ASENTARSE: u32 = 5_000;
 
 type Crudo = *mut c_void;
 struct Funciones {
@@ -77,14 +81,18 @@ impl Dll {
             }
         }
     }
-    pub fn crear_adaptador(self) -> Result<Adaptador, Fallo> {
+    pub fn crear_adaptador(self) -> Result<Arc<Adaptador>, Fallo> {
         let nombre = ancho(comun::NOMBRE);
         // SAFETY: textos terminados en cero y GUID estático.
-        let h = unsafe { (self.f.crear)(nombre.as_ptr(), nombre.as_ptr(), &GUID_TARJETA) };
+        let crear = || unsafe { (self.f.crear)(nombre.as_ptr(), nombre.as_ptr(), &GUID_TARJETA) };
+        let mut h = crear();
+        if h.is_null() {
+            h = crear(); // si Windows la quita a medio crear, Wintun la da por perdida
+        }
         if h.is_null() {
             Err(sistema("crear la tarjeta", io::Error::last_os_error()))
         } else {
-            Ok(Adaptador { dll: self, h })
+            Ok(Arc::new(Adaptador { dll: self, h }))
         }
     }
     /// Lo desinstala de Windows. `Ok(false)`: otro programa lo sigue usando.
@@ -157,6 +165,9 @@ pub struct Adaptador {
     dll: Dll,
     h: Crudo,
 }
+// SAFETY: Wintun no cambia lo que guarda de una tarjeta después de crearla, y cerrarla exige ser su último dueño.
+unsafe impl Send for Adaptador {}
+unsafe impl Sync for Adaptador {}
 impl Adaptador {
     pub fn luid(&self) -> u64 {
         let mut n = 0;
@@ -164,25 +175,35 @@ impl Adaptador {
         unsafe { (self.dll.f.luid)(self.h, &mut n) };
         n
     }
-    pub fn empezar(self) -> Result<Sesion, Fallo> {
+    /// La tarjeta nueva pasa unos milisegundos marcada «por reinstalar». Si el servicio de Windows que instala aparatos la mira justo entonces,
+    /// la quita y la vuelve a poner, y con ella se muere la sesión: por eso se le deja terminar antes.
+    pub fn asentar(&self) {
+        // SAFETY: solo espera.
+        unsafe { CMP_WaitNoPendingInstallEvents(PARA_ASENTARSE) };
+    }
+    /// Una sesión a la vez.
+    pub fn empezar(self: &Arc<Self>) -> Result<Sesion, Fallo> {
         // SAFETY: adaptador vivo y capacidad dentro de lo permitido.
         let h = unsafe { (self.dll.f.empezar)(self.h, ANILLO) };
         if h.is_null() {
             Err(sistema("encender la tarjeta", io::Error::last_os_error()))
         } else {
-            Ok(Sesion { adaptador: self, h })
+            Ok(Sesion {
+                adaptador: self.clone(),
+                h,
+            })
         }
     }
 }
 impl Drop for Adaptador {
     fn drop(&mut self) {
-        // SAFETY: la sesión, si la hubo, ya terminó: es dueña del adaptador.
+        // SAFETY: si hubo una sesión, ya terminó: lo conserva mientras vive.
         unsafe { (self.dll.f.cerrar)(self.h) };
     }
 }
 
 pub struct Sesion {
-    adaptador: Adaptador,
+    adaptador: Arc<Adaptador>,
     h: Crudo,
 }
 // SAFETY: wintun.h declara que recibir, soltar, apartar y enviar se pueden llamar desde varios hilos a la vez. Las demás
@@ -190,9 +211,6 @@ pub struct Sesion {
 unsafe impl Send for Sesion {}
 unsafe impl Sync for Sesion {}
 impl Sesion {
-    pub fn luid(&self) -> u64 {
-        self.adaptador.luid()
-    }
     /// Se pone cuando hay algo que recibir.
     pub fn hay_algo(&self) -> BorrowedHandle<'_> {
         // SAFETY: sesión viva; el evento es suyo y no se cierra antes que ella.
@@ -237,14 +255,48 @@ impl Sesion {
 }
 impl Drop for Sesion {
     fn drop(&mut self) {
-        // SAFETY: nadie más la usa: soltarla exige ser su único dueño.
-        unsafe { (self.adaptador.dll.f.terminar)(self.h) };
+        // Al quitar la tarjeta, el controlador ya cerró el asa de la sesión. Terminarla la cerraría otra vez, cuando ese número ya puede ser de
+        // otra cosa de este proceso: solo se pierden los 2 MB de sus anillos.
+        if self.recibir(|_| {}).is_ok() {
+            // SAFETY: nadie más la usa: soltarla exige ser su único dueño.
+            unsafe { (self.adaptador.dll.f.terminar)(self.h) };
+        }
     }
 }
 
 #[cfg(test)]
 mod pruebas {
-    use super::*;
+    use super::{
+        super::{
+            carpeta::{Carpeta, SOLO_ADMINISTRADORES, archivos_de_programa},
+            nucleo::Evento,
+        },
+        *,
+    };
+    use std::{os::windows::io::AsRawHandle, process::Command};
+    use windows_sys::Win32::Foundation::GetHandleInformation;
+
+    #[test]
+    #[ignore = "enciende una tarjeta de verdad: solo en una máquina desechable, con permisos de administrador"]
+    fn una_sesion_muerta_no_cierra_lo_de_otros() {
+        let carpeta =
+            Carpeta::nueva(&archivos_de_programa().unwrap(), SOLO_ADMINISTRADORES).unwrap();
+        let dll = Dll::cargar(&carpeta.dll()).unwrap();
+        let sesion = dll.crear_adaptador().unwrap().empezar().unwrap();
+        let aparato = r"SWD\Wintun\{3F0F6F0E-7C1B-4B7A-9D1E-B0BB0B0A5A1A}";
+        let r = Command::new("pnputil")
+            .args(["/restart-device", aparato])
+            .output();
+        assert!(r.unwrap().status.success() && sesion.recibir(|_| {}).is_err());
+        // Alguno toma el número que dejó libre el controlador.
+        let nuevos: Vec<_> = (0..1000).map(|_| Evento::suelto().unwrap()).collect();
+        drop(sesion);
+        let mut n = 0;
+        // SAFETY: solo pregunta, con una salida válida.
+        let abierto =
+            |e: &Evento| unsafe { GetHandleInformation(e.asa().as_raw_handle(), &mut n) } != 0;
+        assert_eq!(nuevos.iter().map(abierto).filter(|si| !si).count(), 0);
+    }
 
     #[test]
     fn si_sigue_en_uso_se_espera_un_poco() {

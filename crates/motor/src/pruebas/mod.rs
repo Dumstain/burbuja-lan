@@ -1,7 +1,9 @@
 //! Varios motores enteros en este proceso, con puente y directorio locales, y computadoras de mentira.
 mod al_salir;
+mod alojar;
 mod amigos;
 mod caidas;
+mod compartir;
 mod contrato;
 mod cuidados;
 mod directo;
@@ -12,11 +14,13 @@ mod juegos;
 mod medidas;
 mod otras;
 mod paquetes;
+mod partida;
 mod pc;
 mod presencia;
 mod raros;
 mod salas;
 mod tramposos;
+mod turnos;
 mod varios;
 
 pub(crate) use pc::{PUERTO_JUEGO, Pc, tcp};

@@ -1,5 +1,5 @@
 """Burbuja abierta en Windows y manejada como lo haría una persona: tocar, teclear, abrir y cerrar hojas, y llegar a la casa o a la sala."""
-import re, subprocess, time
+import ctypes, re, subprocess, time
 from ctypes import wintypes as w
 
 from ventana_comun import esperar, pintada
@@ -80,11 +80,16 @@ class App:
     def hallar(self, clave, papel=None, plazo=10, cual=0, **huecos):
         """Lo busca, baja la hoja con la rueda si hace falta y espera a que se quede quieto. Bajando se tiene más paciencia: una
         hoja larga, en la ventana agrandada y dibujada por software, tarda."""
-        t0, antes, bajando = time.perf_counter(), None, False
+        t0, antes, bajando, desde = time.perf_counter(), None, False, None
         while True:
             falta = t0 + (60 if bajando else plazo) - time.perf_counter()
             n = self.nodos(clave, papel, max(0.5, falta), **huecos)[cual]
-            movio = self.acercar(n)
+            # Lo que la rueda no mueve va fijo, como los botones de abajo de una hoja larga: ya está donde se toca.
+            if desde and desde[0] != n.caja:
+                desde = None
+            movio = not (desde and time.perf_counter() - desde[1] > 4) and self.acercar(n)
+            if movio and not desde:
+                desde = n.caja, time.perf_counter()
             bajando |= movio
             if movio and falta <= 0:
                 raise NoEsta(f"«{clave}» no se deja traer a la vista con la rueda: {n}")
@@ -186,6 +191,23 @@ class App:
         time.sleep(0.5)  # termina de crecer
         return self.mirar()
 
+    def capsulas(self):
+        """Cómo se leen las de su pestaña: son los únicos botones altos, y dicen su nombre y cómo están. Eso último cambia cuando se
+        terminan de buscar los juegos."""
+        def hay():
+            return [n.nombre for n in self.mirar().dentro if n.papel == "button" and n.caja[3] - n.caja[1] > 100 * self.escala()]
+        antes, ahora = None, hay()
+        for _ in range(12):
+            if ahora and antes == ahora:
+                break
+            time.sleep(0.6)
+            antes, ahora = ahora, hay()
+        return ahora
+
+    def usa_capsula(self):
+        """La que se está viendo de cerca. El botón dice otra cosa si no se encontró su juego."""
+        self.toca("usarla_igual" if self.mirar().busca("usarla_igual") else "usar_capsula")
+
     def sin_hoja(self, plazo=3):
         return bool(esperar(lambda: not self.mirar().hoja, plazo, 0.1))
 
@@ -258,6 +280,17 @@ class App:
 
 # --- Abrir y cerrar ---
 
+def lo_escrito(cuadro):
+    """Lo que dice el renglón de un cuadro de Windows; None si no tiene renglón."""
+    lista = u32.FindWindowExW(cuadro, None, "ComboBox", None)
+    renglon = u32.FindWindowExW(lista or cuadro, None, "Edit", None)
+    if not renglon:
+        return None
+    b = ctypes.create_unicode_buffer(4000)
+    u32.SendMessageW(renglon, 0x000D, len(b), ctypes.addressof(b))  # WM_GETTEXT
+    return b.value
+
+
 def ejecutar(orden):
     """Win+R, como una persona. Así Windows le da al programa el derecho de ponerse al frente."""
     for _ in range(3):
@@ -269,13 +302,18 @@ def ejecutar(orden):
             if not esperar(lambda: u32.GetForegroundWindow() == cuadro[0].hwnd, 1.5):
                 traer_al_frente(cuadro[0].hwnd)
             time.sleep(0.4)
-            if u32.GetForegroundWindow() == cuadro[0].hwnd:
+            # A una máquina ocupada se le puede ir una letra: se revisa lo escrito antes de Enter.
+            for vez in range(3):
+                if u32.GetForegroundWindow() != cuadro[0].hwnd:
+                    break
                 tecla("a", "control")
-                escribir(orden)
+                escribir(orden, 0.02 + 0.04 * vez)
                 tecla("suprimir")  # lo que Windows completó por su cuenta
                 time.sleep(0.2)
-                tecla("enter")
-                return True
+                if esperar(lambda: lo_escrito(cuadro[0].hwnd) in (orden, None), 1):
+                    tecla("enter")
+                    return True
+                print(f"  (en Ejecutar quedó {lo_escrito(cuadro[0].hwnd)!r}; otra vez)")
         tecla("escape")
     return False
 

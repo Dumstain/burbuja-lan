@@ -4,9 +4,10 @@ use crate::{
     compositor::{Compositor, Plano},
     cursor::Cursor,
     curva::{suave, tramo},
-    director::Director,
+    director::{Director, JUEGOS},
     portadas,
     rotulista::{Estampa, Rotulista, Titulo},
+    secuencias::Secuencias,
 };
 use anyhow::Context as _;
 use app::{
@@ -33,9 +34,21 @@ pub type Acto = (f64, Box<dyn FnOnce(&mut Rodaje) -> anyhow::Result<()>>);
 /// Lo que se ajusta antes de cada cuadro.
 pub type Cada = Box<dyn Fn(&mut Rodaje, f64) -> anyhow::Result<()>>;
 
+/// Qué queda de una obra.
+pub enum Sale {
+    Video,
+    /// Una foto del primer cuadro.
+    Foto,
+    /// Cuadros sueltos: el nombre de cada secuencia, de qué segundo a cuál. Sin cursor, y con la lista de lo que se tocó.
+    Secuencias(Vec<(&'static str, f64, f64)>),
+}
+
 /// El guion completo de un video.
 pub struct Obra {
+    /// El segundo en que empieza y en el que acaba.
+    pub desde: f64,
     pub dura: f64,
+    pub sale: Sale,
     pub cuadros_por_segundo: u32,
     pub salida: [u32; 2],
     /// Lo que mide la ventana en cada segundo, en puntos.
@@ -51,14 +64,15 @@ pub struct Obra {
     /// Lo que cambia poco a poco: la luz, la orilla, el tráfico.
     pub cada: Cada,
     pub velo: fn(f64) -> ([f32; 3], f32),
-    /// Segundos del final que se funden con el principio, para que el bucle no brinque.
+    /// Segundos del final que se funden con lo que hubo antes de `desde`, para que el bucle no brinque.
     pub bucle: f64,
 }
 
-/// Un archivo que la mano trae desde que entra y suelta en ese segundo.
+/// El archivo de una cápsula: la mano lo trae desde que entra y lo suelta en ese segundo.
 pub struct Carga {
-    pub nombre: String,
     pub suelta: f64,
+    /// Cuántas veces más grande que como cuelga de un cursor.
+    pub talla: f32,
 }
 
 /// Lo que las manos y los actos pueden tocar.
@@ -66,6 +80,9 @@ pub struct Rodaje {
     pub toma: Toma,
     pub director: Arc<Director>,
     pub idioma: Idioma,
+    /// La portada de cada juego, por su identificador, y la de un lugar vacío.
+    pub portadas: Vec<(&'static str, PathBuf)>,
+    pub hueco: PathBuf,
 }
 
 /// Los segundos sueltos que se guardan como imagen en vez de grabar: desde, hasta y cada cuánto.
@@ -85,7 +102,9 @@ pub fn grabar(
         camara,
         cada,
         velo,
+        desde,
         dura,
+        sale,
         bucle,
         ..
     } = obra;
@@ -94,7 +113,8 @@ pub fn grabar(
     let salida = vec2(obra.salida[0] as f32, obra.salida[1] as f32);
     let total = (dura / PASO).round() as i64;
     let tope = recorrer(&camara, obra.ventana, dura, obra.densidad, salida)?;
-    let imagenes = portadas::pintar(carpeta)?;
+    let aparte = std::env::temp_dir().join("burbuja-portadas");
+    let imagenes = portadas::preparar(&JUEGOS.map(|j| j.0), &aparte)?;
     let mut director = None;
     let toma = Toma::con_motor(
         Plan {
@@ -116,6 +136,8 @@ pub fn grabar(
         toma,
         director,
         idioma,
+        portadas: imagenes,
+        hueco: portadas::hueco(&aparte)?,
     };
     println!("{nombre}: {}", r.toma.estudio.lienzo().grafica());
     let mut compositor = Compositor::nuevo(&r.toma.estudio, obra.salida)?;
@@ -125,19 +147,29 @@ pub fn grabar(
         .iter()
         .map(|t| rotulista.escribir(&r.toma.estudio, t, salida));
     let titulos: Vec<Estampa> = titulos.collect::<Result<_, _>>()?;
+    let sin_mano = !matches!(sale, Sale::Video);
     let carga = obra.carga.as_ref();
+    // Sin cursor del que colgarse, el archivo va centrado donde iría la punta.
+    let cuelga = if sin_mano { Vec2::ZERO } else { vec2(34., 46.) };
     let archivo = carga
-        .map(|c| rotulista.archivo(&r.toma.estudio, &c.nombre))
+        .map(|c| rotulista.archivo(&r.toma.estudio, c.talla, cuelga))
         .transpose()?;
 
-    let mut destino = match muestra {
-        Some(_) => Destino::Fotos(
-            carpeta.to_owned(),
-            nombre.to_owned(),
-            VecDeque::new(),
-            obra.salida,
-        ),
-        None => {
+    let muestra = match sale {
+        Sale::Foto => Some((desde, desde, 1.)),
+        _ => muestra,
+    };
+    let fotos = |una| {
+        let (carpeta, nombre) = (carpeta.to_owned(), nombre.to_owned());
+        Destino::Fotos(carpeta, nombre, VecDeque::new(), obra.salida, una)
+    };
+    let mut destino = match (muestra, sale) {
+        (_, Sale::Foto) => fotos(true),
+        (Some(_), _) => fotos(false),
+        (None, Sale::Secuencias(tramos)) => {
+            Destino::Secuencias(Secuencias::nuevas(carpeta, idioma, tramos, obra.salida)?)
+        }
+        (None, Sale::Video) => {
             let [ancho, alto] = obra.salida;
             let ruta = carpeta.join(format!("{nombre}.mp4"));
             Destino::Video(Video::con_calidad(
@@ -150,13 +182,16 @@ pub fn grabar(
         }
     };
     let mut sonidos: Vec<(f64, Sonido)> = vec![];
-    // Lo que hay antes del segundo cero: la escena se calma, y si hay bucle se guarda lo que irá al final.
+    // Lo que hay antes del primer cuadro: la escena se calma, y si hay bucle se guarda lo que irá al final. Un bucle que se junta
+    // a media vuelta corre también lo que no se graba de ella.
+    let primero = (desde / PASO).round() as i64;
     let previo = (2.5 / PASO) as i64;
     let cada_cuanto = (60 / obra.cuadros_por_segundo).max(1) as i64;
     let del_bucle = (bucle / PASO).round() as i64;
+    let cero = if del_bucle > 0 { 0 } else { primero };
     let mut antes: VecDeque<Vec<u8>> = VecDeque::new();
     let mut salen = 0;
-    for n in -previo..total {
+    for n in cero - previo..total {
         let t = n as f64 * PASO;
         while actos.front().is_some_and(|a| a.0 <= t + 1e-9)
             && let Some((cuando, acto)) = actos.pop_front()
@@ -171,9 +206,9 @@ pub fn grabar(
         r.director.revisar()?;
         sonidos.extend(r.toma.interfaz.sonidos().iter().map(|s| (t, s.0)));
 
-        let del_previo = n < 0 && n >= -del_bucle && muestra.is_none();
+        let del_previo = n < primero && n >= primero - del_bucle && muestra.is_none();
         let toca =
-            n.rem_euclid(cada_cuanto) == 0 && (del_previo || n >= 0 && se_quiere(muestra, n));
+            n.rem_euclid(cada_cuanto) == 0 && (del_previo || n >= primero && se_quiere(muestra, n));
         if !toca {
             continue;
         }
@@ -182,17 +217,22 @@ pub fn grabar(
         let ve = |p: Pos2| ((p - recorte.min) * (salida.x / recorte.width())).to_pos2();
         let mut estampas: Vec<_> = titulos.iter().filter_map(|x| x.en(t)).collect();
         if let (Some(a), Some(c), Some(p)) = (&archivo, carga, mano.punta()) {
-            let alfa = 1. - tramo(t, c.suelta, c.suelta + 0.18) as f32;
-            estampas.push((&a.marco, a.caja.translate(ve(p).to_vec2()), alfa));
+            // Se encoge y se va antes de que la hoja que abre se alcance a leer.
+            let cae = tramo(t, c.suelta, c.suelta + 0.1) as f32;
+            let caja = a.caja.translate(ve(p).to_vec2());
+            let caja = Rect::from_center_size(caja.center(), caja.size() * (1. - 0.4 * cae));
+            estampas.push((&a.marco, caja, 1. - cae));
         }
         let plano = Plano {
             recorte,
             estampas,
-            cursor: mano.visto(t, ve),
+            cursor: mano.visto(t, ve).filter(|_| !sin_mano),
             velo: velo(t),
         };
-        if let Destino::Fotos(_, _, cola, _) = &mut destino {
-            cola.push_back(t);
+        match &mut destino {
+            Destino::Fotos(_, _, cola, ..) => cola.push_back(t),
+            Destino::Secuencias(s) => s.viene(n),
+            Destino::Video(_) => {}
         }
         let mut guarda = |datos: Vec<u8>| -> anyhow::Result<()> {
             // Los cuadros salen en orden: primero los del previo, que se apartan.
@@ -202,7 +242,7 @@ pub fn grabar(
                 antes.push_back(datos);
                 return Ok(());
             }
-            let falta = total / cada_cuanto - en;
+            let falta = (total - primero) / cada_cuanto - en;
             let datos = match antes.len() as i64 >= falta {
                 true => fundir(datos, antes.pop_front(), falta, del_bucle / cada_cuanto),
                 false => datos,
@@ -223,10 +263,15 @@ pub fn grabar(
     }
     rotulista.terminar();
     mano.termino()?;
-    if let Destino::Video(v) = destino {
+    if let Destino::Secuencias(s) = destino {
+        let k = salida.x / tope.x;
+        let toques = mano.toques.iter().map(|(t, p)| (*t, *p * k));
+        s.terminar(&toques.collect::<Vec<_>>())?;
+    } else if let Destino::Video(v) = destino {
         v.terminar()?;
         let lista: Vec<_> = sonidos
             .iter()
+            .map(|(t, s)| (t - desde, s))
             .filter(|(t, _)| *t >= 0.)
             .map(|(t, s)| {
                 serde_json::json!({ "segundo": (t * 1000.).round() / 1000., "sonido": s.nombre() })
@@ -277,17 +322,24 @@ fn fundir(mut datos: Vec<u8>, antes: Option<Vec<u8>>, falta: i64, total: i64) ->
 
 enum Destino {
     Video(Video),
-    /// Carpeta, nombre, los segundos de los cuadros que vienen en camino y su medida.
-    Fotos(PathBuf, String, VecDeque<f64>, [u32; 2]),
+    /// Carpeta, nombre, los segundos de los cuadros que vienen en camino, su medida, y si es una sola.
+    Fotos(PathBuf, String, VecDeque<f64>, [u32; 2], bool),
+    Secuencias(Secuencias),
 }
 
 impl Destino {
     fn poner(&mut self, datos: &[u8]) -> anyhow::Result<()> {
         match self {
             Destino::Video(v) => v.crudo(datos),
-            Destino::Fotos(carpeta, nombre, cola, [ancho, alto]) => {
+            Destino::Secuencias(s) => s.poner(datos),
+            Destino::Fotos(carpeta, nombre, cola, [ancho, alto], una) => {
                 let t = cola.pop_front().context("llegó un cuadro de más")?;
-                let ruta = carpeta.join(format!("{nombre}-{t:06.3}.png"));
+                let segundo = if *una {
+                    String::new()
+                } else {
+                    format!("-{t:06.3}")
+                };
+                let ruta = carpeta.join(format!("{nombre}{segundo}.png"));
                 let tipo = image::ExtendedColorType::Rgba8;
                 Ok(image::save_buffer(ruta, datos, *ancho, *alto, tipo)?)
             }

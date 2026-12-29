@@ -34,8 +34,8 @@ copy = "sv_lan 1; sv_allow_lobby_connect_only 0; map c1m1_hotel"
 
 [[steps]]
 who = "guest"
-en = "Once {host} is playing, press Join the match: the game opens and connects you. If Steam asks, say yes."
-es = "Cuando {host} ya esté jugando, toca Entrar a la partida: el juego se abre y te conecta. Si Steam pregunta, dile que sí."
+en = "Once {host} is playing, press Join {host}'s match: the game opens and connects you. If Steam asks, say yes."
+es = "Cuando {host} ya esté jugando, toca Entrar a la partida de {host}: el juego se abre y te conecta. Si Steam pregunta, dile que sí."
 
 [[steps]]
 who = "guest"

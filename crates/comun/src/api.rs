@@ -129,6 +129,7 @@ pub struct Invitacion {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Sala {
+    /// Quien abrió la burbuja. Quien aloja la partida va aparte, en [`Sala::aloja`].
     pub anfitrion: Id,
     pub nombre_anfitrion: String,
     pub soy_anfitrion: bool,
@@ -144,9 +145,18 @@ pub struct Sala {
     /// Enlace para entrar sin tocar. Solo lo tiene el anfitrión.
     pub enlace: Option<String>,
     pub juego: Option<JuegoEnSala>,
+    /// Quién aloja la partida, si alguien la aloja. Puede no ser quien abrió la burbuja.
+    pub aloja: Option<Aloja>,
+    /// Nadie aloja y aquí puedo hacerlo yo: tengo el juego, y la burbuja y la cápsula lo permiten. Si ya lo tengo abierto, no se abre
+    /// otro.
+    pub puedo_alojar: bool,
+    /// Podría alojar, pero mi juego ya está abierto y la cápsula se lo dice al abrirlo: antes hay que cerrarlo.
+    pub cierra_para_alojar: bool,
     pub listo: bool,
     pub escudo: Escudo,
     pub capsula: Option<CapsulaEnSala>,
+    /// La cápsula que me comparten, mientras no la tenga.
+    pub oferta: Option<Oferta>,
     /// El cable de esta sala nació con la conexión en Oculta. Cambiar el ajuste ya no la toca: vale desde la siguiente.
     pub ocultando_ip: bool,
 }
@@ -210,12 +220,21 @@ pub struct JuegoEnSala {
     /// Cuál de mis juegos es. `None`: hay que decirle a Burbuja dónde está.
     pub mio: Option<String>,
     pub capsula: Option<String>,
-    /// El anfitrión ya dijo "a jugar".
+    /// Alguien aloja la partida: lo mismo que haber alguien en [`Sala::aloja`].
     pub en_marcha: bool,
     /// Ya se mandó abrir en esta PC y todavía no se ve.
     pub abriendo: bool,
     /// Lo tengo abierto en esta PC.
     pub abierto: bool,
+}
+
+/// Quien aloja crea la partida en su juego, y los demás entran con esa persona.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Aloja {
+    /// Soy yo si es mi llave.
+    pub quien: Id,
+    /// Su juego ya contesta: se puede entrar.
+    pub lista: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -282,6 +301,10 @@ pub struct Capsula {
     pub resumen: String,
     pub clase: ClaseCapsula,
     pub permisos: Vec<Permiso>,
+    /// A los invitados el juego se les abre con la dirección puesta. No dice que ya queden dentro: en algunos falta un toque.
+    pub directa: bool,
+    /// Dice cuál es su juego, por el nombre de su programa o por su número de Steam, y ninguno de los míos lo es.
+    pub falta_juego: bool,
     /// Viene con Burbuja: no se puede quitar.
     pub incluida: bool,
     /// Solo en `Programa`: el archivo que la persona ya eligió y autorizó en esta PC.
@@ -318,14 +341,39 @@ pub enum Permiso {
 pub struct CapsulaEnSala {
     pub id: String,
     pub nombre: String,
-    /// Qué hacer en el juego, ya con los datos de esta sala. En el idioma de la persona.
+    /// Qué hacer en el juego, ya con los datos de quien aloja. En el idioma de la persona.
     pub pasos: Vec<Paso>,
-    /// Cómo llega un invitado a la partida. El anfitrión es quien la crea: para él siempre es [`Entrada::PorPasos`].
+    /// Cómo llego a la partida de otra persona. Quien aloja la crea, no entra a ninguna: para él es [`Entrada::PorPasos`] o, si no
+    /// tiene la cápsula, [`Entrada::FaltaCapsula`].
     pub entrada: Entrada,
     /// Solo si trae servidor.
     pub servidor: Option<EstadoServidor>,
     /// Lo último que escribió el servidor, línea por línea. Solo en la PC del anfitrión.
     pub registro: Vec<String>,
+    /// Quién más la tiene. Solo lo sabe quien la puede compartir: `None` si no la puse yo o si es de las que vienen con Burbuja.
+    pub reparto: Option<Reparto>,
+}
+/// La cápsula de mi sala entre los demás. Quien no sale en ninguna lista no la tiene, o todavía no contesta.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Reparto {
+    /// Tienen exactamente esta, desde antes o porque la aceptaron.
+    pub tienen: Vec<Id>,
+    /// Ya toqué «Compartir con todos». También le llega a quien entre después.
+    pub ofrecida: bool,
+    /// Su Burbuja es de una versión que no la puede recibir.
+    pub no_pueden: Vec<Id>,
+}
+/// Una cápsula que me comparten. Es solo su ficha: la cápsula llega con [`Orden::MirarOferta`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Oferta {
+    pub de: Id,
+    pub id: String,
+    pub nombre: String,
+    pub version: String,
+    /// Tengo una con ese mismo id que no es igual: instalarla la reemplaza.
+    pub tengo_otra: bool,
+    /// Dije «Ahora no»: ya no se pregunta, pero sigue a la mano en «Cómo jugar».
+    pub apartada: bool,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Entrada {
@@ -396,7 +444,13 @@ pub enum Codigo {
     JuegoNoAbrio,
     /// El juego pidió permiso al abrir y se le dijo que no.
     JuegoSinPermiso,
+    /// Quise alojar la partida y alguien llegó antes: `dato` dice quién.
+    YaAlojan,
+    /// La alojaba, y mi juego no se ha visto abierto en un minuto: ya puede alojar otra persona.
+    JuegoTarda,
     CapsulaNoSirve,
+    /// No cabe en un mensaje: no se puede compartir.
+    CapsulaPesada,
     CapsulaFallo,
     PuenteNoSirve,
     /// El disco no deja guardar (lleno, sin permiso). Se sigue intentando.
@@ -426,7 +480,13 @@ pub enum Suceso {
     Revento {
         por: Option<Codigo>,
     },
+    /// Empieza la partida.
     AJugar,
+    /// Alguien empezó a alojar la partida; puedo ser yo. Va justo antes de su [`Suceso::AJugar`]. Si ya alojaba cuando entré, no
+    /// se anuncia.
+    Aloja(Id),
+    /// Me comparten una cápsula: está en [`Sala::oferta`].
+    Comparte(Id),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -478,8 +538,11 @@ pub enum Orden {
     /// Proponer un juego de mi lista a la sala (anfitrión), o decir cuál de los míos es el de la sala (invitado).
     ElegirJuego(String),
     QuitarJuego,
-    /// Anfitrión: avisa a todos y abre el mío. Invitado: abre el mío.
+    /// Abre el mío, para entrar a la partida de quien aloja. Si nadie aloja y yo abrí la burbuja, es [`Orden::Alojar`].
     Jugar,
+    /// Pide alojar la partida y, si me toca, abre el mío como anfitrión. Si alguien llegó antes no se abre nada:
+    /// [`Codigo::YaAlojan`].
+    Alojar,
     // --- Escudo ---
     Puerta {
         puerto: u16,
@@ -513,17 +576,35 @@ pub enum Orden {
         programa: Option<PathBuf>,
     },
     SoltarCapsula,
+    /// Le ofrece a todos la de mi sala, y también a quien entre después. Nadie la recibe hasta que la quiera ver.
+    CompartirCapsula,
+    /// Trae la de [`Sala::oferta`] sin instalarla, para enseñar qué pide. Tarda lo que tarde en llegar.
+    MirarOferta,
+    /// Instala exactamente la que enseñó `MirarOferta`.
+    InstalarOferta,
+    /// «Ahora no»: en esta burbuja ya no se pregunta por ella.
+    RechazarOferta,
+}
+
+/// Un juego mío en el que se usaría sola una cápsula que todavía no instalo.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ParaJuego {
+    pub juego: String,
+    /// El nombre de la que hoy se usa con él, si es otra: le quitaría el lugar.
+    pub quita: Option<String>,
 }
 
 /// Lo que devuelve una orden que salió bien.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Respuesta {
     Hecho,
-    /// De `MirarCapsula`.
+    /// De `MirarCapsula` y de `MirarOferta`.
     Capsula {
         capsula: Capsula,
         /// Es, archivo por archivo, la que ya está instalada.
         ya_la_tengo: bool,
+        /// En cuáles de mis juegos se usaría sola si la instalo.
+        juegos: Vec<ParaJuego>,
     },
     /// De `MirarPrograma`: la orden exacta, como se escribiría en una terminal.
     Programa {

@@ -130,6 +130,12 @@ async fn relojes_y_sala() {
     p.dice("en una promesa").await;
     let _t = TcpStream::connect((YO, p.tcp)).await.unwrap();
     p.dice("ReferenceError").await;
+    // Con el renglón del guion, y no el de Burbuja que llamó a la función.
+    let dicho = p.marcha.registro().concat();
+    assert!(
+        dicho.contains("(s.js:") && !dicho.contains("(burbuja:"),
+        "{dicho}"
+    );
     assert_eq!(p.marcha.estado(), EstadoServidor::Listo);
 }
 

@@ -3,7 +3,7 @@
 #![allow(dead_code)]
 use comun::{
     Id,
-    api::{Camino, Codigo, Estado, Fase, Motor, Orden, Respuesta, Resultado},
+    api::{Camino, Codigo, Entrada, Estado, Fase, Motor, Orden, Respuesta, Resultado, Sala},
 };
 use mentira::Mentira;
 use std::{collections::HashSet, net::Ipv4Addr, time::Duration};
@@ -44,6 +44,10 @@ pub fn fase(m: &Mentira) -> Option<Fase> {
     m.estado().sala.as_ref().map(|s| s.fase)
 }
 
+pub fn sala(m: &Mentira) -> Sala {
+    m.estado().sala.clone().expect("no hay burbuja")
+}
+
 /// Lo que nunca puede pasar, sea cual sea la escena o el momento.
 pub fn coherente(e: &Estado) {
     let amigos: HashSet<Id> = e.amigos.iter().map(|a| a.id).collect();
@@ -79,5 +83,30 @@ pub fn coherente(e: &Estado) {
             "{g:?}"
         );
         assert!((0.0..=1.0).contains(&g.trafico), "{g:?}");
+    }
+    // Quien aloja, y quién podría.
+    let dentro = |id: &Id| s.gente.iter().any(|g| g.id == *id);
+    let juego = s.juego.as_ref();
+    assert_eq!(s.aloja.is_some(), juego.is_some_and(|j| j.en_marcha));
+    if let Some(a) = s.aloja {
+        assert!(a.quien == e.yo.id || dentro(&a.quien));
+    }
+    let lo_tengo = juego.is_some_and(|j| j.mio.is_some());
+    let podria = s.puedo_alojar || s.cierra_para_alojar;
+    assert!(!podria || (s.aloja.is_none() && lo_tengo));
+    assert!(!s.cierra_para_alojar || (!s.puedo_alojar && juego.unwrap().abierto));
+    // Lo que se comparte.
+    assert!(s.oferta.is_none() || !s.soy_anfitrion);
+    let Some(c) = &s.capsula else {
+        return assert!(s.oferta.is_none());
+    };
+    if let Some(o) = &s.oferta {
+        assert_eq!((o.de, &o.id), (s.anfitrion, &c.id));
+    }
+    let alojo = s.aloja.map_or(s.soy_anfitrion, |a| a.quien == e.yo.id);
+    assert!(!c.pasos.is_empty() && !(alojo && c.entrada == Entrada::Directa));
+    if let Some(r) = &c.reparto {
+        assert!(s.soy_anfitrion && r.tienen.iter().chain(&r.no_pueden).all(dentro));
+        assert!(!r.tienen.iter().any(|id| r.no_pueden.contains(id)));
     }
 }

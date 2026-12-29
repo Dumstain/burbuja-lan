@@ -5,8 +5,12 @@ use crate::{
     mensajes::FichaJuego,
     texto::{NOMBRE_JUEGO, limpiar, se_parecen},
 };
+use ::capsulas::Manifiesto;
 use ::juegos::Juego;
-use std::path::{Path, PathBuf};
+use std::{
+    cmp::Reverse,
+    path::{Path, PathBuf},
+};
 
 /// Programas que corren cualquier cosa: marcar «java» como de la sala abriría también los demás servidores en Java.
 pub(super) const PARA_TODO: [&str; 9] = [
@@ -50,6 +54,53 @@ pub(super) fn reconocer<'a>(mios: &'a [JuegoGuardado], f: &FichaJuego) -> Option
         .or_else(|| buscar(&|j| suyo.is_some() && archivo(j) == suyo && !generico(&f.ejecutable)))
         .or_else(|| buscar(&|j| se_parecen(&j.nombre, &f.nombre)))
 }
+
+/// Por qué uno de los míos sería el juego de una cápsula, de lo más seguro a lo menos.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Indicio {
+    Numero,
+    Programa,
+    /// La persona dijo que era ese.
+    Dicho,
+    Nombre,
+}
+impl Indicio {
+    /// Lo dice la cápsula, no el nombre ni la persona.
+    pub fn seguro(self) -> bool {
+        self <= Indicio::Programa
+    }
+}
+pub(super) fn indicio(j: &Juego, m: &Manifiesto, dicho: Option<&String>) -> Option<Indicio> {
+    let hay = [
+        (Indicio::Numero, m.es_su_numero(j.steam)),
+        (Indicio::Programa, m.es_su_programa(j.programa.as_deref())),
+        (Indicio::Dicho, dicho == Some(&j.id)),
+        (Indicio::Nombre, se_parecen(&j.nombre, &m.nombre)),
+    ];
+    hay.into_iter().find_map(|(i, si)| si.then_some(i))
+}
+/// Cuál de los míos es el juego de esa cápsula. De varios igual de seguros, el último que jugué.
+pub(super) fn el_de_la_capsula<'a>(
+    mios: &'a [JuegoGuardado],
+    m: &Manifiesto,
+    dicho: Option<&String>,
+) -> Option<(Indicio, &'a Juego)> {
+    let suyos = mios
+        .iter()
+        .filter_map(|g| Some((indicio(&g.juego, m, dicho)?, g)));
+    let (i, g) = suyos.min_by_key(|(i, g)| (*i, Reverse(g.usado)))?;
+    Some((i, &g.juego))
+}
+/// Las señas que da la cápsula de su juego: con ellas los demás encuentran el suyo.
+pub(super) fn ficha_de_la_capsula(m: &Manifiesto) -> FichaJuego {
+    FichaJuego {
+        nombre: limpiar(&m.nombre, NOMBRE_JUEGO),
+        steam: m.steam.first().copied(),
+        ejecutable: m.ejecutables.first().cloned(),
+        en_marcha: false,
+    }
+}
+
 fn generico(archivo: &Option<String>) -> bool {
     let base = archivo
         .as_deref()
@@ -129,5 +180,47 @@ mod pruebas {
             "«game.exe» no dice nada"
         );
         assert_eq!(id(f("Portal", None, None)), None);
+    }
+
+    #[test]
+    fn cual_es_el_de_una_capsula() {
+        let ficha = "format = 1\nid = \"cubos\"\nname = \"Cubos\"\nauthor = \"yo\"\nversion = \"1\"\nlicense = \"MIT\"\n\
+                     kind = \"recipe\"\n[summary]\nes = \"Prueba\"\n[game]\nsteam = [7, 8]\nexecutables = [\"cubos.exe\", \"cubos\"]\n";
+        let m = Manifiesto::leer(ficha).unwrap();
+        let mios = [
+            mio("otro", "Otro", Some("/x/otro.exe"), Some(9)),
+            mio("nombre", "CUBOS", Some("/x/raro.exe"), None),
+            mio("dicho", "Cualquiera", Some("/x/raro.exe"), None),
+            mio("programa", "Uno", Some("/x/Cubos.EXE"), None),
+            mio("numero", "Ocho", None, Some(8)),
+        ];
+        let dicho = "dicho".to_string();
+        let cual = |mios: &[JuegoGuardado]| {
+            el_de_la_capsula(mios, &m, Some(&dicho)).map(|(i, j)| (i, j.id.clone()))
+        };
+        // Cada vez, sin el más seguro.
+        for (n, i, id) in [
+            (5, Indicio::Numero, "numero"),
+            (4, Indicio::Programa, "programa"),
+            (3, Indicio::Dicho, "dicho"),
+            (2, Indicio::Nombre, "nombre"),
+        ] {
+            assert_eq!(cual(&mios[..n]), Some((i, id.into())));
+        }
+        assert_eq!(cual(&mios[..1]), None);
+
+        let jugado = |id: &str, usado| JuegoGuardado {
+            usado,
+            ..mio(id, id, Some("/x/cubos"), None)
+        };
+        let mios = [("a", None), ("b", Some(5)), ("c", Some(9)), ("d", Some(1))];
+        let mios = mios.map(|(id, usado)| jugado(id, usado));
+        assert_eq!(cual(&mios), Some((Indicio::Programa, "c".into())));
+
+        let f = ficha_de_la_capsula(&m);
+        assert_eq!(
+            (f.nombre.as_str(), f.steam, f.ejecutable.as_deref()),
+            ("Cubos", Some(7), Some("cubos.exe"))
+        );
     }
 }

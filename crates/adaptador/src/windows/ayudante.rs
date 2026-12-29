@@ -19,11 +19,16 @@ use std::{
     thread,
 };
 
+/// Cuántas veces se repone la tarjeta en una sala. Si se va más, algo la está quitando: se le dice a la persona.
+pub const REPUESTAS: u32 = 5;
+
 /// Lo que mueve los paquetes de verdad. Al soltarlo limpia todo lo que cambió en el sistema.
 pub trait Aparato: Sync {
     /// Espera a que salga algo de esta PC y lo agrega al lote ya en tramas, junto con lo demás que haya listo. No pasa
     /// de [`LOTE`]. Si se pone `fin`, vuelve enseguida.
     fn leer(&self, fin: &Evento, lote: &mut Vec<u8>) -> Result<(), Fallo>;
+    /// Cuando falla [`Aparato::leer`]: Windows a veces quita la tarjeta para reinstalarla. Espera a que la devuelva y la deja como estaba.
+    fn reponer(&self, fin: &Evento) -> Result<(), Fallo>;
     /// Le entrega un paquete a esta PC. Si no cabe, se pierde.
     fn escribir(&self, paquete: &[u8]);
     fn poner_grupos(&self, grupos: Vec<Ipv4Addr>);
@@ -148,9 +153,18 @@ fn sesion<A: Aparato>(
     thread::scope(|s| {
         let sacar = s.spawn(move || {
             let _avisa = AlSoltar(fin);
-            let mut lote = Vec::with_capacity(LOTE);
+            let (mut lote, mut quedan) = (Vec::with_capacity(LOTE), REPUESTAS);
             while !fin.puesto() {
-                aparato.leer(fin, &mut lote)?;
+                if let Err(f) = aparato.leer(fin, &mut lote) {
+                    if quedan == 0 {
+                        return Err(f);
+                    }
+                    quedan -= 1;
+                    aparato.reponer(fin)?;
+                    salida.decir(Noticia::Nota(format!(
+                        "la tarjeta se volvió a encender: {f}"
+                    )));
+                }
                 if !lote.is_empty() && salida.mandar(&lote).is_err() {
                     break;
                 }

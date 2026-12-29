@@ -9,7 +9,7 @@ import { elegirCaratulas } from '../datos/caratulas.js';
 import { tarjeta } from '../datos/tarjetas.js';
 import { CODIGO, LICENCIA, NOMBRE, PRIVACIDAD, SITIO } from '../datos/sitio.js';
 import { TEXTOS, llenar } from '../textos/index.js';
-import { GUIAS, REVISADAS, TEXTO_GUIA } from '../textos/guias.js';
+import { GUIAS, PUBLICADAS, REVISADAS, TEXTO_GUIA } from '../textos/guias.js';
 
 const { guia, idioma } = Astro.props;
 const t = TEXTOS[idioma], g = guia[idioma], x = TEXTO_GUIA[idioma], otra = guia[t.otro.idioma];
@@ -18,7 +18,7 @@ const { fotos } = elegirCaratulas(juegos.conocidos, import.meta.glob('../caratul
 const foto = fotos[cual], bajar = `${t.ruta}#descargar`, compartir = tarjeta('portada', idioma);
 const url = new URL(g.ruta, SITIO).href, quien = { '@type': 'Organization', name: NOMBRE, url: `${SITIO}/` };
 const datos = { '@context': 'https://schema.org', '@graph': [
-  { '@type': 'Article', headline: g.h1, description: g.descripcion, url, mainEntityOfPage: url, inLanguage: idioma, image: new URL(compartir, SITIO).href, datePublished: REVISADAS, dateModified: REVISADAS, author: quien, publisher: quien, about: { '@id': `${SITIO}/#programa` } },
+  { '@type': 'Article', headline: g.h1, description: g.descripcion, url, mainEntityOfPage: url, inLanguage: idioma, image: new URL(compartir, SITIO).href, datePublished: PUBLICADAS, dateModified: REVISADAS, author: quien, publisher: quien, about: { '@id': `${SITIO}/#programa` } },
   { '@type': 'BreadcrumbList', itemListElement: [[NOMBRE, new URL(t.ruta, SITIO).href], [g.corto, url]].map(([name, item], i) => ({ '@type': 'ListItem', position: i + 1, name, item })) },
 ] };
 ---

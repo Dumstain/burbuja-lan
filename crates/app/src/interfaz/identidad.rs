@@ -45,13 +45,24 @@ pub fn llamar(e: &Estado, id: Id, t: &Frases) -> String {
         .unwrap_or_else(|| t.alguien.to_owned())
 }
 
-/// Lo mismo, a media frase.
+/// Lo mismo, a media frase. El punto con que termina «Ana R.» no se dice: parecería que ahí acaba, o saldrían dos seguidos.
 pub fn en_medio(e: &Estado, id: Id, t: &Frases) -> String {
     let dice = llamar(e, id, t);
     if dice == t.alguien && nombre(e, id).is_none() {
-        dice.to_lowercase()
-    } else {
-        dice
+        return dice.to_lowercase();
+    }
+    match dice.trim_end_matches('.') {
+        "" => dice,
+        sin_punto => sin_punto.to_owned(),
+    }
+}
+
+/// Lo mismo, con su número si se confunde con otra persona.
+pub fn sin_confundir(e: &Estado, id: Id, t: &Frases) -> String {
+    let dice = en_medio(e, id, t);
+    match si_se_confunde(e, id) {
+        Some(numero) => format!("{dice} ({numero})"),
+        None => dice,
     }
 }
 
@@ -149,6 +160,10 @@ mod pruebas {
         // Quien de verdad se llama así conserva su mayúscula.
         e.amigos[0].nombre = "Alguien".into();
         assert_eq!(en_medio(&e, a, t), "Alguien");
+        for (nombre, a_media_frase) in [("Ana R.", "Ana R"), ("...", "...")] {
+            e.amigos[0].nombre = nombre.into();
+            assert_eq!(en_medio(&e, a, t), a_media_frase);
+        }
     }
 
     #[test]
